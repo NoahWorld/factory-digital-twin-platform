@@ -74,7 +74,7 @@ function FactoryDemo() {
           </div>
         </div>
         <aside className="delivery-device-panel" aria-live="polite" aria-atomic="true">
-          <div className="delivery-panel-label"><span>设备信息</span><span className="delivery-sample-badge">模拟数据</span></div>
+          <div className="delivery-panel-label"><span>设备信息</span></div>
           <div className="delivery-device-icon"><LocalIcon name={device?.icon ?? "boxes"} size={30} /></div>
           <span className="delivery-device-category">{device?.category ?? "车间场景 / 模型对象"}</span>
           <h2>{instance?.label ?? "探索你的数字工厂"}</h2>
@@ -151,7 +151,7 @@ export default function IndustrialLandingPage() {
         <section className="delivery-workflow" id="industrial-workflow"><div className="delivery-flow-field delivery-workflow-flow" aria-hidden="true" /><div className="delivery-container"><div className="delivery-section-heading"><div><p className="delivery-eyebrow">A CLEAR PATH TO YOUR PROJECT</p><h2>从一个模型，到一份完整展示。</h2></div><p>让交付过程有章可循，让项目成果持续积累。</p></div><ol className="delivery-steps">{steps.map(([title, text, index]) => <li key={index}><div><span>{index}</span><Arrow /></div><h3>{title}</h3><p>{text}</p></li>)}</ol></div></section>
         <section className="delivery-final-cta delivery-container"><div><p className="delivery-eyebrow">YOUR NEXT PROJECT STARTS HERE</p><h2>让客户看懂现场，也看见你的交付能力。</h2><p>从一个场景开始，把下一次展示做得更直观。</p></div><a className="delivery-button is-primary" href="#/projects">进入平台，开始搭建<Arrow direction="up-right" framed /></a><div className="delivery-flow-field delivery-cta-flow" aria-hidden="true" /></section>
       </main>
-      <footer className="delivery-footer delivery-container"><Brand /><p>模型 · 场景 · 数据 · 展示</p><span>页面场景与动作为演示，指标为模拟数据。</span></footer>
+      <footer className="delivery-footer delivery-container"><Brand /><p>模型 · 场景 · 数据 · 展示</p></footer>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import {
   deviceVisualStatusLabel,
   type RuntimeAssetConnection,
 } from "../runtime-state";
-import { AssetRuntimeDetailPanel, isSimulationAsset } from "./AssetRuntimeDetailPanel";
+import { AssetRuntimeDetailPanel } from "./AssetRuntimeDetailPanel";
 import { runtimeConnectionSummary } from "./AssetRuntimeStatusBanner";
 
 type TwinDashboardPanelProps = {
@@ -29,7 +29,6 @@ export function TwinDashboardPanel({
     const status = deviceVisualStatus(connections[asset.id]);
     return status === "warning" || status === "alarm" || status === "offline";
   }).length;
-  const simulation = assets.length > 0 && assets.every(isSimulationAsset);
 
   return (
     <aside className="twin-dashboard-panel" aria-label="2D 设备联动看板">
@@ -38,7 +37,6 @@ export function TwinDashboardPanel({
           <span>2D × 3D DIGITAL TWIN</span>
           <h1>车间设备看板</h1>
         </div>
-        {simulation ? <strong>模拟数据</strong> : null}
       </header>
       <p className="twin-dashboard-guide">点击 3D 模型查看设备数据；点击设备列表可反向选中模型。</p>
       <div className="twin-dashboard-kpis">

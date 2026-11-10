@@ -12,6 +12,8 @@
 
 ## `iot-3d` 当前实施规则（优先于下文原独立产品历史说明）
 
+- 2026-11-10：2D / 3D 界面不显示“演示数据”“测试数据”“模拟数据”“示例数据”标签，也不提供示例标签开关；底层 sample、runtimeMode 等来源元数据与开发文档保留，不将去掉标签解释为已接入现场数据。测试连接等功能按钮保留。
+
 - 活跃 pnpm workspace 仅为 `apps/web`。前端保持 React 19 / TypeScript 5 / Vite 7 / Three.js，已用 Node 24.0.2、pnpm 10.0.0 验证。`pnpm dev:web` 使用 5173，`pnpm check` / `pnpm build` 仅检查或构建前端。`apps/api`、`apps/backend`、旧部署脚本仅留作历史参考，本分支不得运行它们恢复独立身份或存储。
 - 统一部署路径 `/twin/`，从 IoT 同源入口访问；开发时 IoT 8000 将 `/twin` 以 HTTP 代理到 5173 并保留路径；Vite HMR 直接连接 5173。不要启用 `/twin` 的 Umi 2 WebSocket 代理，否则升级处理器冲突可导致 8000 进程退出。IoT 仍使用原 Node 16 / Umi 2 / React 16 构建链，两个前端分别构建和部署。直接访问 5173 不共享 8000 的 localStorage。
 - 身份只读取 IoT `x-access-token`，通过 `X-Access-Token` 调用 `/authorize/me` 验证；无会话引导至 IoT，401 失效，403 展示拒绝。不再提供登录、初始化管理员、用户管理、独立退出或匿名分享页。前端不得按用户名、旧平台角色或本地缓存授予权限。

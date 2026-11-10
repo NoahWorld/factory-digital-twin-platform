@@ -133,7 +133,7 @@ export default function MetalSaltDashboard({ projectId }: { projectId: string })
 
   return <main className="salt-dashboard" ref={root} onKeyDown={event => { if (event.key === "Escape" && selected) closeDetails(); }}>
     <header className="salt-header">
-      <div className="salt-header-side"><a href="#/projects">返回项目</a><span className="salt-demo-badge">模拟数据</span></div>
+      <div className="salt-header-side"><a href="#/projects">返回项目</a></div>
       <div className="salt-title"><h1>{loaded?.saved.project.name ?? "产线看板"}</h1><p>{config?.subtitle}</p></div>
       <div className="salt-header-side salt-header-end"><time dateTime={now.toISOString()}>{now.toLocaleDateString("zh-CN")}<b>{now.toLocaleTimeString("zh-CN", { hour12: false })}</b></time><button onClick={fullscreen} type="button">{fullScreen ? "退出全屏" : "全屏展示"}</button></div>
     </header>
@@ -153,11 +153,11 @@ export default function MetalSaltDashboard({ projectId }: { projectId: string })
         <div><span>完成率</span><strong>{Math.round(config.production.completedKg / config.production.plannedKg * 100)}<small>%</small></strong><span>计划 {config.production.startedAt}—{config.production.dueAt}</span></div>
         <div><span className="salt-running">{paused ? "模拟已暂停" : "6 台运行 · 1 台待机"}</span><span>批次 {config.production.batch}</span><span>活动告警 0 · 联锁就绪</span></div>
       </section>
-      <aside className="salt-column salt-left" aria-label="反应与清洗设备模拟数据"><h2>反应与清洗<span>PROCESS / 01—03</span></h2>{devices.slice(0, 3).map(devicePanel)}
+      <aside className="salt-column salt-left" aria-label="反应与清洗设备数据"><h2>反应与清洗<span>PROCESS / 01—03</span></h2>{devices.slice(0, 3).map(devicePanel)}
         <section className="salt-process-panel"><h3>批次与质量</h3><dl><div><dt>生产批次</dt><dd>{config.production.batch}</dd></div><div><dt>抽检单号</dt><dd>{config.production.sample}</dd></div><div><dt>产品纯度</dt><dd>{config.production.purity}</dd></div><div><dt>金属回收率</dt><dd>{config.production.recovery}</dd></div><div><dt>质量判定</dt><dd>{config.production.inspection}</dd></div></dl></section>
       </aside>
-      <aside className="salt-column salt-right" aria-label="分离与分散设备模拟数据"><h2>分离与分散<span>PROCESS / 04—07</span></h2>{devices.slice(3).map((device, i) => devicePanel(device, i + 3))}</aside>
-      <section className="salt-bottom-data" aria-label="环境与公用工程模拟数据">{[["车间环境",config.environment],["公用工程",config.utilities]].map(([title, metrics]) => <div className="salt-utility-group" key={String(title)}><h2>{String(title)}</h2><dl>{(metrics as typeof config.environment).map((metric,i)=><div key={metric.label}><dt>{metric.label}</dt><dd>{demoValue(metric,tick,i).toFixed(metric.digits)}<small>{metric.unit}</small></dd></div>)}</dl></div>)}</section>
+      <aside className="salt-column salt-right" aria-label="分离与分散设备数据"><h2>分离与分散<span>PROCESS / 04—07</span></h2>{devices.slice(3).map((device, i) => devicePanel(device, i + 3))}</aside>
+      <section className="salt-bottom-data" aria-label="环境与公用工程数据">{[["车间环境",config.environment],["公用工程",config.utilities]].map(([title, metrics]) => <div className="salt-utility-group" key={String(title)}><h2>{String(title)}</h2><dl>{(metrics as typeof config.environment).map((metric,i)=><div key={metric.label}><dt>{metric.label}</dt><dd>{demoValue(metric,tick,i).toFixed(metric.digits)}<small>{metric.unit}</small></dd></div>)}</dl></div>)}</section>
       <div className="salt-scene-controls" role="group" aria-label="场景展示控制">
         <button type="button" onClick={() => { setView("front"); setReset(value => value + 1); }}>产线正视</button>
         <button type="button" aria-pressed={view === "top"} onClick={() => setView(value => value === "top" ? "front" : "top")}>俯视布局</button>
@@ -171,7 +171,7 @@ export default function MetalSaltDashboard({ projectId }: { projectId: string })
         <div className="salt-detail-data"><dl>{selected.metrics.map((metric, i) => <div key={metric.label}><dt>{metric.label}</dt><dd>{deviceMetricValue(selected, metric, tick, selectedIndex + i).toFixed(metric.digits)}<small>{metric.unit}</small></dd></div>)}</dl><Trend device={selected} index={selectedIndex} tick={tick} /></div>
         <p className="salt-detail-note">演示参数与趋势仅用于参观讲解，未连接现场设备，不作为生产控制依据。</p>
       </section> : null}
-      <footer className="salt-footer"><span>工艺路径</span><nav aria-label="按工序查看设备">{devices.map((device, i) => <button type="button" key={device.key} aria-pressed={selectedKey === device.key} onClick={() => setSelectedKey(device.key)}><small>{String(i + 1).padStart(2, "0")}</small>{device.label}</button>)}</nav><p>模拟演示 · 非现场实时数据</p></footer>
+      <footer className="salt-footer"><span>工艺路径</span><nav aria-label="按工序查看设备">{devices.map((device, i) => <button type="button" key={device.key} aria-pressed={selectedKey === device.key} onClick={() => setSelectedKey(device.key)}><small>{String(i + 1).padStart(2, "0")}</small>{device.label}</button>)}</nav></footer>
     </>}
     {controlError ? <p className="salt-control-error" role="alert">{controlError}<button onClick={() => setControlError(null)}>关闭</button></p> : null}
   </main>;

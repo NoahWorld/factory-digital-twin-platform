@@ -30,8 +30,6 @@ const dashboardStyle = (props: DashboardBaseProps): DashboardStyle => ({
   "--dashboard-text": props.textColor,
 });
 
-const SampleBadge = ({ visible }: { visible: boolean }) =>
-  visible ? <span className="dashboard-sample-badge">示例数据</span> : null;
 
 // Keep the existing short icon property compatible with saved canvases.
 const metricIcons: Record<string, IconId> = {
@@ -173,7 +171,7 @@ export const DashboardNode = memo(function DashboardNode({ node }: { node: Canva
     return (
       <article className={`dashboard-component dashboard-metric-card${icon ? " has-vector-icon" : ""}`} style={dashboardStyle(metric)}>
         {icon && <span className="dashboard-metric-emblem"><LocalIcon name={icon} size={36} /></span>}
-        <header>{!icon && <span>{metric.icon}</span>}<strong>{metric.title}</strong><SampleBadge visible={metric.sample} /></header>
+        <header>{!icon && <span>{metric.icon}</span>}<strong>{metric.title}</strong></header>
         <div className="dashboard-metric-value"><strong>{metric.value}</strong>{metric.unit ? <span>{metric.unit}</span> : null}</div>
         <p>{metric.subtitle}</p>
       </article>
@@ -182,7 +180,7 @@ export const DashboardNode = memo(function DashboardNode({ node }: { node: Canva
 
   return (
     <article className={`dashboard-component dashboard-kind-${node.type}`} style={dashboardStyle(props)}>
-      <header className="dashboard-component-header"><strong>{props.title}</strong><SampleBadge visible={props.sample} /></header>
+      <header className="dashboard-component-header"><strong>{props.title}</strong></header>
       {dashboardBody(node, props)}
     </article>
   );

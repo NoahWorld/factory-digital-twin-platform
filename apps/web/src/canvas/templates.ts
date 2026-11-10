@@ -121,7 +121,7 @@ const showcaseTitle = (templateId: CanvasTemplateId) =>
 
 const showcaseSubtitle = (templateId: CanvasTemplateId, detail: string) => {
   const showcase = canvasTemplateShowcases[templateId];
-  return `${showcase.site} · ${detail} · ${showcase.dataLabel}`;
+  return `${showcase.site} · ${detail}`;
 };
 
 type Box = { x: number; y: number; width: number; height: number };

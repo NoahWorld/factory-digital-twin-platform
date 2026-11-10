@@ -106,7 +106,7 @@ export function DeliveryScrollStory() {
     </div>
     <div className="delivery-story-track" ref={track}>
       <div className="delivery-story-stage" ref={stage} data-story-step={active}>
-        <div className="delivery-story-stage-top"><span>DELIVERY / IN THE MAKING</span><span className="delivery-sample-badge">公开演示 · 模拟数据</span></div>
+        <div className="delivery-story-stage-top"><span>DELIVERY / IN THE MAKING</span></div>
         <div className="delivery-story-tabs" role="group" aria-label="切换交付分镜">{chapters.map((chapter, index) => <button type="button" key={chapter.label} aria-pressed={index === active} onClick={() => goToChapter(index)}><span>0{index + 1}</span>{chapter.label}</button>)}</div>
         <div className="delivery-story-visual">
           <div className="delivery-story-orbit" aria-hidden="true"><i /><i /><i /></div>
@@ -122,7 +122,7 @@ export function DeliveryScrollStory() {
             <svg viewBox="0 0 200 46" role="img" aria-label="模拟运行趋势"><polyline points={model.points} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" /></svg>
             <span className="delivery-story-asset-note">模型对象 ↔ 设备资产 ↔ 业务信息</span>
           </aside>}
-          {active === 2 && <div className="delivery-story-dashboard"><div><LocalIcon name="monitor" size={17} /><span>从设备视角，走向生产全局</span></div><CanvasTemplatePreview templateId="production-operations" /><span>工业制造 · 业务看板示例 · 模拟数据</span></div>}
+          {active === 2 && <div className="delivery-story-dashboard"><div><LocalIcon name="monitor" size={17} /><span>从设备视角，走向生产全局</span></div><CanvasTemplatePreview templateId="production-operations" /><span>工业制造 · 业务看板示例</span></div>}
         </div>
         <div className="delivery-story-tools">
           {active < 2 ? <><span>{model.detailAnimation ? "切换设备，看看不同细节" : "小车驻停展示 · 切换视角查看"}</span><div><button type="button" aria-pressed={front} onClick={() => setFront(value => !value)}><ExperienceIcon kind="view" />{front ? "立体视角" : "正面视角"}</button>{model.detailAnimation && <button type="button" aria-pressed={!playing} onClick={() => setPlaying(value => !value)}><ExperienceIcon kind={playing ? "pause" : "play"} />{playing ? "暂停" : "播放"}</button>}</div></> : <><span>将模型、资产与指标组合成完整表达</span><button type="button" onClick={() => document.getElementById("industrial-gallery")?.scrollIntoView({ behavior: reduceMotion() ? "instant" : "smooth", block: "start" })}>浏览宣传画面<ExperienceIcon kind="next" /></button></>}
@@ -261,7 +261,7 @@ export function DeliveryScreenGallery() {
     {expanded && <dialog className="delivery-gallery-dialog" ref={dialog} aria-labelledby="gallery-dialog-title" onCancel={event => { event.preventDefault(); closeDialog(); }} onClose={() => setExpanded(false)}>
       <header><div><span className="delivery-eyebrow">{item.label}</span><h3 id="gallery-dialog-title">{template.name}</h3></div><button type="button" aria-label="关闭宣传画面" onClick={closeDialog} autoFocus><ExperienceIcon kind="close" /></button></header>
       <CanvasTemplatePreview templateId={item.id} />
-      <footer><span>0{selected + 1} / 04 · {template.showcase.dataLabel}</span><div><button type="button" onClick={() => move(-1)}><ExperienceIcon kind="previous" />上一张</button><button type="button" onClick={() => move(1)}>下一张<ExperienceIcon kind="next" /></button></div></footer>
+      <footer><span>0{selected + 1} / 04</span><div><button type="button" onClick={() => move(-1)}><ExperienceIcon kind="previous" />上一张</button><button type="button" onClick={() => move(1)}>下一张<ExperienceIcon kind="next" /></button></div></footer>
     </dialog>}
   </section>;
 }

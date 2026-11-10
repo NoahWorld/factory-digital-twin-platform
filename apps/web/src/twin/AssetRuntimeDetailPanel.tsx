@@ -40,10 +40,6 @@ const metricLabel = (asset: ProjectAsset, metricKey: string): string => {
   return typeof label === "string" && label.trim() ? label.trim() : metricKey;
 };
 
-export const isSimulationAsset = (asset: ProjectAsset): boolean =>
-  asset.metadata.runtimeMode === "simulation"
-  || asset.metadata.dataLabel === "模拟数据"
-  || asset.metadata.simulation === true;
 
 export function AssetRuntimeDetailPanel({
   asset,
@@ -56,7 +52,6 @@ export function AssetRuntimeDetailPanel({
 }: AssetRuntimeDetailPanelProps) {
   const deviceStatus = deviceVisualStatus(connection);
   const isStale = connection?.errorCode === "data_source_stale";
-  const simulation = isSimulationAsset(asset);
   return (
     <section
       aria-label={`${asset.name} 设备详情`}
@@ -69,7 +64,6 @@ export function AssetRuntimeDetailPanel({
         </div>
         {onClose ? <button aria-label="关闭设备详情" onClick={onClose} type="button">×</button> : null}
       </header>
-      {simulation ? <div className="runtime-simulation-label">模拟数据 · 非真实生产数据</div> : null}
       <div className={`runtime-device-state is-${deviceStatus}${isStale ? " is-stale" : ""}`}>
         <i aria-hidden="true" />
         <strong>{isStale ? "数据陈旧" : deviceVisualStatusLabel[deviceStatus]}</strong>

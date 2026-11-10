@@ -32,7 +32,7 @@ const scenes: Record<SceneKind, Scene> = {
     ],
   },
   park: {
-    title: "智造园区 · 楼宇与公共设施分布", subtitle: "园区功能分区示意 / 六个重点区域 / 模拟数据", route: "东门 · 访客入口 ───── 园区主干道 ───── 南门 · 物流入口", flow: false,
+    title: "智造园区 · 楼宇与公共设施分布", subtitle: "园区功能分区示意 / 六个重点区域", route: "东门 · 访客入口 ───── 园区主干道 ───── 南门 · 物流入口", flow: false,
     stations: [
       { name: "A1 · 智造厂房", icon: "factory", value: "86% 使用率", detail: "6 栋厂房 · 当班 648 人", state: "● 生产正常" },
       { name: "A2 · 智慧仓储", icon: "warehouse", value: "74% 库容", detail: "4 座仓库 · 在线车辆 26", state: "● 作业正常" },
@@ -54,7 +54,7 @@ const scenes: Record<SceneKind, Scene> = {
     ],
   },
   water: {
-    title: "污水处理 · 工艺运行示意", subtitle: "设计能力 60,000 m³/d / A²O 工艺 / 模拟数据", route: "进水 → 预处理 → 生物处理 → 二沉 → 消毒 → 达标排放", flow: true,
+    title: "污水处理 · 工艺运行示意", subtitle: "设计能力 60,000 m³/d / A²O 工艺", route: "进水 → 预处理 → 生物处理 → 二沉 → 消毒 → 达标排放", flow: true,
     stations: [
       { name: "01 格栅提升", icon: "settings", value: "2,026 m³/h", detail: "提升泵 P01 / P02 运行", state: "● 液位 3.2 m" },
       { name: "02 沉砂预处理", icon: "droplets", value: "COD 286 mg/L", detail: "进水 pH 7.2 · 温度 23.6 ℃", state: "● 运行正常" },
@@ -65,7 +65,7 @@ const scenes: Record<SceneKind, Scene> = {
     ],
   },
   energy: {
-    title: "工厂能源 · 供用能网络", subtitle: "电 / 气 / 水 三类介质 / 当日累计值 / 模拟数据", route: "能源入口 → 计量与变配 → 动力站 → 生产车间 → 分区用能核算", flow: true,
+    title: "工厂能源 · 供用能网络", subtitle: "电 / 气 / 水 三类介质 / 当日累计值", route: "能源入口 → 计量与变配 → 动力站 → 生产车间 → 分区用能核算", flow: true,
     stations: [
       { name: "01 市电进线", icon: "plug", value: "10.2 kV", detail: "A 路供电 · 功率因数 0.96", state: "● 供电正常" },
       { name: "02 变配电站", icon: "zap", value: "2,846 kW", detail: "T01 负载 68% · T02 负载 54%", state: "● 计量在线" },
@@ -76,7 +76,7 @@ const scenes: Record<SceneKind, Scene> = {
     ],
   },
   datacenter: {
-    title: "机房分区 · 容量与环境分布", subtitle: "A / B / C 三个机房 / 500 个机柜 / 模拟数据", route: "双路市电 → UPS 冗余供电 → 列头配电 → IT 机柜 / 冷通道监控", flow: false,
+    title: "机房分区 · 容量与环境分布", subtitle: "A / B / C 三个机房 / 500 个机柜", route: "双路市电 → UPS 冗余供电 → 列头配电 → IT 机柜 / 冷通道监控", flow: false,
     stations: [
       { name: "A1 · 计算机房", icon: "server", value: "82% 容量", detail: "24.1 ℃ · 湿度 45% · 86 柜", state: "● 运行正常" },
       { name: "A2 · 计算机房", icon: "server", value: "76% 容量", detail: "A2-17 冷通道 29.4 ℃", state: "● 温度预警", warning: true },
