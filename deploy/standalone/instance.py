@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import secrets
 import sys
+import tarfile
 import tempfile
 from urllib.parse import urlsplit
 
@@ -61,6 +62,38 @@ def configure(origin, local_port=None):
     write_new(path, "".join(f"{key}={value}\n" for key, value in values.items()))
 
 
+def image_ids(archive, tag):
+    # Classic Docker reports the config ID, containerd reports the manifest digest.
+    ids = set()
+    docker_manifest = []
+    oci_descriptors = []
+    with tarfile.open(archive, mode="r|gz") as stream:
+        for entry in stream:
+            name = entry.name.removeprefix("./")
+            if name in ("manifest.json", "index.json"):
+                if not entry.isfile() or entry.size > 1024 * 1024:
+                    raise SystemExit(f"Invalid image metadata in {archive}: {name}")
+                metadata = json.load(stream.extractfile(entry))
+                if name == "index.json":
+                    oci_descriptors = metadata["manifests"]
+                else:
+                    docker_manifest = metadata
+    matches = [item for item in docker_manifest if tag in
+               [name.removeprefix("docker.io/") for name in item.get("RepoTags", [])]]
+    if len(matches) != 1:
+        raise SystemExit(f"Expected one image named {tag} in {archive}.")
+    config_id = Path(matches[0]["Config"]).name.removesuffix(".json")
+    ids.add("sha256:" + config_id)
+    for descriptor in oci_descriptors:
+        labels = descriptor.get("annotations", {})
+        name = labels.get("io.containerd.image.name", "").removeprefix("docker.io/")
+        if name == tag or (not name and len(oci_descriptors) == 1):
+            ids.add(descriptor["digest"])
+    if not all(re.fullmatch(r"sha256:[a-f0-9]{64}", value) for value in ids):
+        raise SystemExit(f"Invalid image identities for {tag} in {archive}.")
+    print("\n".join(sorted(ids)))
+
+
 def bootstrap():
     config = settings()
     origin = config["PUBLIC_ORIGIN"]
@@ -99,6 +132,8 @@ def bootstrap():
 if __name__ == "__main__":
     if sys.argv[1] == "configure":
         configure(*sys.argv[2:])
+    elif sys.argv[1] == "image-ids" and len(sys.argv) == 4:
+        image_ids(sys.argv[2], sys.argv[3])
     elif sys.argv[1:] == ["bootstrap"]:
         bootstrap()
     else:

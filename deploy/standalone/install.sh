@@ -26,14 +26,17 @@ compose=(docker compose --project-name "$project" --env-file .env --env-file rel
 for component in backend web postgres valkey storage; do
   key=${component^^}_IMAGE
   tag=${!key}
-  expected=${tag##*:}
-  expected=${expected%-$arch}
+  allowed=$(python3 instance.py image-ids "images/$component.tar.gz" "$tag")
   current=$(docker image ls --no-trunc -q "$tag")
-  if [[ "$current" != "sha256:$expected"* ]]; then
+  if ! grep -Fxq "$current" <<< "$allowed"; then
     gzip -dc "images/$component.tar.gz" | docker image load
   fi
-  identity=$(docker image inspect --format '{{.Os}}/{{.Architecture}} {{.Id}}' "$tag")
-  [[ "$identity" = "linux/$arch sha256:$expected"* ]] || { echo "Incorrect image for $component." >&2; exit 1; }
+  actual=$(docker image inspect --format '{{.Id}}' "$tag")
+  platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$tag")
+  if [[ "$platform" != "linux/$arch" ]] || ! grep -Fxq "$actual" <<< "$allowed"; then
+    echo "Incorrect image for $component: $platform $actual." >&2
+    exit 1
+  fi
 done
 if ! "${compose[@]}" up --detach --wait --wait-timeout 240; then
   "${compose[@]}" ps --all
