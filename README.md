@@ -4,6 +4,8 @@
 
 ## 当前结构
 
+独立版支持离线 Docker 部署。构建机生成完整发行目录，现场执行 `./install.sh http://SERVER:19080` 即可启动平台并初始化管理员。构建命令、端口、升级与备份见[独立版 Docker 部署](deploy/standalone/README.md)。
+
 ```text
 apps/
   web/       React + Vite 的配置台与运行态前端

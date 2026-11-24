@@ -1,3 +1,4 @@
+import { publicAssetUrl } from "../public-asset-url";
 import { useEffect, useRef, useState } from "react";
 import { findBuiltinModel } from "../../../../shared/builtin-models";
 import type { ModelAsset } from "./model-assets";
@@ -20,7 +21,7 @@ export function ModelAssetThumbnail({ asset, name, onPreview, projectId = asset.
   const thumbnail = findBuiltinModel(asset.id)?.thumbnailPath;
   const key = JSON.stringify([projectId, asset.id, asset.sha256, asset.source, thumbnail, attempt]);
   const state = result?.key === key ? result.state : null;
-  const source = thumbnail ? thumbnail : state?.status === "ready" ? state.url : undefined;
+  const source = thumbnail ? publicAssetUrl(thumbnail) : state?.status === "ready" ? state.url : undefined;
   const failed = failedImage === key || state?.status === "error";
 
   useEffect(() => {

@@ -1,0 +1,119 @@
+name: kingdom-dtwin
+
+x-service: &service
+  restart: unless-stopped
+  pull_policy: never
+  security_opt: [no-new-privileges:true]
+  logging: {driver: json-file, options: {max-size: 10m, max-file: '3'}}
+
+x-app: &app
+  <<: *service
+  image: ${BACKEND_IMAGE:?Missing release.env}
+  environment: &app-env
+    PORT: 8080
+    DATABASE_URL: jdbc:postgresql://postgres:5432/factory_twin
+    DATABASE_USER: twin
+    DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Missing instance configuration}
+    DB_POOL_SIZE: 4
+    VALKEY_HOST: valkey
+    VALKEY_PORT: 6379
+    VALKEY_PASSWORD: ${VALKEY_PASSWORD:?Missing instance configuration}
+    S3_ENDPOINT: http://storage:8333
+    S3_BUCKET: factory-twin
+    S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Missing instance configuration}
+    S3_SECRET_KEY: ${S3_SECRET_KEY:?Missing instance configuration}
+    S3_PUBLIC_ENDPOINT: ${PUBLIC_ORIGIN:?Missing public origin}
+    ALLOWED_ORIGINS: ${PUBLIC_ORIGIN}
+    SECURE_COOKIE: ${SECURE_COOKIE:?Missing cookie settings}
+    DEFAULT_TENANT: dtwin
+    BOOTSTRAP_TOKEN: ${BOOTSTRAP_TOKEN:?Missing instance configuration}
+    RUNTIME_ALLOWED_ORIGINS: ${RUNTIME_ALLOWED_ORIGINS:-}
+  read_only: true
+  cap_drop: [ALL]
+  tmpfs: ['/tmp:size=256m,mode=1777']
+  mem_limit: 768m
+  depends_on:
+    postgres: {condition: service_healthy}
+    valkey: {condition: service_healthy}
+    storage: {condition: service_healthy}
+  healthcheck:
+    test: [CMD, node, -e, "require('http').get('http://127.0.0.1:8080/health',r=>{r.resume();process.exitCode=r.statusCode===200?0:1}).on('error',()=>process.exit(1))"]
+    interval: 10s
+    timeout: 5s
+    retries: 10
+    start_period: 60s
+
+services:
+  postgres:
+    <<: *service
+    image: ${POSTGRES_IMAGE:?Missing release.env}
+    environment:
+      POSTGRES_DB: factory_twin
+      POSTGRES_USER: twin
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    mem_limit: 512m
+    healthcheck:
+      test: [CMD, pg_isready, -U, twin, -d, factory_twin]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  valkey:
+    <<: *service
+    image: ${VALKEY_IMAGE:?Missing release.env}
+    environment: {REDISCLI_AUTH: '${VALKEY_PASSWORD}'}
+    command: [sh, -c, 'exec valkey-server --requirepass "$$REDISCLI_AUTH" --appendonly yes --maxmemory 128mb --maxmemory-policy noeviction']
+    volumes: [valkey-data:/data]
+    mem_limit: 192m
+    healthcheck:
+      test: [CMD-SHELL, 'valkey-cli ping | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  storage:
+    <<: *service
+    image: ${STORAGE_IMAGE:?Missing release.env}
+    command: [mini, '-dir=/data', '-ip=storage', '-ip.bind=0.0.0.0', '-bucket=factory-twin']
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+    volumes: [object-data:/data]
+    mem_limit: 2g
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:9333/cluster/status']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  api:
+    <<: *app
+    environment: {<<: *app-env, TWIN_MODE: api}
+  collector:
+    <<: *app
+    environment: {<<: *app-env, TWIN_MODE: collector}
+    mem_limit: 512m
+  worker:
+    <<: *app
+    environment:
+      <<: *app-env
+      TWIN_MODE: worker
+      JAVA_TOOL_OPTIONS: '-Xmx384m -XX:+ExitOnOutOfMemoryError'
+    mem_limit: 2g
+    tmpfs: ['/tmp:size=512m,mode=1777']
+  web:
+    <<: *service
+    image: ${WEB_IMAGE:?Missing release.env}
+    ports: ['${BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:?Missing port}:8080']
+    depends_on: {api: {condition: service_healthy}}
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ['/tmp:size=128m,mode=1777', '/var/cache/nginx:size=32m,mode=1777']
+    mem_limit: 128m
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8080/health']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+volumes:
+  postgres-data:
+  valkey-data:
+  object-data:

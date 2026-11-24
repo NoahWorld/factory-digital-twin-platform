@@ -1,3 +1,4 @@
+import { publicAssetUrl } from "../public-asset-url";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiRequestError, UserFacingError, errorPresentation, reportError, request } from "../api";
 import { formatFileSize, modelAssetsPath, type ModelAsset, type ModelAssetListResponse } from "../canvas/model-assets";
@@ -274,7 +275,7 @@ export function EngineeringImportWizard({ open, projectId, projectName, onClose,
                 <article><h4>二维 CAD · DXF</h4><p>DWG 请先<strong className="engineering-import-key">导出 DXF</strong>。模型空间按<strong className="engineering-import-key">实际尺寸 1:1</strong> 绘制，明确单位；地坪、墙体、柱子和设备按用途分层。文字、尺寸标注等辅助图层需要明确选择忽略。</p><p>墙体应为包含实际墙厚的<strong className="engineering-import-key">闭合占地轮廓</strong>。支持闭合多段线（含弧段）、圆、闭合椭圆、闭合样条、填充边界及块；不自动将零散线段拼成墙体。</p></article>
               </div>
               <ul><li>二维轮廓位于 XY 平面且闭合、不自交；上传后为每个建模图层填写高度 / 厚度和基准标高（米）。不同高度请拆分图层。</li><li>设备轮廓生成明确标记的简化体。三维面 / 网格保留原几何，图层高度仅用于二维轮廓拉伸；外部参照请先绑定，代理图元请转换为普通图元。</li><li>源文件上限 <strong className="engineering-import-limit">{capabilities ? formatFileSize(capabilities.maxSourceBytes) : "100 MiB"}</strong>，生成 GLB 上限 <strong className="engineering-import-limit">{capabilities ? formatFileSize(capabilities.maxOutputBytes) : "25 MiB"}</strong>。大型 BIM 建议按楼层或区域分文件导出。</li><li>复杂模型可能需要<strong className="engineering-import-key">数分钟</strong>。处理过程显示真实阶段，遇到不支持的建模内容会报告任务和图元信息。</li></ul>
-              <a className="secondary-button" href="/samples/engineering-layout.dxf" download>下载 CAD 规范示例</a>
+              <a className="secondary-button" href={publicAssetUrl("/samples/engineering-layout.dxf")} download>下载 CAD 规范示例</a>
             </section>
             <div className="engineering-import-form">
               <label>模型名称<input value={name} maxLength={100} disabled={uploadStarted !== null} onChange={(event) => setName(event.target.value)} /></label>

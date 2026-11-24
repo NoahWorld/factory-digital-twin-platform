@@ -1,6 +1,7 @@
 // Deployment acceptance, separate from the existing local-only integration tests.
 // Node 22+: DTWIN_ORIGIN=http://YOUR_SERVER:19080 DTWIN_ADMIN_FILE=/private/admin.json node verify.mjs
 // Optional DTWIN_CONNECT_ORIGIN=http://127.0.0.1:19080 connects locally while preserving public Host/Origin.
+// Optional DTWIN_BASE_PATH=/dtwin validates a gateway-mounted deployment.
 // Optional DTWIN_LOCAL_ADDRESS binds requests to an IP assigned to this computer (for direct-network acceptance).
 // Creates two temporary projects, records every fixture locally, then deletes only those projects.
 import { request as httpRequest } from 'node:http';
@@ -32,6 +33,9 @@ async function main() {
   const origin = exactOrigin(process.env.DTWIN_ORIGIN, 'DTWIN_ORIGIN');
   const connection = process.env.DTWIN_CONNECT_ORIGIN
     ? exactOrigin(process.env.DTWIN_CONNECT_ORIGIN, 'DTWIN_CONNECT_ORIGIN') : origin;
+  const basePath = process.env.DTWIN_BASE_PATH ?? '';
+  requireCondition(/^(?:\/[A-Za-z0-9_-]+)*$/.test(basePath), 'DTWIN_BASE_PATH must be empty or a path such as /dtwin.');
+  const sitePath = path => basePath + path;
   const localAddress = process.env.DTWIN_LOCAL_ADDRESS;
   if (localAddress !== undefined) {
     requireCondition(Object.values(networkInterfaces()).flat().some(address => address?.address === localAddress),
@@ -53,7 +57,7 @@ async function main() {
     'Administrator file requires identifier (or loginName/email) and password.');
   const runId = `dtwin-verify-${randomUUID()}`;
   const auditFile = join(dirname(adminFile), `${runId}.json`);
-  const audit = { runId, origin: origin.origin, connectionOrigin: connection.origin, localAddress,
+  const audit = { runId, origin: origin.origin, connectionOrigin: connection.origin, basePath, localAddress,
     startedAt: new Date().toISOString(), status: 'running', projects: [], checks: [], resources: [], errors: [] };
   writeFileSync(auditFile, JSON.stringify(audit, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
   const persist = () => writeFileSync(auditFile, JSON.stringify(audit, null, 2) + '\n', { mode: 0o600 });
@@ -97,7 +101,7 @@ async function main() {
   }
   async function api(path, { method = 'GET', body, raw = false, status = 200, as = cookie, headers = {} } = {}) {
     const label = `${method} ${path.split('?')[0]}`;
-    const result = await request(`/api/v1${path}`, { method, label,
+    const result = await request(sitePath(`/api/v1${path}`), { method, label,
       headers: { Origin: origin.origin, ...(as ? { Cookie: as } : {}),
         ...(body === undefined || raw ? {} : { 'Content-Type': 'application/json' }), ...headers },
       body: body === undefined ? undefined : raw ? body : Buffer.from(JSON.stringify(body)) });
@@ -126,7 +130,7 @@ async function main() {
     return result;
   }
   function websocket(path) {
-    const url = target(path);
+    const url = target(sitePath(path));
     return new Promise((resolveSocket, reject) => {
       const key = randomBytes(16).toString('base64');
       const expected = createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
@@ -155,7 +159,7 @@ async function main() {
   }
 
   try {
-    const healthResponse = await request('/health', { label: 'Health' });
+    const healthResponse = await request(sitePath('/health'), { label: 'Health' });
     requireCondition(healthResponse.status === 200, `Health: expected 200, received ${healthResponse.status}.`);
     const health = parseJson(healthResponse.bytes, 'Health');
     requireCondition(health.status === 'ok' && ['database', 'state', 'objectStorage'].every(key => health.checks?.[key] === 'up'),
@@ -209,12 +213,12 @@ async function main() {
       && scene.linked2dProjectId === canvasId, '3D instance and linked project did not round-trip.');
     passed('3D project creation, model instance save and read');
 
-    const html = await request('/', { label: 'Frontend index' });
+    const html = await request(sitePath('/'), { label: 'Frontend index' });
     requireCondition(html.status === 200 && String(html.headers['content-type']).includes('text/html'), 'Frontend index is not served as HTML.');
-    const references = [...html.bytes.toString().matchAll(/(?:src|href)="(\/assets\/[^"?#]+)"/g)].map(match => match[1]);
+    const references = [...html.bytes.toString().matchAll(/(?:src|href)="((?:\.\/|\/)assets\/[^"?#]+)"/g)].map(match => match[1]);
     requireCondition(references.length > 0, 'Frontend index has no built JS/CSS references.');
     for (const path of references) {
-      const asset = await request(path, { label: 'Frontend entry asset' });
+      const asset = await request(new URL(path, target(sitePath('/'))), { label: 'Frontend entry asset' });
       requireCondition(asset.status === 200 && asset.bytes.length > 0 && !String(asset.headers['content-type']).includes('text/html'), 'A frontend entry asset is missing.');
     }
     const builtin = await api(`/projects/${sceneId}/model-assets/${encodeURIComponent(model.id)}/content`, { status: 302 });
@@ -223,7 +227,7 @@ async function main() {
       && glb.bytes.length === model.byteSize && createHash('sha256').update(glb.bytes).digest('hex') === model.sha256,
       'Built-in GLB bytes/hash differ from the backend contract.');
     for (const path of ['/decoders/basis/basis_transcoder.wasm', '/decoders/draco/draco_decoder.wasm']) {
-      const wasm = await request(path, { label: 'WASM decoder' });
+      const wasm = await request(sitePath(path), { label: 'WASM decoder' });
       requireCondition(wasm.status === 200 && String(wasm.headers['content-type']).includes('application/wasm')
         && wasm.bytes.subarray(0, 4).equals(Buffer.from([0, 97, 115, 109])), 'WASM decoder bytes or MIME type are invalid.');
     }

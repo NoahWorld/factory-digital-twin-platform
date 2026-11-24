@@ -8,6 +8,8 @@
 
 ## 产品定位
 
+- 独立版的可移植 Docker 发行包由 `deploy/standalone/package.sh` 生成，在目标 Linux 主机执行 `install.sh PUBLIC_URL [LOCAL_HTTP_PORT]`。包内含 Web、独立 Java 后端及其工程转换运行环境和三个基础服务。镜像、配置和部署入口约定见 [Docker 交付说明](deploy/standalone/README.md)。打包时使用当前平台和独立后端代码，实例密钥与业务数据仅留在部署环境。
+
 ### 2026-10-13 BIM / CAD 工程底座
 
 - 顶部主导航「AI 场景底座」或资源库顶部专题入口 → 工程底座，支持 IFC 和 DXF 异步生成普通 GLB 资源；后端仅写独立 Java 仓库。RVT/DWG 要先导出 IFC/DXF，不能宣称直接支持原生格式。上传前展示要求和可下载 CAD 示例，确认参数后再创建转换任务；二维图层用途、单位、高度/厚度和标高均明确填写，不猜测墙厚或设备真实结构。

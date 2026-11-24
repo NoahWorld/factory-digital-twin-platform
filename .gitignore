@@ -16,3 +16,6 @@ coverage/
 apps/backend/target/
 deploy/local/.local/
 deploy/server/.local/
+deploy/standalone/.local/
+deploy/standalone/private/
+deploy/standalone/.install.lock
