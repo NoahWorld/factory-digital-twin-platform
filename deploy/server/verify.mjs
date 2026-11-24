@@ -221,6 +221,9 @@ async function main() {
       const asset = await request(new URL(path, target(sitePath('/'))), { label: 'Frontend entry asset' });
       requireCondition(asset.status === 200 && asset.bytes.length > 0 && !String(asset.headers['content-type']).includes('text/html'), 'A frontend entry asset is missing.');
     }
+    const logo = await request(sitePath('/branding/kingdom-logo.png'), { label: 'Platform logo' });
+    requireCondition(logo.status === 200 && logo.headers['content-type'] === 'image/png'
+      && logo.bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')), 'Platform logo is missing or invalid.');
     const builtin = await api(`/projects/${sceneId}/model-assets/${encodeURIComponent(model.id)}/content`, { status: 302 });
     const glb = await request(builtin.headers.location, { label: 'Built-in GLB' });
     requireCondition(glb.status === 200 && glb.bytes.subarray(0, 4).toString() === 'glTF'
@@ -231,7 +234,7 @@ async function main() {
       requireCondition(wasm.status === 200 && String(wasm.headers['content-type']).includes('application/wasm')
         && wasm.bytes.subarray(0, 4).equals(Buffer.from([0, 97, 115, 109])), 'WASM decoder bytes or MIME type are invalid.');
     }
-    passed('frontend JS/CSS, built-in GLB hash and local WASM decoders');
+    passed('frontend JS/CSS, platform logo, built-in GLB hash and local WASM decoders');
 
     const png = tinyPng();
     const image = (await api(`/projects/${canvasId}/image-assets?filename=deployment.png`, {

@@ -25,6 +25,8 @@ cd "$platform"
 pnpm install --frozen-lockfile
 VITE_API_BASE_URL=. pnpm --filter @factory-twin/web run build --base=./
 cp -R apps/web/dist "$work/web/dist"
+# Use predictable permissions in the public web root, including assets copied from private source files.
+chmod -R u=rwX,go=rX "$work/web/dist"
 cp "$deployment/nginx.conf" "$work/web/"
 
 # Prefer an already fetched image of the requested architecture.
