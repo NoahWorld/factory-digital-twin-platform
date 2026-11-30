@@ -16,6 +16,19 @@
 
 产品共用一个域名时，例如公开入口为 `/dtwin/`，运行 `./install.sh https://3d.example.com/dtwin/ 19080`。在现有 Nginx 的 server 块加入 [子路径示例](gateway.locations.conf.example)，将示例中的上游地址换成网关实际可达的地址。网关为独立容器时，可在安装命令前设置 `BIND_ADDRESS` 为该容器网络的宿主机网桥地址。须同时保留 `/factory-twin/` 作为签名对象路径。站点资源和接口跟随网页前缀，同一套 Web 镜像也可用于整站部署。
 
+## 从工作台直接进入演示空间
+
+管理员初始化完成后，在工作台的 3D 应用卡片选择「OAuth2 授权码」，为 3D 应用单独登记一个 Client ID（例如 `kingdom-dtwin`）并生成随机 Client Secret。假设工作台为 `https://portal.example.com`、3D 平台位于同站的 `/dtwin/`，卡片配置如下。
+
+| 工作台字段 | 值 |
+| --- | --- |
+| 应用入口 | `https://portal.example.com/dtwin/api/v1/auth/workbench/login` |
+| SSO 回调地址 | `https://portal.example.com/dtwin/api/v1/auth/workbench/callback` |
+
+在 3D 实例的私有 `.env` 中填入 `TWIN_WORKBENCH_URL=https://portal.example.com`，以及匹配的 `TWIN_WORKBENCH_CLIENT_ID`、`TWIN_WORKBENCH_CLIENT_SECRET`。Compose 按现有 `PUBLIC_ORIGIN`、`PUBLIC_BASE_PATH` 生成浏览器回调地址。如果 API 容器需要通过内网连接工作台，可另设 `TWIN_WORKBENCH_INTERNAL_URL`。公网部署使用 HTTPS 和 Secure Cookie。加载包含本功能的发行包后执行 `docker compose --env-file .env --env-file release.env up -d --wait api`。
+
+给工作台用户分配该应用后，点击卡片即进入 3D 场景列表。首次成功授权会为这个工作台和 Client ID 创建独立租户、共享只读账号、模拟生产车间和生产运营看板。每位来访者获得独立浏览器会话。平台按工作台用户复核授权（缓存 60 秒），退出只撤销当前会话。更换 Client Secret 可继续使用原来的空间，更换工作台公开基址或 Client ID 会创建独立空间。
+
 ## 运行与数据
 
 ```bash

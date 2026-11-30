@@ -86,7 +86,14 @@ services:
       retries: 20
   api:
     <<: *app
-    environment: {<<: *app-env, TWIN_MODE: api}
+    environment:
+      <<: *app-env
+      TWIN_MODE: api
+      TWIN_PUBLIC_URL: "${PUBLIC_ORIGIN}${PUBLIC_BASE_PATH:-}/"
+      TWIN_WORKBENCH_URL: ${TWIN_WORKBENCH_URL:-}
+      TWIN_WORKBENCH_INTERNAL_URL: ${TWIN_WORKBENCH_INTERNAL_URL:-}
+      TWIN_WORKBENCH_CLIENT_ID: ${TWIN_WORKBENCH_CLIENT_ID:-}
+      TWIN_WORKBENCH_CLIENT_SECRET: ${TWIN_WORKBENCH_CLIENT_SECRET:-}
   collector:
     <<: *app
     environment: {<<: *app-env, TWIN_MODE: collector}

@@ -106,7 +106,7 @@ function write(name,value){const contents=JSON.stringify(value,null,2)+'\n';cons
 write('handling-cell-geometry.json',JSON.parse(readFileSync(join(root,'shared/handling-cell-geometry.json'),'utf8')));
 const temp=mkdtempSync(join(tmpdir(),'twin-contracts-'));
 try{
- execFileSync(process.execPath,[require.resolve('typescript/bin/tsc'),'--target','ES2022','--module','commonjs','--moduleResolution','node','--strict','--skipLibCheck','--rootDir',root,'--outDir',temp,join(root,'shared/builtin-models.ts'),join(root,'shared/standalone-3d.ts'),join(root,'apps/api/src/canvas.ts'),join(root,'apps/api/src/standalone-scenes.ts')],{stdio:'inherit'});
+ execFileSync(process.execPath,[require.resolve('typescript/bin/tsc'),'--target','ES2022','--module','commonjs','--moduleResolution','node','--strict','--skipLibCheck','--rootDir',root,'--outDir',temp,join(root,'shared/workshop-layout.ts'),join(root,'apps/web/src/canvas/templates.ts'),join(root,'shared/builtin-models.ts'),join(root,'shared/standalone-3d.ts'),join(root,'apps/api/src/canvas.ts'),join(root,'apps/api/src/standalone-scenes.ts')],{stdio:'inherit'});
  // Derive only documented missing-field migrations from the existing TS validator.
  // Do not make all required fields optional or default invalid/null values.
  const {validateCanvasPatch}=require(join(temp,'apps/api/src/canvas.js'));
@@ -115,6 +115,16 @@ try{
  const normalized=validateCanvasPatch({expectedRevision:0,upsertNodes:[legacyNode],deleteNodeIds:[]}).upsertNodes[0].props;
  for(const [key,value] of Object.entries(normalized))if(!(key in legacyProps))definitions.Model3DProps.properties[key].default=value;
  const {validateStandaloneScenePatch}=require(join(temp,'apps/api/src/standalone-scenes.js'));
+ const {workshopSettings,workshopInstances}=require(join(temp,'shared/workshop-layout.js'));
+ const scene=validateStandaloneScenePatch({expectedRevision:0,settings:workshopSettings,upsertInstances:workshopInstances});
+ const {instantiateCanvasTemplate,getCanvasTemplate}=require(join(temp,'apps/web/src/canvas/templates.js'));
+ const template=getCanvasTemplate('production-operations');
+ const nodes=instantiateCanvasTemplate(template.id,[]).map((node,index)=>({...node,id:'demo-node-'+(index+1)}));
+ const canvas=validateCanvasPatch({expectedRevision:0,theme:template.canvasTheme,upsertNodes:nodes,deleteNodeIds:[]});
+ write('workbench-demo.json',[
+   {name:'模拟生产车间',kind:'scene',settings:scene.settings,items:scene.upsertInstances},
+   {name:'模拟生产运营看板',kind:'canvas',settings:canvas.theme,items:canvas.upsertNodes},
+ ]);
  const {TWIN_ACTION_LIMITS,TWIN_ACTION_ID_PATTERN,TWIN_ACTION_ASSET_ID_PATTERN,TWIN_ACTION_TEXT_PATTERN}=require(join(temp,'shared/twin-actions.js'));
  const {FLUID_LIMITS,FLUID_ID_PATTERN,FLUID_COLOR_PATTERN,FLUID_LABEL_PATTERN}=require(join(temp,'shared/fluids.js'));
  // The shared parser's declarative limits also constrain Java's generated schema.

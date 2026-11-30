@@ -312,3 +312,7 @@
 - 2D 画布通过 `scene-3d` 节点引用独立 3D 项目，通过 `asset-detail` 节点显示当前业务设备；编辑态只允许移动、缩放和配置整个引用节点，预览态模型点击以 `assetId` 驱动同一画布内全部设备数据节点。引用节点不得复制源场景实例，设备详情不得直接依赖模型资源 ID。
 - Rapier 0.20.0 通过 `@dimforge/rapier3d-compat` 延迟加载；每个行走会话独立拥有世界和胶囊角色，固定 1/60 秒、单帧最多 6 步。使用显式米制/Y-up/出生点/地面/边界/简化长方体契约，见 [Rapier 前端行走](./docs/frontend-rapier-navigation.md)。禁止直接将展示模型全部变为碰撞网格、默认生成无限地面或把未校验场景标为可行走。
 - 行走期间相机只能由 WalkControls 驱动；切回、取消、配置变化、失焦、离屏与销毁必须管理输入和物理资源。当前静态行走要求关闭动画、自动旋转和拆解，并显示外壳；模型/显示配置变化退出行走。`walkScene` 仅是前端接入契约，碰撞体编辑与后端保存尚未实施，不能在画布 JSON 或 localStorage 私自增加持久化字段。
+
+## 工作台授权码演示入口
+
+- 3D 应用卡片通过 `api/v1/auth/workbench/login` 发起授权，回调地址和部署参数见 [独立部署说明](deploy/standalone/README.md)。工作台和 Client ID 共同标识隔离的只读演示空间。演示项目来自现有 workshop 场景与 production-operations 看板模板，修改后运行 `pnpm backend:contracts` 同步 Java 侧快照，再运行 `pnpm backend:contracts:check`。
