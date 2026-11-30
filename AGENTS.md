@@ -9,6 +9,7 @@
 ## 产品定位
 
 - 独立版的可移植 Docker 发行包由 `deploy/standalone/package.sh` 生成，在目标 Linux 主机执行 `install.sh PUBLIC_URL [LOCAL_HTTP_PORT]`。包内含 Web、独立 Java 后端及其工程转换运行环境和三个基础服务。镜像、配置和部署入口约定见 [Docker 交付说明](deploy/standalone/README.md)。打包时使用当前平台和独立后端代码，实例密钥与业务数据仅留在部署环境。
+- 116.62.242.51 的独立版实例位于 `/data/kingdom-online-validation/deployment/components/dtwin`，浏览器前缀为 `/dtwin/`。工作台现有卡片编码是 `dtwion`，Client ID 为 `kingdom-dtwin`。更新时保留卡片 ID 及已有用户授权，入口和回调分别指向 `/dtwin/api/v1/auth/workbench/login` 和 `/dtwin/api/v1/auth/workbench/callback`。2026-11-30 已用两个工作台账号验证共享只读演示数据和独立退出。
 
 ### 2026-10-13 BIM / CAD 工程底座
 
