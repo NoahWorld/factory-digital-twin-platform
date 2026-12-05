@@ -19,6 +19,7 @@ const project = {
   relatedProjectIds: [], has3dContent: false,
 };
 const canvasProject = { ...project, id: "test-board", name: "测试组合看板", projectType: "2d", coverUrl: null, relatedProjectIds: ["test-line"], has3dContent: true };
+const recentBoard = { ...canvasProject, id: "recent-board", name: "新建看板", updatedAt: "2026-10-21T00:00:00Z", relatedProjectIds: [] };
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/nXcAAAAASUVORK5CYII=", "base64");
 // Contract fixtures only. No connection to production data, MinIO or a DTwin backend.
 const server = await createServer({
@@ -53,7 +54,7 @@ const server = await createServer({
           ] });
         }
         if (path === "/cloud/twin/projects" && req.method === "GET") {
-          return mode === "missing-module" ? send(null, 404) : send({ projects: [project, canvasProject], nextOffset: null });
+          return mode === "missing-module" ? send(null, 404) : send({ projects: [project, canvasProject, recentBoard], nextOffset: null });
         }
         if (path === "/cloud/twin/projects/test-line/cover.png/access") {
           return send({ url: "/__test_cover.png", expiresAt: Date.now() + 120_000 });
@@ -93,7 +94,12 @@ try {
   const threeDTab = page.getByRole("tab", { name: "3D", exact: true });
   await page.getByRole("heading", { name: "测试组合看板", exact: true }).waitFor();
   assert.equal(await dashboardTab.getAttribute("aria-selected"), "true");
-  assert.equal(await page.getByText("引用：测试产线", { exact: true }).count(), 1);
+  assert.equal(await page.getByText("引用：测试产线", { exact: true }).count(), 0);
+  const titles = page.getByRole("tabpanel").getByRole("heading", { level: 2 });
+  assert.deepEqual(await titles.allTextContents(), ["新建看板", "测试组合看板"]);
+  await page.getByRole("combobox", { name: "项目排序" }).click();
+  await page.getByRole("option", { name: "最早修改" }).click();
+  assert.deepEqual(await titles.allTextContents(), ["测试组合看板", "新建看板"]);
   assert.equal(await page.getByRole("heading", { name: "测试产线", exact: true }).count(), 0);
   await dashboardTab.press("ArrowRight");
   assert.equal(await twoDTab.getAttribute("aria-selected"), "true");
@@ -101,7 +107,7 @@ try {
   await twoDTab.press("ArrowRight");
   assert.equal(await threeDTab.getAttribute("aria-selected"), "true");
   await page.getByRole("heading", { name: "测试产线", exact: true }).waitFor();
-  assert.equal(await page.getByText("被引用：测试组合看板", { exact: true }).count(), 1);
+  assert.equal(await page.getByText("被引用：测试组合看板", { exact: true }).count(), 0);
   await page.waitForFunction(() => {
     const cover = document.querySelector('img[alt="测试产线 项目封面"]');
     return cover?.complete && cover.naturalWidth > 0;
@@ -169,7 +175,7 @@ try {
   }
   assert.deepEqual(pageErrors, []);
   assert.equal(requests.some(item => item.method !== "GET"), false, "retired routes must not mutate project drafts");
-  console.log("PASS: IoT session, unified project list, legacy bookmarks, disabled templates, permissions, draft retention, signed cover, missing module, retired routes, expiry and /twin/ static assets (isolated contract fixtures).");
+  console.log("PASS: IoT session, project grouping and sorting, legacy bookmarks, disabled templates, permissions, draft retention, signed cover, missing module, retired routes, expiry and /twin/ static assets (isolated contract fixtures).");
 } finally {
   await browser?.close();
   await server.close();

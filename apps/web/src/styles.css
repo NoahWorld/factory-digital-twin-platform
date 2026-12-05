@@ -9281,5 +9281,12 @@ dialog.model-asset-preview-dialog::backdrop { background: rgba(var(--ui-shadow-r
 }
 @media (prefers-reduced-motion: reduce) { .project-tab { transition: none; } }
 .project-group-empty { margin: 0; color: var(--ui-text-subtle); font-size: 0.8rem; }
-.project-card-relation { display: flex; align-items: center; gap: 7px; min-width: 0; margin: -3px 0 12px; color: var(--ui-text-muted); font-size: 0.72rem; }
-.project-card-relation > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.project-list-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding-right: 64px; }
+.project-list-controls .project-tabs { max-width: 100%; }
+.project-sort { display: inline-flex; align-items: center; gap: 10px; flex: none; color: var(--ui-text-muted); font-size: 0.8125rem; }
+.project-sort .ui-select-trigger { width: 132px; min-height: 38px; }
+@media (max-width: 520px) {
+  .project-list-controls { padding-right: 54px; }
+  .project-list-controls .project-tabs { width: 100%; }
+}

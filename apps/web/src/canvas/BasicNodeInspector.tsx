@@ -191,7 +191,7 @@ export function BasicNodeInspector({
           </div>
         ) : null}
         {type === "text-link" || type === "button" ? (
-          <label><span>跳转地址（HTTP / HTTPS）</span><input disabled={!editable} maxLength={2048} onChange={(event) => changeDraft({ href: event.target.value })} placeholder={type === "button" ? "可留空，稍后绑定动作" : "https://example.com"} type="url" value={asText(draft.href)} /></label>
+          <label><span>跳转地址</span><input disabled={!editable} inputMode="url" maxLength={2048} onChange={(event) => changeDraft({ href: event.target.value })} placeholder={type === "button" ? "可留空，稍后绑定动作" : "#/projects/项目编号/preview"} title="支持 HTTP(S) 地址和本平台的 #/projects/项目编号/preview 或 scene-preview 链接" type="text" value={asText(draft.href)} /></label>
         ) : null}
         {type === "switch" ? (
           <>

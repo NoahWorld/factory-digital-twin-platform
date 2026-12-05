@@ -1923,7 +1923,8 @@ const parseBasicTextStyle = (
   return { ok: true, value: { fontSize: props.fontSize, fontWeight: props.fontWeight } };
 };
 
-const isSafeHttpUrl = (value: string): boolean => {
+const isSafeCanvasLink = (value: string): boolean => {
+  if (/^#\/projects\/[A-Za-z0-9][A-Za-z0-9_-]*\/(?:scene-)?preview$/.test(value)) return true;
   try {
     const url = new URL(value);
     return url.protocol === "http:" || url.protocol === "https:";
@@ -2052,11 +2053,10 @@ export const parseBasicProps = (
     if (
       typeof props.href !== "string" ||
       props.href.length > 2048 ||
-      (type === "text-link" && !isSafeHttpUrl(props.href)) ||
-      (type === "button" && props.href.length > 0 && !isSafeHttpUrl(props.href)) ||
+      ((type === "text-link" || props.href.length > 0) && !isSafeCanvasLink(props.href)) ||
       typeof props.openInNewTab !== "boolean"
     ) {
-      return { ok: false, message: "链接必须是有效的 http 或 https 地址" };
+      return { ok: false, message: "请填写有效的 HTTP(S) 地址或本平台的项目预览链接" };
     }
     if (type === "text-link") {
       if (

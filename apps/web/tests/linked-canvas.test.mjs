@@ -10,7 +10,7 @@ import { TwinActionEditor } from "../src/twin/TwinActionEditor";
 import { TwinDriveConsole } from "../src/twin/TwinDriveConsole";
 import { TwinDriveStatus } from "../src/twin/TwinDriveStatus";
 import { emptyTwinDriveConfig } from "../../../shared/twin-drive";
-import { createCanvasNode } from "../src/canvas/types";
+import { createCanvasNode, parseBasicProps } from "../src/canvas/types";
 import { canvasViewportScale, isOverlayNode, isRuntimeNodeVisible, projectRuntimeNode, runtimeNodeCapturesPointer } from "../src/canvas/runtime-projection";
 
 const node = (type, id = type) => ({ ...createCanvasNode(type, 0, 0, 1), id });
@@ -79,6 +79,25 @@ test("overlay includes the real fullscreen button but excludes recursive 3D node
   assert.match(markup, /background-color:transparent/);
   assert.match(markup, /pointer-events:none/);
   assert.match(markup, /pointer-events:auto/);
+});
+
+test("project preview links stay on the current deployment and open safely in a new tab", () => {
+  for (const [type, route] of [["text-link", "preview"], ["button", "scene-preview"]]) {
+    const link = node(type);
+    const href = `#/projects/test-line/${route}`;
+    link.props = { ...link.props, href, openInNewTab: true };
+    const markup = render(doc([link]));
+    assert.ok(markup.includes(`href="${href}"`));
+    assert.match(markup, /target="_blank"/);
+    assert.match(markup, /rel="noopener noreferrer"/);
+    for (const value of ["http://example.com", "https://example.com"]) {
+      assert.equal(parseBasicProps(type, { ...link.props, href: value }).ok, true);
+    }
+    for (const value of ["//example.com", "javascript:alert(1)", "#/projects/../preview", "#/projects/a/canvas", "#other"]) {
+      assert.equal(parseBasicProps(type, { ...link.props, href: value }).ok, false);
+    }
+    assert.equal(parseBasicProps(type, { ...link.props, href: "" }).ok, type === "button");
+  }
 });
 
 test("normal canvas keeps its fullscreen target and authored background", () => {

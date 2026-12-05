@@ -1,5 +1,5 @@
 import { loadIotProjects } from "./iot/projects";
-import { groupProjects } from "./iot/project-groups";
+import { groupProjects, sortProjects, type ProjectSort } from "./iot/project-groups";
 import { FormEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { standaloneSceneRoutePath, type ProjectType } from "../../../shared/standalone-3d";
 import { apiUrl, ApiRequestError, errorMessage, request } from "./api";
@@ -11,6 +11,7 @@ import { ResourcesPage } from "./pages/ResourcesPage";
 import { PublicationRunPage } from "./publications";
 import { ProductBrand } from "./components/ProductBrand";
 import { IotSessionGate } from "./components/IotSessionGate";
+import { Select } from "./components/Select";
 import { ThemeToggle } from "./theme/ThemeToggle";
 import type { CoverProject } from "./covers/ProjectCoverQueue";
 
@@ -424,6 +425,7 @@ function Workspace({ user }: { user: IotUser }) {
   const [route, setRoute] = useState<WorkspaceRoute>(currentWorkspaceRoute);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectTab, setProjectTab] = useState<"combined" | "2d" | "3d">("combined");
+  const [projectSort, setProjectSort] = useState<ProjectSort>("updated-desc");
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [projectError, setProjectError] = useState<string | null>(null);
   const [showCreateProject, setShowCreateProject] = useState(false);
@@ -658,6 +660,7 @@ function Workspace({ user }: { user: IotUser }) {
               ];
               const group = tabs.find((tab) => tab.key === projectTab)!;
               return <>
+                <div className="project-list-controls">
                 <div aria-label="项目分类" className="project-tabs" role="tablist">
                   {tabs.map((tab, index) => (
                     <button
@@ -688,12 +691,19 @@ function Workspace({ user }: { user: IotUser }) {
                     </button>
                   ))}
                 </div>
+                <label className="project-sort">
+                  <span>排序</span>
+                  <Select aria-label="项目排序" value={projectSort} onValueChange={(value) => setProjectSort(value as ProjectSort)}>
+                    <option value="updated-desc">最近修改</option>
+                    <option value="updated-asc">最早修改</option>
+                    <option value="name-asc">名称升序</option>
+                    <option value="name-desc">名称降序</option>
+                  </Select>
+                </label>
+                </div>
                 <section aria-labelledby={`project-tab-${group.key}`} className="project-group" id="project-tab-panel" role="tabpanel" tabIndex={0}>
                   {group.items.length ? <div className="project-grid">
-                    {group.items.map((project) => {
-              const references = project.relatedProjectIds.map((id) => groups.byId.get(id)?.name ?? "关联项目不可用");
-              const referencedBy = [...groups.incoming.get(project.id)!].map((id) => groups.byId.get(id)!.name);
-              const relationText = [references.length ? `引用：${references.join("、")}` : "", referencedBy.length ? `被引用：${referencedBy.join("、")}` : ""].filter(Boolean).join(" · ");
+                    {sortProjects(group.items, projectSort).map((project) => {
               const canRename = project.projectRole === "owner"
                 || project.projectRole === "editor";
               const canDelete = project.projectRole === "owner";
@@ -728,11 +738,6 @@ function Workspace({ user }: { user: IotUser }) {
                       {project.projectRole ? <span>{projectRoleText[project.projectRole]}</span> : null}
                     </div>
                     <h2 title={project.name}>{project.name}</h2>
-                    {relationText ? (
-                      <p className="project-card-relation" title={relationText}>
-                        <span>{relationText}</span>
-                      </p>
-                    ) : null}
                     <footer>
                       <span>更新于 {formatDate(project.updatedAt)}</span>
                       <div className="project-card-actions">

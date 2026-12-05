@@ -12,6 +12,9 @@
 
 ## `iot-3d` 当前实施规则（优先于下文原独立产品历史说明）
 
+- 画布内的按钮和文本链接可使用 HTTP(S) 地址。同平台项目跳转使用 `#/projects/<id>/preview` 或 `#/projects/<id>/scene-preview`，随当前站点和部署路径打开，避免在项目数据中写死 IP 或端口。
+- 黄冈现场的 Compose 将 3D 发布目录只读挂载到 `iot-web` 的 `/usr/share/nginx/html/twin`。更新时保留 IoT 门户和后端配置。Nginx 对 `/twin/index.html` 设置 `expires -1`、`etag off` 和 `if_modified_since off`，防止归档时间戳相同的入口页继续加载旧版脚本。
+
 - 2026-11-10：2D / 3D 界面不显示“演示数据”“测试数据”“模拟数据”“示例数据”标签，也不提供示例标签开关；底层 sample、runtimeMode 等来源元数据与开发文档保留，不将去掉标签解释为已接入现场数据。测试连接等功能按钮保留。
 
 - 活跃 pnpm workspace 仅为 `apps/web`。前端保持 React 19 / TypeScript 5 / Vite 7 / Three.js，已用 Node 24.0.2、pnpm 10.0.0 验证。`pnpm dev:web` 使用 5173，`pnpm check` / `pnpm build` 仅检查或构建前端。`apps/api`、`apps/backend`、旧部署脚本仅留作历史参考，本分支不得运行它们恢复独立身份或存储。
@@ -339,4 +342,5 @@
 - Rapier 0.20.0 通过 `@dimforge/rapier3d-compat` 延迟加载；每个行走会话独立拥有世界和胶囊角色，固定 1/60 秒、单帧最多 6 步。使用显式米制/Y-up/出生点/地面/边界/简化长方体契约，见 [Rapier 前端行走](./docs/frontend-rapier-navigation.md)。禁止直接将展示模型全部变为碰撞网格、默认生成无限地面或把未校验场景标为可行走。
 - 行走期间相机只能由 WalkControls 驱动；切回、取消、配置变化、失焦、离屏与销毁必须管理输入和物理资源。当前静态行走要求关闭动画、自动旋转和拆解，并显示外壳；模型/显示配置变化退出行走。`walkScene` 仅是前端接入契约，碰撞体编辑与后端保存尚未实施，不能在画布 JSON 或 localStorage 私自增加持久化字段。
 
-- 工作台项目同页使用「看板」「2D」「3D」标签切换分类：所有 3D 场景归入 3D；包含 3D 场景或 3D 模型的 2D 看板归入看板；其余 2D 看板归入 2D。引用关系通过 relatedProjectIds 标示方向，不影响被引用项目自身分类；has3dContent 和引用信息缺失时明确报错。
+- 工作台的「看板」分类展示包含 3D 场景或 3D 模型的 2D 看板，其余 2D 看板归入「2D」，所有 3D 场景归入「3D」。保留 `relatedProjectIds` 记录的引用关系，卡片不显示「引用」或「被引用」文字。引用不改变项目分类，缺少 `has3dContent` 或引用信息时明确报错。
+- 项目列表默认按「最近修改」排序，也可选择「最早修改」「名称升序」或「名称降序」。切换分类时沿用当前排序，名称中的数字按数值比较。使用 `node --test apps/web/tests/project-groups.test.mjs` 和 `pnpm test:iot-integration:browser` 验证。

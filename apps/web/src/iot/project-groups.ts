@@ -25,3 +25,17 @@ export function groupProjects<T extends GroupableProject>(projects: T[]) {
   }
   return { combined, scenes, boards, incoming, byId };
 }
+
+export type ProjectSort = "updated-desc" | "updated-asc" | "name-asc" | "name-desc";
+const projectNameCollator = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
+
+export function sortProjects<T extends { id: string; name: string; updatedAt: string }>(projects: T[], order: ProjectSort): T[] {
+  return [...projects].sort((a, b) => {
+    const byName = projectNameCollator.compare(a.name, b.name);
+    const difference = order === "name-asc" ? byName
+      : order === "name-desc" ? -byName
+      : order === "updated-asc" ? Date.parse(a.updatedAt) - Date.parse(b.updatedAt)
+      : Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+    return difference || byName || a.id.localeCompare(b.id);
+  });
+}
