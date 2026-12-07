@@ -84,7 +84,7 @@ function FormNotice({ error }: FormNoticeProps) {
 }
 
 type ActionIconProps = {
-  name: "add" | "delete" | "edit" | "share" | "view";
+  name: "add" | "delete" | "edit" | "rename" | "share" | "view";
 };
 
 function ActionIcon({ name }: ActionIconProps) {
@@ -101,6 +101,14 @@ function ActionIcon({ name }: ActionIconProps) {
       <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
         <path d="m4 20 4.4-1 10-10a2.4 2.4 0 0 0-3.4-3.4l-10 10L4 20Z" />
         <path d="m13.8 6.8 3.4 3.4" />
+      </svg>
+    );
+  }
+
+  if (name === "rename") {
+    return (
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+        <path d="M11 6H3v12h8m7-12h3v12h-3M12 3h5m-2.5 0v18M12 21h5M6 12h4" />
       </svg>
     );
   }
@@ -704,22 +712,21 @@ function Workspace({ user }: { user: IotUser }) {
                 <section aria-labelledby={`project-tab-${group.key}`} className="project-group" id="project-tab-panel" role="tabpanel" tabIndex={0}>
                   {group.items.length ? <div className="project-grid">
                     {sortProjects(group.items, projectSort).map((project) => {
-              const canRename = project.projectRole === "owner"
-                || project.projectRole === "editor";
+              const canEdit = !project.dashboard && (project.projectRole === "owner" || project.projectRole === "editor");
               const canDelete = project.projectRole === "owner";
               const coverUrl = project.dashboard ? projects.find(p=>p.id===project.dashboard?.sourceProjectId)?.coverUrl : project.coverUrl;
-              const editPath = project.dashboard ? dashboardRoute(project.id,"run") : project.projectType === "3d"
-                ? standaloneSceneRoutePath(project.id, "edit")
-                : canvasRoutePath(project.id, "canvas");
               const previewPath = project.dashboard ? dashboardRoute(project.id,"run") : project.projectType === "3d"
                 ? standaloneSceneRoutePath(project.id, "preview")
                 : canvasRoutePath(project.id, "preview");
               return (
                 <article className="project-card" key={project.id}>
                   <a
-                    aria-label={`打开 ${project.name}`}
+                    aria-label={`直接预览 ${project.name}`}
                     className="project-card-cover"
-                    href={editPath}
+                    href={previewPath}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="在新页签中预览"
                   >
                     {coverUrl ? (
                       <ResourceImage alt={`${project.name} 项目封面`} src={apiUrl(coverUrl)} />
@@ -741,7 +748,17 @@ function Workspace({ user }: { user: IotUser }) {
                     <footer>
                       <span>更新于 {formatDate(project.updatedAt)}</span>
                       <div className="project-card-actions">
-                        {canRename && !project.dashboard ? (
+                        {canEdit ? <>
+                          <a
+                            aria-label={`编辑 ${project.name} 的内容`}
+                            className="icon-button project-action"
+                            href={project.projectType === "3d"
+                              ? standaloneSceneRoutePath(project.id, "edit")
+                              : canvasRoutePath(project.id, "canvas")}
+                            title="编辑内容"
+                          >
+                            <ActionIcon name="edit" />
+                          </a>
                           <button
                             aria-label={`修改 ${project.name} 的名称`}
                             className="icon-button project-action"
@@ -749,9 +766,9 @@ function Workspace({ user }: { user: IotUser }) {
                             title="修改名称"
                             type="button"
                           >
-                            <ActionIcon name="edit" />
+                            <ActionIcon name="rename" />
                           </button>
-                        ) : null}
+                        </> : null}
                         {canDelete ? (
                           <button
                             aria-label={`删除 ${project.name}`}
@@ -763,16 +780,6 @@ function Workspace({ user }: { user: IotUser }) {
                             <ActionIcon name="delete" />
                           </button>
                         ) : null}
-                        <a
-                          aria-label={`直接预览 ${project.name}`}
-                          className="icon-button project-action"
-                          href={previewPath}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title="在新页签中预览"
-                        >
-                          <ActionIcon name="view" />
-                        </a>
                       </div>
                     </footer>
                   </div>

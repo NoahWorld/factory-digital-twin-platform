@@ -13,13 +13,14 @@ const requests = [];
 let mode = "authorized";
 let identityReads = 0;
 const project = {
-  id: "test-line", name: "测试产线", projectType: "3d", status: "draft", projectRole: "viewer",
+  id: "test-line", name: "测试产线", projectType: "3d", status: "draft", projectRole: "editor",
   createdAt: "2026-10-20T00:00:00Z", updatedAt: "2026-10-20T00:00:00Z",
   coverStatus: "ready", coverRevision: 1, coverUrl: "/api/v1/projects/test-line/cover.png?revision=1",
   relatedProjectIds: [], has3dContent: false,
 };
-const canvasProject = { ...project, id: "test-board", name: "测试组合看板", projectType: "2d", coverUrl: null, relatedProjectIds: ["test-line"], has3dContent: true };
-const recentBoard = { ...canvasProject, id: "recent-board", name: "新建看板", updatedAt: "2026-10-21T00:00:00Z", relatedProjectIds: [] };
+const canvasProject = { ...project, id: "test-board", name: "测试组合看板", projectType: "2d", projectRole: "owner", coverUrl: null, relatedProjectIds: ["test-line"], has3dContent: true };
+const recentBoard = { ...canvasProject, id: "recent-board", name: "旧版看板", updatedAt: "2026-10-21T00:00:00Z", dashboard: { sourceProjectId: project.id } };
+const viewerCanvas = { ...canvasProject, id: "test-2d", name: "只读画布", projectRole: "viewer", relatedProjectIds: [], has3dContent: false };
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/nXcAAAAASUVORK5CYII=", "base64");
 // Contract fixtures only. No connection to production data, MinIO or a DTwin backend.
 const server = await createServer({
@@ -54,7 +55,10 @@ const server = await createServer({
           ] });
         }
         if (path === "/cloud/twin/projects" && req.method === "GET") {
-          return mode === "missing-module" ? send(null, 404) : send({ projects: [project, canvasProject, recentBoard], nextOffset: null });
+          if (mode === "missing-module") return send(null, 404);
+          const projects = [project, canvasProject, recentBoard];
+          if (mode === "authorized") projects.push(viewerCanvas);
+          return send({ projects, nextOffset: null });
         }
         if (path === "/cloud/twin/projects/test-line/cover.png/access") {
           return send({ url: "/__test_cover.png", expiresAt: Date.now() + 120_000 });
@@ -96,14 +100,25 @@ try {
   assert.equal(await dashboardTab.getAttribute("aria-selected"), "true");
   assert.equal(await page.getByText("引用：测试产线", { exact: true }).count(), 0);
   const titles = page.getByRole("tabpanel").getByRole("heading", { level: 2 });
-  assert.deepEqual(await titles.allTextContents(), ["新建看板", "测试组合看板"]);
+  assert.deepEqual(await titles.allTextContents(), ["旧版看板", "测试组合看板"]);
   await page.getByRole("combobox", { name: "项目排序" }).click();
   await page.getByRole("option", { name: "最早修改" }).click();
-  assert.deepEqual(await titles.allTextContents(), ["测试组合看板", "新建看板"]);
+  assert.deepEqual(await titles.allTextContents(), ["测试组合看板", "旧版看板"]);
+  const card = name => page.getByRole("article").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  const preview = name => card(name).getByRole("link", { name: `直接预览 ${name}` });
+  const edit = name => card(name).getByRole("link", { name: `编辑 ${name} 的内容` });
+  assert.equal(await preview(canvasProject.name).getAttribute("href"), "#/projects/test-board/preview");
+  assert.equal(await edit(canvasProject.name).getAttribute("href"), "#/projects/test-board/canvas");
+  assert.equal(await card(canvasProject.name).getByRole("button", { name: /修改.*名称/ }).count(), 1);
+  assert.equal(await card(canvasProject.name).getByRole("button", { name: /删除/ }).count(), 1);
+  assert.equal(await preview(recentBoard.name).getAttribute("href"), "#/projects/recent-board/dashboard/run");
+  assert.equal(await edit(recentBoard.name).count(), 0);
   assert.equal(await page.getByRole("heading", { name: "测试产线", exact: true }).count(), 0);
   await dashboardTab.press("ArrowRight");
   assert.equal(await twoDTab.getAttribute("aria-selected"), "true");
-  assert.equal(await page.getByRole("tabpanel").getByText("暂无项目", { exact: true }).count(), 1);
+  assert.equal(await preview(viewerCanvas.name).getAttribute("href"), "#/projects/test-2d/preview");
+  assert.equal(await edit(viewerCanvas.name).count(), 0);
+  assert.equal(await card(viewerCanvas.name).getByRole("button").count(), 0);
   await twoDTab.press("ArrowRight");
   assert.equal(await threeDTab.getAttribute("aria-selected"), "true");
   await page.getByRole("heading", { name: "测试产线", exact: true }).waitFor();
@@ -112,6 +127,14 @@ try {
     const cover = document.querySelector('img[alt="测试产线 项目封面"]');
     return cover?.complete && cover.naturalWidth > 0;
   });
+  assert.equal(await edit(project.name).getAttribute("href"), "#/projects/test-line/scene");
+  assert.equal(await card(project.name).getByRole("button", { name: /删除/ }).count(), 0);
+  const opened = page.waitForEvent("popup");
+  await page.getByRole("img", { name: "测试产线 项目封面" }).click();
+  const scenePreview = await opened;
+  await scenePreview.waitForURL(`${origin}/twin/#/projects/test-line/scene-preview`);
+  assert.ok(await scenePreview.evaluate(() => window.opener === null));
+  await scenePreview.close();
   for (const type of ["2d", "3d"]) {
     await page.goto(`${origin}/twin/#/projects?type=${type}`);
     await dashboardTab.click();
@@ -146,6 +169,8 @@ try {
   await page.reload();
   await page.getByRole("heading", { name: "测试组合看板", exact: true }).waitFor();
   assert.equal(await page.getByText("尚未获得模块权限").count(), 0);
+  await twoDTab.click();
+  assert.equal(await page.getByRole("tabpanel").getByText("暂无项目", { exact: true }).count(), 1);
 
   mode = "authorized";
   for (const path of ["#/templates", "#/projects/test-line/scene?template=production-workshop", "#/projects/test-board/canvas?template=overview"]) {
@@ -175,7 +200,7 @@ try {
   }
   assert.deepEqual(pageErrors, []);
   assert.equal(requests.some(item => item.method !== "GET"), false, "retired routes must not mutate project drafts");
-  console.log("PASS: IoT session, project grouping and sorting, legacy bookmarks, disabled templates, permissions, draft retention, signed cover, missing module, retired routes, expiry and /twin/ static assets (isolated contract fixtures).");
+  console.log("PASS: IoT session, project grouping and sorting, cover previews and editing, legacy bookmarks, disabled templates, permissions, draft retention, signed cover, missing module, retired routes, expiry and /twin/ static assets (isolated contract fixtures).");
 } finally {
   await browser?.close();
   await server.close();
