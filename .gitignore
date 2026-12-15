@@ -16,3 +16,25 @@ coverage/
 apps/backend/target/
 deploy/local/.local/
 deploy/server/.local/
+
+# SMT service code lives in the private simulation repository.
+/scripts/plant-demo/plant/*
+!/scripts/plant-demo/plant/motion.test.mjs
+!/scripts/plant-demo/plant/study.test.mjs
+!/scripts/plant-demo/plant/video-start.test.mjs
+/work/
+/checks/
+/test-data/
+/test-results/
+*.spp
+*.spp.*
+**/plant-live/
+**/plant-runs/
+**/Plant-Replay.json
+**/SMT-Validation.html
+**/plant-*.csv
+**/plant-*.json
+
+deploy/standalone/.local/
+deploy/standalone/private/
+deploy/standalone/.install.lock

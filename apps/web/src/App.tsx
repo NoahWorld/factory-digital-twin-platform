@@ -30,6 +30,7 @@ import { populateBusinessApiExample, prepareBusinessApiExample } from "./twin/cr
 const ProjectCoverQueue = lazy(() => import("./covers/ProjectCoverQueue"));
 
 const Model3DEditorPage = lazy(() => import("./pages/Model3DEditorPage"));
+const PlantDemoPage = lazy(() => import("./plant/PlantDemoPage"));
 const IndustrialLandingPage = lazy(() => import("./pages/IndustrialLandingPage"));
 const Standalone3DProjectPage = lazy(() => import("./pages/Standalone3DProjectPage"));
 
@@ -1392,6 +1393,7 @@ function PublicProject({ token }: { token: string }) {
 }
 
 export function App() {
+  const [showPlantDemo, setShowPlantDemo] = useState(() => window.location.hash === "#/plant-demo");
   const [showProductLanding, setShowProductLanding] = useState(isProductLandingRoute);
   const [shareToken, setShareToken] = useState(publicShareToken);
   const [initializing, setInitializing] = useState(true);
@@ -1401,6 +1403,7 @@ export function App() {
 
   useEffect(() => {
     const updatePublicRoute = () => {
+      setShowPlantDemo(window.location.hash === "#/plant-demo");
       setShowProductLanding(isProductLandingRoute());
       setShareToken(publicShareToken());
     };
@@ -1410,7 +1413,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (showProductLanding || shareToken) {
+    if (showPlantDemo || showProductLanding || shareToken) {
       return;
     }
 
@@ -1455,7 +1458,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [showProductLanding, shareToken]);
+  }, [showPlantDemo, showProductLanding, shareToken]);
 
   const authenticated = (nextUser: CurrentUser) => {
     setSetupRequired(false);
@@ -1466,6 +1469,14 @@ export function App() {
     await request<null>("/api/v1/auth/logout", { method: "POST" });
     setUser(null);
   };
+
+  if (showPlantDemo) {
+    return (
+      <Suspense fallback={<main className="loading-shell"><h1>正在打开 SMT 产线…</h1></main>}>
+        <PlantDemoPage />
+      </Suspense>
+    );
+  }
 
   if (showProductLanding) {
     return (

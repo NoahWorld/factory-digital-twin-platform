@@ -9,7 +9,8 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {backendDirectory} from './backend-target.mjs';
-const root=fileURLToPath(new URL('..',import.meta.url));
+// TypeScript uses forward slashes in SourceFile.fileName on Windows too.
+const root=fileURLToPath(new URL('..',import.meta.url)).replaceAll('\\','/');
 const require=createRequire(new URL('../apps/web/package.json',import.meta.url));
 const ts=require('typescript');
 const files=['apps/api/src/canvas.ts','apps/api/src/standalone-scenes.ts','apps/api/src/assets.ts','apps/api/src/data-sources.ts','apps/api/src/asset-data-bindings.ts','shared/canvas-ornaments.ts','shared/twin-drive.ts'];

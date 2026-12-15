@@ -123,6 +123,7 @@ export default function IndustrialLandingPage() {
         <div className="delivery-header-inner">
           <a href="#/" aria-label={`${PRODUCT_NAME} 首页`}><Brand /></a>
           <nav aria-label="主导航">
+            <button type="button" onClick={() => { window.location.hash = "/plant-demo"; }}>SMT 仿真</button>
             <button type="button" className="delivery-foundation-nav" onClick={() => scrollToSection("industrial-foundation")}>AI 场景底座</button>
             <button type="button" onClick={() => scrollToSection("industrial-demo")}>场景体验</button>
             <button type="button" onClick={() => scrollToSection("industrial-motion")}>动作案例</button>

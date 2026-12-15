@@ -45,7 +45,7 @@ function surface(kind, channel) {
   });
   maps.set(key, bytes); return bytes;
 }
-export function embedSurfaceTextures(input) {
+export function embedSurfaceTextures(input, atlas) {
   const jsonLength = input.readUInt32LE(12);
   const doc = JSON.parse(input.subarray(20, 20 + jsonLength));
   const binaryLength = input.readUInt32LE(20 + jsonLength);
@@ -56,7 +56,7 @@ export function embedSurfaceTextures(input) {
   function texture(kind, channel) {
     const key = `${kind}:${channel}`;
     if (indices.has(key)) return indices.get(key);
-    const bytes = surface(kind, channel), pad = Buffer.alloc((4 - length % 4) % 4);
+    const bytes = kind === 'atlas' ? atlas : surface(kind, channel), pad = Buffer.alloc((4 - length % 4) % 4);
     parts.push(pad); length += pad.length;
     const view = doc.bufferViews.length;
     doc.bufferViews.push({ buffer: 0, byteOffset: length, byteLength: bytes.length });
@@ -66,6 +66,10 @@ export function embedSurfaceTextures(input) {
     doc.textures.push({ sampler: 0, source: doc.images.length - 1 }); indices.set(key, index); return index;
   }
   for (const material of doc.materials) {
+    if (atlas && material.name === 'atlas') {
+      material.pbrMetallicRoughness.baseColorTexture = { index: texture('atlas', 'color') };
+      continue;
+    }
     const kind = ['floor', 'steel', 'carton'].includes(material.name) ? material.name
       : ['ivory', 'orange', 'blue', 'dark', 'yellow'].includes(material.name) ? 'paint' : null;
     if (!kind) continue;

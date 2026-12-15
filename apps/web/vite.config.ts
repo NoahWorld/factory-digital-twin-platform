@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { decoderAssets } from "./decoder-assets";
+import { plantVideoDev } from "./plant-video-dev.mjs";
 import { resolveProductName } from "./product.config";
 
 const PRODUCT_NAME_PLACEHOLDER = "{{PRODUCT_NAME}}";
@@ -33,7 +34,7 @@ export default defineConfig(({ mode }) => {
   const productName = resolveProductName(environment.VITE_PRODUCT_NAME);
 
   return {
-    plugins: [productNameHtmlPlugin(productName), react(), decoderAssets()],
+    plugins: [productNameHtmlPlugin(productName), react(), decoderAssets(), plantVideoDev()],
     server: {
       host: "127.0.0.1",
       port: 5173,

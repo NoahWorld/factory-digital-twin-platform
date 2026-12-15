@@ -2,6 +2,17 @@
 
 面向交付人员的工厂数字孪生项目生成器，用行业模板、标准 glTF 2.x 模型、资产台账与统一数据契约，快速交付 **2D + 3D 组合大屏**。
 
+## SMT 数字孪生与仿真
+
+`integrated_Plant` 分支包含八工位三维产线、单板跟踪、AGV 联动、参数推演、班次回放和报告导出。使用 Node.js 24 和 pnpm 在仓库根目录执行以下命令。
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm --filter @factory-twin/web dev --host 127.0.0.1 --port 5173 --strictPort
+```
+
+打开 [SMT 仿真](http://127.0.0.1:5173/#/plant-demo) 即可本地推演。连接真实 Plant Simulation、双向时间轴和同屏视频需要 Windows 环境与 [私有仿真服务仓库](https://github.com/NoahWorld/factory-digital-twin-simulation) 的访问权限。操作步骤、数据来源和验证命令见 [SMT 使用说明](docs/plant-demo.md)。
+
 ## 当前结构
 
 ```text

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CanvasTemplatePreview } from "../canvas/CanvasTemplatePreview";
 import { LocalIcon } from "../canvas/LocalIcon";
 import { getCanvasTemplate, type CanvasTemplateId } from "../canvas/templates";
@@ -50,7 +50,7 @@ export function DeliveryScrollStory() {
     window.scrollTo({ top: window.scrollY + rect.top + rect.height / 2 - readingLine(), behavior: reduceMotion() ? "instant" : "smooth" });
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const container = track.current;
     if (!container) return;
     let frame = 0;
@@ -191,7 +191,7 @@ export function DeliveryScreenGallery() {
     else goToItem(next);
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const container = track.current;
     const pinned = stage.current;
     if (!container || !pinned) throw new Error("宣传画面滚动区域尚未挂载");
