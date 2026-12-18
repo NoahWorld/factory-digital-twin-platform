@@ -1,3 +1,4 @@
+import { InspectorGroup } from "../components/InspectorGroup";
 import { Select } from "../components/Select";
 import { IotBindingInspector } from "./IotBindingInspector";
 import { StateBindingEditor } from "../components/StateBindingEditor";
@@ -647,9 +648,9 @@ export function ComponentInspector(props: ComponentInspectorProps) {
     <div className="component-inspector-stack">
       {node.type === "process-pipe" && props.canvasDocument ? <PipeInspector key={`pipe-${node.id}`} node={node} document={props.canvasDocument} editable={editable} onChange={onNodeChange} onValidationChange={setComponentError} /> : <ComponentConfigurationInspector {...props} onValidationChange={setComponentError} />}
       <IotBindingInspector key={`iot-${node.id}`} node={node} document={props.canvasDocument} editable={editable} onNodeChange={onNodeChange} onValidationChange={setIotError} />
-      <StateBindingEditor key={`state-${node.id}`} binding={node.stateBinding} flowControls={node.type === "process-pipe"} disabled={!editable} onChange={stateBinding => { const next = { ...node }; if (stateBinding) next.stateBinding = stateBinding; else delete next.stateBinding; onNodeChange(next); }} onValidationChange={setStateError} />
-      <section className="inspector-section canvas-interaction-inspector">
-        <div className="inspector-section-title"><strong>联动事件</strong><span>预览态生效</span></div>
+      <StateBindingEditor key={`state-${node.id}`} binding={node.stateBinding} pipeControls={node.type === "process-pipe"} flowControls={node.type === "process-pipe"} disabled={!editable} onChange={stateBinding => { const next = { ...node }; if (stateBinding) next.stateBinding = stateBinding; else delete next.stateBinding; onNodeChange(next); }} onValidationChange={setStateError} />
+      <InspectorGroup title={node.type === "process-pipe" ? "分组与可见性" : "联动事件"} className="canvas-interaction-inspector"
+        collapsible={node.type === "process-pipe"} summary={node.type === "process-pipe" ? node.interaction?.hiddenInPreview ? "默认隐藏" : "默认显示" : "预览态生效"}>
         {node.type !== "model-3d" && node.type !== "scene-3d" ? <>
           <label>显示分组 ID
             <input disabled={!editable} maxLength={120} placeholder="如 process-view" value={node.interaction?.visibilityGroup ?? ""} onChange={(event) => {
@@ -678,7 +679,7 @@ export function ComponentInspector(props: ComponentInspectorProps) {
           scenes={props.actionScenes}
         />
         </>}
-      </section>
+      </InspectorGroup>
     </div>
   );
 }

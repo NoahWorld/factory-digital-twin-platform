@@ -1,3 +1,5 @@
+import { badgeBounds, createMedia, PipeFlow } from "../src/canvas/PipeMedia";
+import { particleNames, mediaColor } from "../../../shared/process-control";
 import { RoomAlarmSceneNode } from '../src/scene/RoomAlarmSceneNode';
 import { PublicationRunPage } from '../src/publications';
 import { NotificationProvider } from '../src/components/NotificationProvider';
@@ -9,7 +11,7 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as THREE from 'three';
-import { createPipeProps, parsePipeProps, pipeEndpoint, pipeRoute, validatePipeReferences, parseStateBinding, evaluateStateBinding } from '../../../shared/process-control';
+import { createPipeProps, parsePipeProps, pipeEndpoint, pipeCurvePath, pipePath, pipeRoute, validatePipeReferences, parseStateBinding, evaluateStateBinding } from '../../../shared/process-control';
 import { buildIotPointManifest } from '../../../shared/iot-embed';
 import { createFluidDefinition, parseFluids } from '../../../shared/fluids';
 import { createCanvasNode } from '../src/canvas/types';
@@ -98,7 +100,21 @@ test('rendered pipe has accessible edit handles and removes animated flow on dat
   const document = { nodes: [a, b, pipe], width: 1920, height: 1080, theme: { textColor: '#ffffff' } };
   const props = { document, editable: true, selected: true, onSelect() {}, onChange() {} };
   const active = projectIotRuntimeNode(pipe, runtime(), NOW);
+  const custom = { ...active.node, props: { ...active.node.props, flowColor: '#ff6600', arrowOrientation: 'up' } };
+  const styled = renderToStaticMarkup(createElement(ProcessPipe, { ...props, node: custom }));
+  assert.match(styled, /orient="270"/);
+  assert.match(styled, /stroke="#ff6600"/);
+  assert.match(styled, /refX="3" refY="5"/);
+  assert.match(styled, /class="process-pipe-flow"[^>]*><\/path><path [^>]*marker-end=/);
   const markup = renderToStaticMarkup(createElement(ProcessPipe, { ...props, node: active.node, stateLabel: active.stateLabel }));
+  assert.ok(markup.includes('<span>' + active.node.props.label + '</span>'));
+  const hidden = { ...active.node, props: { ...active.node.props, showLabel: false } };
+  assert.ok(parsePipeProps(hidden.props).ok);
+  assert.equal(parsePipeProps({ ...hidden.props, showLabel: 'false' }).ok, false);
+  assert.doesNotMatch(renderToStaticMarkup(createElement(ProcessPipe, { ...props, node: hidden })), /process-pipe-label/);
+  const statusOnly = renderToStaticMarkup(createElement(ProcessPipe, { ...props, node: hidden, stateLabel: '运行' }));
+  assert.doesNotMatch(statusOnly, /<span>/);
+  assert.match(statusOnly, /<strong>运行<\/strong>/);
   assert.match(markup, /拖动管路起点/);
   assert.match(markup, /拖动管路途经点 1/);
   assert.match(markup, /process-pipe-flow/);
@@ -202,4 +218,100 @@ test('published 3D scenes enable linked canvas data and render the projected ove
     }
   }
   assert.deepEqual(response, authored);
+});
+
+test('curved pipes preserve waypoints and reverse the same cubic for reverse flow', () => {
+  const pipe = { ...createPipeProps(0, 0), routing: 'curve' };
+  assert.ok(parsePipeProps(pipe).ok);
+  const route = pipeRoute(pipe, []);
+  assert.equal(pipeCurvePath(route), 'M0,40 C140,40 140,120 280,120');
+  assert.equal(pipeCurvePath([...route].reverse()), 'M280,120 C140,120 140,40 0,40');
+  pipe.waypoints = [{ x: 120, y: 200 }];
+  assert.match(pipeCurvePath(pipeRoute(pipe, [])), / 120,200 C/);
+  assert.equal(pipeCurvePath([pipe.source]), 'M0,40');
+});
+
+test('arcs choose the sweep through the waypoint and rounded bends fit short legs', () => {
+  const points = [{x: 0, y: 0}, {x: 10, y: 10}, {x: 20, y: 0}];
+  assert.match(pipePath(points, 'arc'), / 0 0 0 20,0$/);
+  assert.match(pipePath([...points].reverse(), 'arc'), / 0 0 1 0,0$/);
+  assert.match(pipePath([points[0], {x:10,y:20}, points[2]], 'arc'), / 0 1 0 20,0$/);
+  assert.equal(pipePath([{x:0,y:0},{x:5,y:0},{x:10,y:0}], 'arc'), 'M0,0 L5,0 L10,0');
+  assert.equal(pipePath([{x:0,y:0},{x:10,y:0},{x:10,y:20}], 'rounded', 24), 'M0,0 L5,0 A5,5 0 0 1 10,5 L10,20');
+  for (const patch of [{ flowColor: 'red' }, { arrowOrientation: 'bad' }, { cornerRadius: -1 }, { routing: 'arc', waypoints: points }])
+    assert.equal(parsePipeProps({ ...createPipeProps(0,0), ...patch }).ok, false);
+});
+
+test('ten particle choices preserve legacy dashes, configure density and validate temperatures', () => {
+  const base = createPipeProps(0,0);
+  assert.equal(base.media, undefined);
+  assert.equal(Object.keys(particleNames).length, 10);
+  for (const particle of Object.keys(particleNames)) assert.ok(parsePipeProps({ ...base, particle }).ok);
+  const render = props => renderToStaticMarkup(createElement(PipeFlow, { props, d: 'M0 0H200' }));
+  assert.match(render(base), /stroke-dasharray="10 22"/);
+  assert.match(render({...base, particleGap: 8}), /stroke-dasharray="10 8"/);
+  const media = { ...createMedia('gas'), showTemperature:true, hot:200 };
+  assert.equal(mediaColor(media,199.9), media.warmColor);
+  assert.equal(mediaColor(media,200), media.hotColor);
+  assert.equal(mediaColor(media,null), media.missingColor);
+  assert.equal(mediaColor({...media,showTemperature:false},200), media.defaultColor);
+  for (const patch of [{particleGap:0},{particle:'bad'},{media:{...media,warm:200}},{media:{...media,source:'online'}}])
+    assert.equal(parsePipeProps({...base,...patch}).ok,false);
+});
+
+test('temperature overrides follow the matching rule without changing the pipe default', () => {
+  const media = {...createMedia('liquid'), showTemperature:true, temperature:35, hot:200};
+  const stateBinding = binding({states:[rule(0),rule(1,{temperatureOverride:200}),rule(2,{temperatureOverride:0})]});
+  const p = {...pipe, props:{...pipe.props,media},stateBinding};
+  assert.ok(parseStateBinding(stateBinding).ok);
+  for (const [input, expected] of [[1,200],[2,0],[0,35],[3,35]]) {
+    const result = projectIotRuntimeNode(p,runtime(input),NOW);
+    const value = result.temperature ?? result.node.props.media.temperature;
+    assert.equal(value,expected);
+    assert.equal(media.temperature,35);
+    if (input === 1) assert.equal(mediaColor(media,value),media.hotColor);
+  }
+  for (const patch of [{temperatureOverride:-274},{temperatureOverride:0,badgeMode:'hide'}])
+    assert.equal(parseStateBinding(binding({states:[rule(1,patch)]})).ok,false);
+});
+
+test('independent temperature, rule overrides, staleness and point type conflicts', () => {
+  const media = {...createMedia('liquid'),showTemperature:true,source:'online',pointKey:'temp',staleAfterSeconds:3};
+  const p = {...pipe,props:{...pipe.props,media},stateBinding:binding({states:[rule(1,{particle:'wind',particleGap:7,particleSize:80,flowColor:'#ff1010'})]})};
+  const snapshot = JSON.stringify(p);
+  const values = {...runtime().values, temp:point(200,{key:'temp'})};
+  assert.equal(buildIotPointManifest([p]).value.length,2);
+  const projected = projectIotRuntimeNode(p,runtime(1,{values}),NOW);
+  assert.equal(projected.temperature,200);
+  assert.equal(projected.node.props.particleGap,7);
+  assert.equal(projected.node.props.particle,'wind');
+  assert.equal(projected.node.props.flowColor,'#ff1010');
+  assert.equal(projectIotRuntimeNode(p,runtime(1,{values}),NOW+3001).temperature,null);
+  assert.equal(JSON.stringify(p),snapshot);
+  assert.equal(buildIotPointManifest([p,{id:'t',type:'plain-text',iotBinding:{pointKey:'temp',valueType:'string',staleAfterSeconds:5}}]).ok,false);
+  const stateBinding = binding({states:[rule(200,{badgeMode:'reading',operator:'gte'})]});
+  assert.equal(projectIotRuntimeNode({...p,stateBinding},runtime(210),NOW).temperature,210);
+  assert.equal(parseStateBinding(binding({states:[rule(1,{particleGap:-1})]})).ok,false);
+});
+
+test('media rotation preserves the centre and clamps rotated corners inside the canvas', () => {
+  const base = createPipeProps(0, 0);
+  const media = createMedia('gas');
+  assert.ok(parsePipeProps({...base,media}).ok);
+  for (const rotation of [-360,-90,0,45,90,180,360]) {
+    assert.ok(parsePipeProps({...base,media:{...media,rotation}}).ok);
+    const {x,y} = badgeBounds({x:200,y:120},rotation,150,400,240);
+    assert.deepEqual([x,y],[200,120]);
+  }
+  for (const rotation of [-361,361,NaN,'90']) assert.equal(parsePipeProps({...base,media:{...media,rotation}}).ok,false);
+  const edge = badgeBounds({x:0,y:0},90,150,400,240);
+  assert.ok(Math.abs(edge.x-17)<0.001 && Math.abs(edge.y-75)<0.001);
+});
+
+test('pipe and IoT particle sizes accept 200 percent and reject values outside 20–200', () => {
+  for (const particleSize of [19,20,100,200,201]) {
+    const valid = particleSize >= 20 && particleSize <= 200;
+    assert.equal(parsePipeProps({...createPipeProps(0,0),particleSize}).ok,valid);
+    assert.equal(parseStateBinding(binding({states:[rule(1,{particleSize})]})).ok,valid);
+  }
 });

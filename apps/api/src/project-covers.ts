@@ -1,6 +1,6 @@
 import { isOrnamentNodeType } from "../../../shared/canvas-ornaments";
 import { renderOrnamentSvg } from "../../../shared/ornament-svg";
-import { pipeRoute, type PipeProps } from "../../../shared/process-control";
+import { pipePath, pipeRoute, type PipeProps } from "../../../shared/process-control";
 import {
   type AssetDetailProps,
   type BasicAppearanceProps,
@@ -490,7 +490,9 @@ const renderNode = (node: CanvasNode, canvas: CanvasDocument): string => {
     const scaleX = COVER_WIDTH / canvas.width;
     const scaleY = COVER_HEIGHT / canvas.height;
     const route = pipeRoute(props, canvas.nodes);
-    const path = route.map((point, index) => `${index ? "L" : "M"} ${(point.x * scaleX).toFixed(2)} ${(point.y * scaleY).toFixed(2)}`).join(" ");
+    const path = props.routing === "horizontal" || props.routing === "vertical"
+      ? route.map((point, index) => `${index ? "L" : "M"} ${(point.x * scaleX).toFixed(2)} ${(point.y * scaleY).toFixed(2)}`).join(" ")
+      : pipePath(route, props.routing, props.cornerRadius, scaleX, scaleY);
     return `<path d="${path}" fill="none" stroke="${escapeXml(props.color)}" stroke-width="${(props.width * Math.min(scaleX, scaleY)).toFixed(2)}" stroke-linejoin="round" stroke-linecap="round"/>`;
   }
   if (isOrnamentNodeType(node.type)) {

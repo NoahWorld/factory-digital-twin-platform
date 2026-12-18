@@ -34,12 +34,24 @@ export function parseIotBinding(value: unknown, nodeType: string): IotResult<Iot
   return { ok: true, value: { pointKey: value.pointKey, valueType: value.valueType, staleAfterSeconds: value.staleAfterSeconds } };
 }
 
-export function buildIotPointManifest(nodes: readonly { id: string; type: string; iotBinding?: unknown; stateBinding?: unknown }[]): IotResult<IotPoint[]> {
+export function pipeTemperatureBinding(node: { type: string; props?: unknown }): IotBinding | undefined {
+  if (node.type !== "process-pipe" || !object(node.props)) return;
+  const m = node.props.media;
+  if (object(m) && m.showTemperature && m.source === "online" && typeof m.pointKey === "string" && typeof m.staleAfterSeconds === "number")
+    return { pointKey: m.pointKey, staleAfterSeconds: m.staleAfterSeconds, valueType: "number" };
+}
+
+export function buildIotPointManifest(nodes: readonly { id: string; type: string; props?: unknown; iotBinding?: unknown; stateBinding?: unknown }[]): IotResult<IotPoint[]> {
   const points = new Map<string, IotPoint>();
   for (const node of nodes) {
-    for (const field of ["iotBinding", "stateBinding"] as const) {
-    if (node[field] === undefined) continue;
-    const parsed = field === "iotBinding" ? parseIotBinding(node.iotBinding, node.type) : parseStateBinding(node.stateBinding);
+    const temp = pipeTemperatureBinding(node);
+    const bindings = [
+      node.iotBinding === undefined ? null : parseIotBinding(node.iotBinding, node.type),
+      node.stateBinding === undefined ? null : parseStateBinding(node.stateBinding),
+      temp ? parseIotBinding(temp, "radial-gauge") : null,
+    ];
+    for (const parsed of bindings) {
+    if (!parsed) continue;
     if (!parsed.ok) return { ok: false, message: `组件 ${node.id}：${parsed.message}` };
     const binding = parsed.value;
     const previous = points.get(binding.pointKey);

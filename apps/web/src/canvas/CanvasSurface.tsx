@@ -444,7 +444,7 @@ export function CanvasSurface({ iotRuntimeNodes = {}, children, document, editab
             const iotNode = previewMode && Object.prototype.hasOwnProperty.call(iotRuntimeNodes, sourceNode.id) ? iotRuntimeNodes[sourceNode.id] : undefined;
             const node = iotNode ? iotNode.node : previewMode ? projectRuntimeNode(sourceNode, runtimeTextOverrides) : sourceNode;
             if (iotNode?.visible === false) return null;
-            if (node.type === "process-pipe") return <ProcessPipe key={node.id} node={node} document={movingNode ? { ...document, nodes: document.nodes.map(n => n.id === movingNode.id ? movingNode : n) } : document} editable={editable} selected={node.id === selectedNodeId} onSelect={() => onSelectNode(node.id)} onChange={onNodeChange} error={iotNode?.unavailable} stateLabel={iotNode?.stateLabel} />;
+            if (node.type === "process-pipe") return <ProcessPipe temperature={iotNode?.temperature} key={node.id} node={node} document={movingNode ? { ...document, nodes: document.nodes.map(n => n.id === movingNode.id ? movingNode : n) } : document} editable={editable} selected={node.id === selectedNodeId} onSelect={() => onSelectNode(node.id)} onChange={onNodeChange} error={iotNode?.unavailable} stateLabel={iotNode?.stateLabel} />;
             return (
             <CanvasNodeView
               stateColor={iotNode?.stateColor}

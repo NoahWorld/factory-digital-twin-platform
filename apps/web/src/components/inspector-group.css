@@ -1,0 +1,41 @@
+.inspector-group {
+  min-width: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-surface);
+}
+.inspector-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 7px;
+  font-size: 13px;
+  cursor: pointer;
+  list-style: none;
+}
+.inspector-group > summary::-webkit-details-marker { display: none; }
+.inspector-group > summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.inspector-group[open] > summary::before { transform: rotate(45deg); }
+.inspector-group[open] > summary, .inspector-group > summary:hover { background: var(--ui-readonly-bg); }
+.inspector-group > summary strong { flex: none; }
+.inspector-group > summary span {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--ui-text-subtle);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.inspector-group-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; }
+.inspector-group-fields .iot-binding-field, .inspector-group-fields .process-rule, .inspector-group-fields .inspector-help { margin: 0; }
+.inspector-group-fields .process-rule .iot-binding-field { margin: 10px 0; }
+.inspector-group:has([role="alert"]) > summary { color: var(--ui-danger, #c24136); }
