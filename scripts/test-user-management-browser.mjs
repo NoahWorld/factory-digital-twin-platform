@@ -78,7 +78,8 @@ try {
       : ["POST", "PUT", "PATCH"].includes(method) ? request.postDataJSON() : null;
     let status = 200;
     let body;
-    if (path === "/api/v1/users" && method === "GET") body = { users };
+    if (path === "/api/v1/users" && method === "GET")
+      body = { users, assignableRoles: ["viewer", "guest_editor", "delivery_manager", "platform_admin"] };
     else if (path === "/api/v1/users" && method === "POST") {
       const created = { id: `new-${users.length}`, email: payload.email, loginName: payload.loginName,
         displayName: payload.displayName, role: payload.role, modules: payload.modules, active: true };
@@ -201,11 +202,15 @@ try {
   await page.getByLabel("登录账号").fill("newoperator");
   await page.getByLabel("邮箱", { exact: true }).fill("newoperator@example.invalid");
   await page.getByLabel("初始密码").fill("temporary-password-2026");
+  await page.getByRole("combobox", { name: "全局角色" }).click();
+  await page.getByRole("option", { name: "游客编辑（不可删除）" }).click();
   await page.getByLabel("2D 看板", { exact: true }).check();
   await page.getByRole("button", { name: "创建账号" }).click();
   await dialog.waitFor({ state: "detached" });
   await userCard("New Operator").waitFor();
   assert.equal(writes.at(-1).method, "POST");
+  assert.equal(writes.at(-1).payload.role, "guest_editor");
+  assert.match(await userCard("New Operator").innerText(), /游客编辑（不可删除）/);
   assert.deepEqual(writes.at(-1).payload.modules, ["2d"]);
   await filter("全部").click();
   await page.getByRole("searchbox", { name: "搜索用户" }).fill("newoperator");

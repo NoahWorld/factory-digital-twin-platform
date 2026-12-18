@@ -5,17 +5,20 @@ import { errorMessage, request } from "../api";
 import "./UsersPage.css";
 
 type Module = "2d" | "3d";
-type Role = "platform_admin" | "delivery_manager" | "viewer";
+type Role = "platform_admin" | "delivery_manager" | "guest_editor" | "viewer";
+// The legacy Worker has no role catalogue and only supports the original three roles.
+const legacyRoles: Role[] = ["viewer", "delivery_manager", "platform_admin"];
 type ManagedUser = {
   id: string; email: string; loginName: string | null; displayName: string;
   role: Role; modules: Module[]; active: boolean;
 };
 const roleName: Record<Role, string> = {
-  platform_admin: "平台管理员", delivery_manager: "交付负责人", viewer: "只读用户",
+  platform_admin: "平台管理员", delivery_manager: "交付负责人", guest_editor: "游客编辑（不可删除）", viewer: "只读用户",
 };
 
 export function UsersPage({ currentUserId }: { currentUserId: string }) {
   const [users, setUsers] = useState<ManagedUser[]>([]);
+  const [assignableRoles, setAssignableRoles] = useState<Role[]>(legacyRoles);
   // undefined closes the editor; null opens a new, empty account.
   const [editorUser, setEditorUser] = useState<ManagedUser | null>();
   const [query, setQuery] = useState("");
@@ -28,8 +31,9 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
     setLoading(true);
     setLoadError(null);
     try {
-      const result = await request<{ users: ManagedUser[] }>("/api/v1/users");
+      const result = await request<{ users: ManagedUser[]; assignableRoles?: Role[] }>("/api/v1/users");
       setUsers(result.users);
+      setAssignableRoles(result.assignableRoles ?? legacyRoles);
     } catch (reason) {
       setLoadError(errorMessage(reason));
     } finally {
@@ -92,6 +96,7 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
       </button>)}</div>}
 
     {editorUser !== undefined ? <UserSettingsDialog user={editorUser} currentUserId={currentUserId}
+      assignableRoles={assignableRoles}
       onClose={() => setEditorUser(undefined)} fallbackFocus={() => createButton.current?.focus()}
       onSaved={(user, created) => {
         setUsers((current) => created ? [...current, user] : current.map((item) => item.id === user.id ? user : item));
@@ -101,7 +106,8 @@ export function UsersPage({ currentUserId }: { currentUserId: string }) {
   </section>;
 }
 
-function UserSettingsDialog({ user, currentUserId, onClose, onSaved, fallbackFocus }: {
+function UserSettingsDialog({ user, currentUserId, assignableRoles, onClose, onSaved, fallbackFocus }: {
+  assignableRoles: Role[];
   user: ManagedUser | null; currentUserId: string; onClose: () => void;
   onSaved: (user: ManagedUser, created?: boolean) => void; fallbackFocus: () => void;
 }) {
@@ -257,7 +263,7 @@ function UserSettingsDialog({ user, currentUserId, onClose, onSaved, fallbackFoc
           <section className="users-form-section" aria-labelledby="users-access-title">
             <h3 id="users-access-title">角色与权限</h3>
             <label><span>全局角色</span><Select disabled={busy || selected?.id === currentUserId} onValueChange={(value) => { const next = value as Role; setRole(next); if (next === "platform_admin") setModules(["2d", "3d"]); }} value={role}>
-              <option value="viewer">只读用户</option><option value="delivery_manager">交付负责人</option><option value="platform_admin">平台管理员</option>
+              {assignableRoles.map((value) => <option key={value} value={value}>{roleName[value]}</option>)}
             </Select></label>
             {selected?.id === currentUserId ? <p className="users-field-note">当前账号的管理员角色不可修改。</p> : null}
             <fieldset className="users-create-modules" disabled={busy || role === "platform_admin"}>
