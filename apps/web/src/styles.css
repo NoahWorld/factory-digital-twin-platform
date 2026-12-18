@@ -8919,6 +8919,19 @@ dialog.model-asset-preview-dialog::backdrop { background: rgba(var(--ui-shadow-r
   backdrop-filter: blur(10px);
 }
 .standalone-transform-actions { display: flex; gap: 5px; }
+.model-3d-renderer[data-surface-snap]::after {
+  content: "已吸附 · " attr(data-surface-snap);
+  position: absolute;
+  top: 70px;
+  left: 16px;
+  z-index: 4;
+  pointer-events: none;
+  padding: 5px 10px;
+  border-radius: 6px;
+  color: white;
+  background: #11695c;
+  font-size: 12px;
+}
 .standalone-transform-actions button {
   display: inline-flex;
   align-items: center;

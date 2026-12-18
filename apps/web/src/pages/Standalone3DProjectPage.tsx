@@ -173,6 +173,9 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
   const [libraryView, setLibraryView] = useState<LibraryView>("layers");
   const [inspectorView, setInspectorView] = useState<InspectorView>("scene");
   const [instanceTransformMode, setInstanceTransformMode] = useState<InstanceTransformMode>("translate");
+  const [surfaceSnap, setSurfaceSnap] = useState(() => {
+    try { return localStorage.getItem("scene.surfaceSnap") !== "off"; } catch { return true; }
+  });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -866,6 +869,7 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
       editable={false}
       interactive
       instanceTransformMode={mode === "edit" && !showTwinEditor && editable && !saving && !extrasPending && extrasSelection?.kind !== "map" && !fluidEditor.selectedId && !fluidEditor.session ? instanceTransformMode : null}
+      surfaceSnap={surfaceSnap}
       fluids={mode === "edit" ? fluidEditor.previewFluids : fluidRuntime.fluids}
       selectedFluidId={mode === "edit" ? fluidEditor.selectedId : null}
       fluidEditor={mode === "edit" ? fluidEditor.rendererEditor : null}
@@ -1093,11 +1097,22 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
                 title="缩放模型（快捷键 R）"
                 type="button"
               >缩放 <kbd>R</kbd></button>
+              <button
+                type="button"
+                aria-pressed={surfaceSnap}
+                className={surfaceSnap ? "is-active" : ""}
+                title="移动时自动贴靠附近表面，按住 Alt 拖动可暂时跳过"
+                disabled={saving || extrasPending}
+                onClick={() => {
+                  setSurfaceSnap(!surfaceSnap);
+                  try { localStorage.setItem("scene.surfaceSnap", surfaceSnap ? "off" : "on"); } catch { /* session only */ }
+                }}
+              >表面吸附</button>
             </div>
             <span className="standalone-transform-hint">
               {extrasPending ? "请先修正或放弃右侧尚未完成的输入" : selectedInstance || selectedDecoration
                 ? instanceTransformMode === "translate"
-                  ? "拖动箭头沿单轴移动，拖动色块沿平面移动"
+                  ? surfaceSnap ? "沿轴贴靠 · 按住 Alt 自由移动" : "拖动箭头沿单轴移动，拖动色块沿平面移动"
                   : "拖动轴端方块缩放，拖动中心方块等比缩放"
                 : "先点击一个模型，再拖动三维操作轴"}
             </span>
