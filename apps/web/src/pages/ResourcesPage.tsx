@@ -1,3 +1,4 @@
+import { useCanDelete } from "../auth/DeletionPermission";
 import { ModelAssetThumbnail } from "../canvas/ModelAssetThumbnail";
 import { Select } from "../components/Select";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
@@ -262,6 +263,7 @@ export function ResourcesPage({
   onCloseSceneFoundation,
 }: ResourcesPageProps) {
   const notify = useNotifications();
+  const canDelete = useCanDelete();
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [filter, setFilter] = useState<ResourceKind>("model");
   const [items, setItems] = useState<ResourceItem[]>([]);
@@ -503,7 +505,7 @@ export function ResourcesPage({
   };
 
   const confirmDelete = async () => {
-    if (!deleteItem || !selectedProjectId) return;
+    if (!canDelete || !deleteItem || !selectedProjectId) return;
     setDeleting(true);
     try {
       const confirmation = deleteItem.asset.usage.count > 0 ? "?confirmReferenced=true" : "";
@@ -681,9 +683,9 @@ export function ResourcesPage({
                         ) : null}
                         <button
                           className="resource-delete-button"
-                          disabled={systemResource || !canEdit}
+                          disabled={systemResource || !canEdit || !canDelete}
                           onClick={() => setDeleteItem(item)}
-                          title={systemResource ? "系统内置资源不可删除" : !canEdit ? "当前项目为只读权限" : "删除资源"}
+                          title={systemResource ? "系统内置资源不可删除" : !canEdit ? "当前项目为只读权限" : !canDelete ? "当前账号不能删除已保存的资源" : "删除资源"}
                           type="button"
                         >
                           {systemResource ? "系统资源不可删除" : "删除"}

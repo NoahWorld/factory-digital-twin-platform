@@ -1,3 +1,4 @@
+import { useCanDelete } from "../auth/DeletionPermission";
 import { useNotifications } from "../components/NotificationProvider";
 import { createUuid } from "../uuid";
 import {
@@ -150,6 +151,7 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
     const parsed = extraParsers[key];
     if (parsed.ok) Object.assign(renderExtras.current, { [key]: parsed.value });
   }
+  const canDelete = useCanDelete();
   const [editable, setEditable] = useState(false);
   const [limits, setLimits] = useState<typeof STANDALONE_3D_LIMITS>(STANDALONE_3D_LIMITS);
   const [models, setModels] = useState<ModelAsset[]>([]);
@@ -666,8 +668,11 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
     notify.info(`已把“${modelName(asset)}”加入场景，保存后生效。`);
   };
 
+  const canReplaceScene = canDelete || !savedScene?.instances.length;
+  const canRemoveInstance = canDelete || !savedScene?.instances.some(item => item.id === selectedInstanceId);
   const applySceneTemplate = useCallback((templateId: SceneTemplateId, requireNewProject = false) => {
     const currentScene = draftSceneRef.current;
+    if (!canReplaceScene) { setTemplateError("不能替换已保存的模型，请在新场景中使用模板。"); return; }
     if (fluidEditor.session) { setTemplateError("请先应用或取消流体路径，再套用场景模板。"); return; }
     if (!currentScene || !savedScene) {
       setTemplateError("场景尚未加载完成，不能套用模板。");
@@ -689,7 +694,7 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
       reportError(reason, { operation: "scene.template.apply", projectId, templateId });
       notify.error(reason);
     }
-  }, [editable, limits, mode, models, projectId, savedScene, fluidEditor.session, fluidEditor.reset]);
+  }, [canReplaceScene, editable, limits, mode, models, projectId, savedScene, fluidEditor.session, fluidEditor.reset]);
 
   useEffect(() => {
     if (!initialTemplateId || loading || !savedScene || initialTemplateApplied.current) return;
@@ -719,7 +724,7 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
   };
 
   const removeSelected = () => {
-    if (!draftScene || !selectedInstance) return;
+    if (!canRemoveInstance || !draftScene || !selectedInstance) return;
     setDraftScene({
       ...draftScene,
       instances: draftScene.instances.filter((instance) => instance.id !== selectedInstance.id),
@@ -945,7 +950,7 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
         <div className="standalone-toolbar-group" role="group" aria-label="场景搭建">
           <span className="standalone-toolbar-label">场景搭建</span>
           <button className="secondary-button compact-button" onClick={() => setLibraryView("models")} type="button" title="从模型库加入工业模型、植物或流体">添加模型</button>
-          {editable ? <button className="secondary-button compact-button" disabled={saving || !!fluidEditor.session} title="选择一套场景布局作为搭建起点；替换模型与场景设置，保留流体路径" onClick={() => { setTemplateError(null); setShowTemplates(true); }} type="button">模板</button> : null}
+          {editable ? <button className="secondary-button compact-button" disabled={saving || !!fluidEditor.session || !canReplaceScene} title={canReplaceScene ? "选择一套场景布局作为搭建起点，替换模型与场景设置，保留流体路径" : "请在新场景中使用模板"} onClick={() => { setTemplateError(null); setShowTemplates(true); }} type="button">模板</button> : null}
           {editable && draftScene.instances.some(instance => {
             const latest = latestBuiltinModel(instance.modelAssetId);
             return latest && latest.id !== instance.modelAssetId;
@@ -1125,7 +1130,7 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
           <>
             <div className="standalone-inspector-title">
               <div><strong>{selectedInstance.label}</strong><small>{selectedModelAsset ? modelName(selectedModelAsset) : selectedInstance.modelAssetId}</small></div>
-              <button className="inspector-action-button is-danger" disabled={!editable} onClick={removeSelected} type="button">移除</button>
+              <button className="inspector-action-button is-danger" disabled={!editable || !canRemoveInstance || saving} onClick={removeSelected} type="button">移除</button>
             </div>
 
             <section className="standalone-property-group">

@@ -1,3 +1,4 @@
+import { useCanDelete } from "../auth/DeletionPermission";
 import { createUuid } from "../uuid";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FLUID_LIMITS, createFluidDefinition, parseFluids, type FluidDefinition, type FluidKind, type FluidPoint } from "../../../../shared/fluids";
@@ -197,6 +198,7 @@ export function FluidEditor({ editor, sceneAnimationsEnabled, sceneAnimationSpee
   const fluid = editor.selected;
   const session = editor.session;
   if (!fluid) return <div className="fluid-editor"><p className="standalone-property-note">在“模型库 → 流体”中添加气体、液体或熔融体，再绘制流向路径。</p>{editor.error ? <p className="fluid-error" role="alert">{editor.error}</p> : null}</div>;
+  const canDelete = useCanDelete();
   const disabled = !editor.enabled;
   const selectedPoint = session?.selectedPointIndex !== null && session?.selectedPointIndex !== undefined ? session.fluid.points[session.selectedPointIndex] : null;
   const directionLabel = fluid.direction === "forward" ? "首点 → 末点" : "末点 → 首点";
@@ -236,7 +238,7 @@ export function FluidEditor({ editor, sceneAnimationsEnabled, sceneAnimationSpee
   return <div className={`fluid-editor${session ? " is-drawing" : ""}`} onKeyDown={(event) => event.stopPropagation()}>
     <div className="standalone-inspector-title">
       <div><strong>{fluid.label}</strong><small>{session ? "路径草稿 · 应用后再保存场景" : "公共流体组件 · 场景坐标"}</small></div>
-      {!session ? <button className="inspector-action-button is-danger" disabled={disabled} onClick={editor.remove} type="button">移除</button> : null}
+      {!session ? <button className="inspector-action-button is-danger" disabled={disabled || !canDelete} onClick={editor.remove} type="button">移除</button> : null}
     </div>
     {editor.error ? <p className="fluid-error" role="alert">{editor.error}</p> : null}
     {session ? pathEditor : null}

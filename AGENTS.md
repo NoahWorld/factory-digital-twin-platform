@@ -9,7 +9,7 @@
 ## 产品定位
 
 - 独立版的可移植 Docker 发行包由 `deploy/standalone/package.sh` 生成，在目标 Linux 主机执行 `install.sh PUBLIC_URL [LOCAL_HTTP_PORT]`。包内含 Web、独立 Java 后端及其工程转换运行环境和三个基础服务。镜像、配置和部署入口约定见 [Docker 交付说明](deploy/standalone/README.md)。打包时使用当前平台和独立后端代码，实例密钥与业务数据仅留在部署环境。
-- 116.62.242.51 的独立版实例位于 `/data/kingdom-online-validation/deployment/components/dtwin`，浏览器前缀为 `/dtwin/`。工作台登录入口是 `/digital`，卡片名称为 `3d Vision`，编码为 `dtwion`，Client ID 为 `kingdom-dtwin`。更新时保留卡片 ID 及已有用户授权，入口和回调分别指向 `/dtwin/api/v1/auth/workbench/login` 和 `/dtwin/api/v1/auth/workbench/callback`。2026-11-30 已用两个工作台账号验证共享只读演示数据和独立退出。
+- 116.62.242.51 的独立版实例位于 `/data/kingdom-online-validation/deployment/components/dtwin`，浏览器前缀为 `/dtwin/`。工作台登录入口是 `/digital`，卡片名称为 `3d Vision`，编码为 `dtwion`，Client ID 为 `kingdom-dtwin`。更新时保留卡片 ID 及已有用户授权，入口和回调分别指向 `/dtwin/api/v1/auth/workbench/login` 和 `/dtwin/api/v1/auth/workbench/callback`。工作台用户共享数据，浏览器会话独立退出。
 
 ### 2026-10-13 BIM / CAD 工程底座
 
@@ -316,4 +316,4 @@
 
 ## 工作台授权码演示入口
 
-- 3D 应用卡片通过 `api/v1/auth/workbench/login` 发起授权，回调地址和部署参数见 [独立部署说明](deploy/standalone/README.md)。工作台和 Client ID 共同标识隔离的只读演示空间。演示项目来自现有 workshop 场景与 production-operations 看板模板，修改后运行 `pnpm backend:contracts` 同步 Java 侧快照，再运行 `pnpm backend:contracts:check`。
+- 3D 应用卡片通过 `api/v1/auth/workbench/login` 发起授权，回调地址和部署参数见 [独立部署说明](deploy/standalone/README.md)。工作台和 Client ID 共同标识隔离的共享演示空间。经授权的工作台用户可新建项目、编辑并保存画布与模型、上传资源。项目权限与 capabilities.canDelete 分开判断，已保存的项目、资源、场景实例和画布组件禁止删除，也不能用模板覆盖已有内容。删除限制由配套 Java 服务端强制执行，匿名分享保持只读。演示项目来自现有 workshop 场景与 production-operations 看板模板，修改后运行 `pnpm backend:contracts` 同步 Java 侧快照，再运行 `pnpm backend:contracts:check`。

@@ -1,3 +1,4 @@
+import { useCanDelete } from "../auth/DeletionPermission";
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiRequestError, errorMessage, reportError, UserFacingError } from "../api";
 import { createUuid } from "../uuid";
@@ -20,6 +21,7 @@ class ViewerBoundary extends Component<{ children: ReactNode; onClose: () => voi
 }
 
 export function SiteCaptureWizard({ open, projectId, projectName, onBack, onClose }: Props) {
+  const canDelete = useCanDelete();
   const [jobs, setJobs] = useState<CaptureJob[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [caps, setCaps] = useState<CaptureCapabilities | null>(null);
@@ -171,7 +173,7 @@ export function SiteCaptureWizard({ open, projectId, projectName, onBack, onClos
             {active.status === "failed" ? <div className="capture-notice is-error" role="alert"><strong>{errorMessage(new ApiRequestError(active.errorCode ? (active.errorCode.startsWith("site_capture_") ? active.errorCode : `site_capture_${active.errorCode}`) : "site_capture_worker_failed", undefined, "Site capture failed."))}</strong><p>任务编号和错误码可用于定位：{active.errorCode}</p></div> : null}
             {active.status === "succeeded" && active.result ? <><div className="capture-result"><span>场景已生成</span><strong>{active.result.gaussianCount.toLocaleString()} 个高斯点</strong><p>{formatFileSize(active.result.byteSize)} · 已定位 {active.result.quality.registeredImages}/{active.result.quality.inputImages} 张画面</p><button type="button" className="primary-button" onClick={() => setViewer(active)}>进入写实漫游</button></div><p>可自由移动查看；未拍摄区域可能缺失。此结果不含碰撞、工程构件或测量标定。</p>{active.result.warnings.length ? <p className="capture-notice">重建记录包含 {active.result.warnings.length} 项质量提示，请重点检查弱纹理、反光和遮挡区域。</p> : null}</> : null}
             <details className="capture-sources"><summary>查看 {active.files.length} 个源文件</summary><ul>{active.files.map(file => <li key={file.index}><span>{file.filename}</span><small>{formatFileSize(file.byteSize)} · {file.uploaded ? "已保存" : "待上传"}</small></li>)}</ul></details>
-            <div className="capture-actions">{["uploading", "queued", "running"].includes(active.status) ? <button type="button" disabled={busy} onClick={() => void action(active, "cancel")}>取消任务</button> : null}{active.status === "failed" && active.files.every(file => file.uploaded) ? <button type="button" disabled={busy || !caps?.available || !!pollError} onClick={() => void action(active, "retry")}>重新生成</button> : null}{["uploading", "failed", "canceled", "succeeded"].includes(active.status) ? <button type="button" disabled={busy} onClick={() => { if (window.confirm(`删除“${active.name}”及其源文件和结果？此操作无法撤销。`)) void action(active, "delete"); }}>删除任务及文件</button> : null}</div>
+            <div className="capture-actions">{["uploading", "queued", "running"].includes(active.status) ? <button type="button" disabled={busy} onClick={() => void action(active, "cancel")}>取消任务</button> : null}{active.status === "failed" && active.files.every(file => file.uploaded) ? <button type="button" disabled={busy || !caps?.available || !!pollError} onClick={() => void action(active, "retry")}>重新生成</button> : null}{["uploading", "failed", "canceled", "succeeded"].includes(active.status) ? <button type="button" disabled={busy || !canDelete} onClick={() => { if (window.confirm(`删除“${active.name}”及其源文件和结果？此操作无法撤销。`)) void action(active, "delete"); }}>删除任务及文件</button> : null}</div>
           </article>}
         </main>
       </div>

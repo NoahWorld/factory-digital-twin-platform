@@ -27,7 +27,7 @@
 
 在 3D 实例的私有 `.env` 中填入 `TWIN_WORKBENCH_URL=https://portal.example.com`，以及匹配的 `TWIN_WORKBENCH_CLIENT_ID`、`TWIN_WORKBENCH_CLIENT_SECRET`。Compose 按现有 `PUBLIC_ORIGIN`、`PUBLIC_BASE_PATH` 生成浏览器回调地址。如果 API 容器需要通过内网连接工作台，可另设 `TWIN_WORKBENCH_INTERNAL_URL`。公网部署使用 HTTPS 和 Secure Cookie。加载包含本功能的发行包后执行 `docker compose --env-file .env --env-file release.env up -d --wait api`。
 
-给工作台用户分配该应用后，点击卡片即进入 3D 场景列表。首次成功授权会为这个工作台和 Client ID 创建独立租户、共享只读账号、模拟生产车间和生产运营看板。每位来访者获得独立浏览器会话。平台按工作台用户复核授权（缓存 60 秒），退出只撤销当前会话。更换 Client Secret 可继续使用原来的空间，更换工作台公开基址或 Client ID 会创建独立空间。
+给工作台用户分配该应用后，点击卡片即进入 3D 场景列表。首次成功授权会为这个工作台和 Client ID 创建独立租户、共享账号、模拟生产车间和生产运营看板。每位来访者获得独立浏览器会话。授权用户可以新建项目、编辑和保存画面与模型、上传资源，改动会对同一空间的其他用户可见。工作台会话不能管理账号或删除已保存的内容，也不能用模板替换已保存的模型和画布组件。匿名分享只读。平台按工作台用户复核授权（缓存 60 秒），退出只撤销当前会话。更换 Client Secret 可继续使用原来的空间，更换工作台公开基址或 Client ID 会创建独立空间。
 
 ## 运行与数据
 

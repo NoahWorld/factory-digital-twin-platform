@@ -260,6 +260,22 @@ try {
   await mark('readonly project has a clear disabled entry; no silent project change or task requests; explicitly choosing editable project enables deep-link entry');
 
   await page.waitForLoadState('networkidle');
+  phase = 'resource-permissions';
+  completed = true;
+  projects = [project('resource-editor', '可编辑项目', 'editor')];
+  for (const canDelete of [false, true]) {
+    user.capabilities.canDelete = canDelete;
+    await page.goto(base + '?fixture=resource-editor-' + canDelete + '#/resources');
+    const remove = page.locator('.resource-delete-button').first();
+    await remove.waitFor();
+    assert.equal(await remove.isEnabled(), canDelete);
+    assert.equal(await page.locator('.resource-upload-actions input[type=file]').count(), 4);
+    assert.equal(await page.locator('.resource-upload-actions input:disabled').count(), 0);
+  }
+  await mark('editing and uploading are independent of the resource deletion permission');
+  completed = false;
+  delete user.capabilities.canDelete;
+
   phase = 'empty-projects';
   projects = [];
   await page.goto(base + '?fixture=empty-projects' + deepLink); await banner().waitFor();

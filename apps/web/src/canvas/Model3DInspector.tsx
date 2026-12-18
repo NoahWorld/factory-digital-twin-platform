@@ -1,3 +1,4 @@
+import { useCanDelete } from "../auth/DeletionPermission";
 import { publicAssetUrl } from "../public-asset-url";
 import { createUuid } from "../uuid";
 import { Select } from "../components/Select";
@@ -119,6 +120,7 @@ export function Model3DInspector({
   projectId,
   selectedSceneNodePath,
 }: Model3DInspectorProps) {
+  const canDelete = useCanDelete();
   const notify = useNotifications();
   const parsed = parseModel3DProps(node.props);
   const [modelAssets, setModelAssets] = useState<ModelAsset[]>([]);
@@ -543,7 +545,7 @@ export function Model3DInspector({
   };
 
   const chooseAsset = (assetId: string) => {
-    if (assetId === selectedAssetId) return;
+    if (assetId === selectedAssetId || (!canDelete && !assetId)) return;
     if (parsed.value.modelInstances.length === 0) {
       onSceneNodeSelect(null);
       onNodeChange({ ...node, resourceRefs: assetId ? [assetId] : [], props: {
@@ -665,7 +667,7 @@ export function Model3DInspector({
           onValueChange={(value) => chooseAsset(value)}
           value={selectedAssetId}
         >
-          <option value="">{loadingAssets ? "正在读取模型…" : "请选择模型"}</option>
+          <option value="" disabled={!canDelete && !!selectedAssetId}>{loadingAssets ? "正在读取模型…" : "请选择模型"}</option>
           {modelAssets.map((asset) => (
             <option key={asset.id} value={asset.id}>
               {findBuiltinModel(asset.id)?.name ?? asset.originalFilename} · {formatFileSize(asset.byteSize)}
@@ -721,7 +723,7 @@ export function Model3DInspector({
                 <button
                   aria-label={`删除 ${instance.label}`}
                   className="model-instance-remove"
-                  disabled={!editable}
+                  disabled={!editable || !canDelete}
                   onClick={() => saveModelInstances(modelInstances.filter((candidate) => candidate.id !== instance.id))}
                   title="从场景中移除"
                   type="button"
