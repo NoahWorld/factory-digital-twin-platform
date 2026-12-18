@@ -418,6 +418,7 @@ function CreateProjectDialog({
   onCreated,
   templateId,
 }: CreateProjectDialogProps) {
+  const canDelete = useCanDelete();
   const template = templateId ? templateId.projectType === "2d" ? getCanvasTemplate(templateId.id) : getSceneTemplate(templateId.id) : null;
   const [name, setName] = useState(() => template ? `${template.name}项目` : "");
   const [projectType, setProjectType] = useState<ProjectType>(initialProjectType);
@@ -472,7 +473,9 @@ function CreateProjectDialog({
             ? "创建独立示例项目，自动保存场景、接口和模型动作绑定。模型使用后端返回的数据运动；不会修改现有项目。"
             : template
             ? `将创建一个新 ${templateId?.projectType === "3d" ? "3D 场景" : "2D 看板"}项目，并载入“${template.name}”模板。确认效果后请显式保存，封面会根据已保存内容生成。`
-            : "新项目默认处于草稿状态，创建人自动成为项目负责人。"}
+            : canDelete
+              ? "新项目默认处于草稿状态，创建人自动成为项目负责人。"
+              : "新项目默认处于草稿状态。你可以编辑和保存，不能删除已保存的内容。"}
         </p>
         {!template ? (
           <fieldset className="project-type-picker">

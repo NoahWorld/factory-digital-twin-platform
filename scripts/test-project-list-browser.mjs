@@ -233,6 +233,18 @@ try {
   await page.getByRole("heading", { name: "生产看板", exact: true }).waitFor();
   console.log("PASS editor load failures also retain the correct return filter");
 
+  user.roles = ["guest_editor"];
+  user.capabilities.canDelete = false;
+  await page.reload();
+  const createProject = page.getByRole("button", { name: "新建项目", exact: true });
+  await createProject.waitFor();
+  await page.locator(".project-action").first().waitFor();
+  assert.equal(await page.locator(".project-delete-action").count(), 0);
+  await createProject.click();
+  await page.getByText(/你可以编辑和保存，不能删除已保存的内容/).waitFor();
+  assert.equal(await page.getByText(/自动成为项目负责人/).count(), 0);
+  console.log("PASS guest editor can create without owner or delete controls");
+
   user.modules = ["2d"];
   await page.goto(`${base}#/projects?type=3d`);
   await page.reload();
