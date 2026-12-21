@@ -4,6 +4,7 @@ import { createUuid } from "../uuid";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { TWIN_DRIVE_LIMITS, twinDriveErrors, twinDrivePath, type TwinDriveConfig, type TwinDriveDocument, type TwinTarget, type TwinVector, type TwinMotionBinding, type TwinCollider, type TwinApiSourceTest } from "../../../../shared/twin-drive";
 import type { StandaloneSceneDocument } from "../../../../shared/standalone-3d";
+import type { ModelAsset } from "../canvas/model-assets";
 import type { TwinNodeCatalogEntry } from "../scene/twin-drive-runtime";
 import { errorMessage, request, reportError } from "../api";
 import { Select } from "../components/Select";
@@ -73,14 +74,20 @@ function JsonEditor({ value, onApply, onDraftChange }: { value: unknown; onApply
   </section>;
 }
 
-function validateConfig(config: TwinDriveConfig, scene: StandaloneSceneDocument, catalog: TwinNodeCatalogEntry[]): string[] {
+function validateConfig(config: TwinDriveConfig, scene: StandaloneSceneDocument, models: readonly ModelAsset[], catalog: TwinNodeCatalogEntry[]): string[] {
   try {
     const errors = twinDriveErrors(config);
+    const animationCounts = new Map(models.map(model => [model.id, model.inspection.animationCount]));
     for (const item of [...config.bindings, ...config.colliders]) {
       const instance = scene.instances.find((candidate) => candidate.id === item.target.instanceId);
       const label = item.label || item.id;
       if (!instance) { errors.push(`${label}：请选择场景中存在的模型。`); continue; }
       if (instance.modelAssetId !== item.target.modelAssetId) { errors.push(`${label}：模型已更换，请重新对应部件。`); continue; }
+      if ("kind" in item && config.source === "api" && config.enabled && scene.settings.playAnimations && instance.animation?.enabled !== false) {
+        const count = animationCounts.get(instance.modelAssetId);
+        if (count === undefined || !Number.isInteger(count) || count < 0) errors.push(`无法确认「${instance.label}」的动画信息，请重新加载模型后再保存。`);
+        else if (count > 0) errors.push(`「${instance.label}」正在播放自带动画。请返回场景，关闭该模型的动画并保存场景，再启用数据驱动。`);
+      }
       const matches = catalog.filter((node) => node.instanceId === instance.id && node.modelAssetId === instance.modelAssetId && node.nodeName === item.target.nodeName);
       if (!matches.length) errors.push(`${label}：部件未找到或模型尚未加载，请检查后再保存。`);
       else if (matches.length !== 1 || !matches[0]!.unique) errors.push(`${label}：部件名称重复，请在模型中设置唯一名称。`);
@@ -104,8 +111,8 @@ const axes: { value: string; label: string; vector: TwinVector }[] = [
   { value: "x", label: "X 轴", vector: [1, 0, 0] }, { value: "y", label: "Y 轴", vector: [0, 1, 0] }, { value: "z", label: "Z 轴", vector: [0, 0, 1] },
 ];
 
-export function TwinDriveEditor({ document, scene, catalog, projectName, onSaved, onClose, onTestChange, connectionTest, onTargetPickerChange }: {
-  document: TwinDriveDocument; scene: StandaloneSceneDocument; catalog: TwinNodeCatalogEntry[]; projectName?: string;
+export function TwinDriveEditor({ document, scene, models, catalog, projectName, onSaved, onClose, onTestChange, connectionTest, onTargetPickerChange }: {
+  document: TwinDriveDocument; scene: StandaloneSceneDocument; models: readonly ModelAsset[]; catalog: TwinNodeCatalogEntry[]; projectName?: string;
   onSaved: (document: TwinDriveDocument) => void; onClose: () => void; onTestChange: (active: boolean) => void; connectionTest: ReactNode; onTargetPickerChange?: TwinTargetPickerChange;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -133,14 +140,13 @@ export function TwinDriveEditor({ document, scene, catalog, projectName, onSaved
   const inspectedValue = selectedSourceField?.type === "number" ? Number(selectedSourceField.value) : selectedSourceField?.type === "boolean" ? selectedSourceField.value ? 1 : 0 : null;
   const inspectedOutsideRange = point && inspectedValue !== null && Number.isFinite(point.min) && Number.isFinite(point.max) && (inspectedValue < point.min || inspectedValue > point.max);
   const collider = config.colliders.find((item) => item.id === colliderId);
-  const errors = validateConfig(config, scene, catalog);
+  const errors = validateConfig(config, scene, models, catalog);
   const conflict = baseRevision !== document.revision;
   const dirty = JSON.stringify(config) !== baseline || jsonDirty;
   const section = [...primarySteps, ...secondarySteps].find((step) => step.id === tab)!;
   const stepIndex = primarySteps.findIndex((step) => step.id === tab);
   const bindingInUse = binding && config.bindings.some((item) => item.parentBindingId === binding.id);
   const colliderInUse = collider && config.collisionRules.some((item) => item.first === collider.id || item.second === collider.id);
-  const nativeConflict = config.source === "api" && config.enabled && scene.settings.playAnimations && config.bindings.some((item) => scene.instances.some((instance) => instance.id === item.target.instanceId && instance.animation?.enabled !== false));
   const patchPoint = (patch: Partial<NonNullable<typeof point>>) => setConfig({ ...config, points: config.points.map((item) => {
     if (item.id !== point?.id) return item;
     const next = { ...item, ...patch };
@@ -173,7 +179,7 @@ export function TwinDriveEditor({ document, scene, catalog, projectName, onSaved
   }, [dirty]);
   useEffect(() => { setSourceFields([]); }, [connectionKey]);
   const save = async () => {
-    if (saving || config.source !== "api" || errors.length || conflict || nativeConflict || jsonDirty || !document.editable) return;
+    if (saving || config.source !== "api" || errors.length || conflict || jsonDirty || !document.editable) return;
     setSaving(true);
     try {
       const result = await request<TwinDriveDocument>(twinDrivePath(document.projectId), { method: "PUT", body: JSON.stringify({ expectedRevision: baseRevision, config }) });
@@ -246,16 +252,15 @@ export function TwinDriveEditor({ document, scene, catalog, projectName, onSaved
     <footer className="twin-workspace-footer">
       <div className="twin-workspace-messages">
       {confirmLeave && dirty ? <div className="twin-exit-confirm" role="alert"><span>还有未保存的修改，离开后将丢失。</span><button className="secondary-button compact-button" type="button" onClick={() => setConfirmLeave(false)}>继续编辑</button><button className="secondary-button compact-button twin-danger" type="button" onClick={onClose}>放弃修改并返回</button></div> : null}
-      {nativeConflict ? <p role="alert" className="twin-error">模型还在播放自带动画。请返回模型，关闭对应模型动画并保存场景，再启用数据驱动。</p> : null}
       {conflict ? <div role="alert" className="twin-error">配置已被其他操作更新，当前修改已保留。请先载入最新配置。<button className="secondary-button compact-button" type="button" disabled={saving} onClick={() => { setConfig(structuredClone(document.config)); setBaseRevision(document.revision); setBaseline(JSON.stringify(document.config)); setJsonDirty(false); setJsonGeneration((value) => value + 1);   }}>放弃草稿并载入最新配置</button></div> : null}
       {jsonDirty ? <p className="twin-error">还有未应用的 JSON 修改，请在高级配置中应用或放弃后保存。</p> : null}
-      {errors.length ? <div className="twin-validation"><p>{errors.length} 项配置需要修正</p><ul>{errors.map((message, index) => <li key={index}>{message}</li>)}</ul></div> : null}
+      {errors.length ? <div className="twin-validation" role="alert"><p>{errors.length} 项配置需要修正</p><ul>{errors.map((message, index) => <li key={index}>{message}</li>)}</ul></div> : null}
       </div>
       <div className="twin-row twin-workspace-actions"><span className="twin-footer-note">{!document.editable ? "当前账号只能查看配置" : "修改后保存，才会用于模型运行。"}</span><div className="twin-footer-actions">
         {stepIndex > 0 ? <button type="button" className="secondary-button compact-button" onClick={() => changeTab(primarySteps[stepIndex - 1]!.id)}>上一步</button> : null}
         {stepIndex < 0 ? <button type="button" className="secondary-button compact-button" onClick={() => changeTab("source")}>返回配置流程</button> : null}
         {stepIndex >= 0 && stepIndex < primarySteps.length - 1 ? <button type="button" className="secondary-button compact-button" onClick={() => changeTab(primarySteps[stepIndex + 1]!.id)}>下一步</button> : null}
-        <button type="button" className="primary-button" disabled={!document.editable || config.source !== "api" || saving || errors.length > 0 || nativeConflict || conflict || jsonDirty} onClick={() => void save()}>{saving ? "保存中…" : "保存配置"}</button>
+        <button type="button" className="primary-button" disabled={!document.editable || config.source !== "api" || saving || errors.length > 0 || conflict || jsonDirty} onClick={() => void save()}>{saving ? "保存中…" : "保存配置"}</button>
       </div></div>
     </footer>
   </section>;

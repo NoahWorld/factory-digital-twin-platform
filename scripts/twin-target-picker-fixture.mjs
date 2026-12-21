@@ -78,6 +78,7 @@ import '/src/styles.css';
 import '/src/theme/theme-palette.css';
 const h = React.createElement;
 const initialScene = ${JSON.stringify(scene)};
+const models = ['picker-model', 'picker-wall'].map(id => ({ id, inspection: { animationCount: 0 } }));
 const config = ${JSON.stringify(config)};
 const params = new URLSearchParams(location.search);
 if (params.has('hidden')) initialScene.instances[0].visible = false;
@@ -118,7 +119,7 @@ function App() {
         twinDrive:attachment,twinTargetSelection:picker?.target.nodeName ? picker.target : null,onTwinTargetPick:picker?onPick:undefined,
         modelFocusRequest:picker?.focusRequest ?? null}),
       h('button',{type:'button','data-testid':'underlying-tool'},'底层编辑工具')),
-    open ? h(TwinDriveEditor,{document,scene,catalog,onSaved:setDocument,onClose:()=>setOpen(false),onTestChange:()=>{},
+    open ? h(TwinDriveEditor,{document,scene,models,catalog,onSaved:setDocument,onClose:()=>setOpen(false),onTestChange:()=>{},
       onTargetPickerChange:setPicker,connectionTest:h('p',null,'隔离测试，不建立业务连接')}) : h('button',{type:'button',onClick:()=>setOpen(true)},'重新打开配置'));
 }
 const documentGlobal = document;

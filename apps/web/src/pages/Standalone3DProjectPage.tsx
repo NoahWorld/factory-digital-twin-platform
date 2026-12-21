@@ -898,7 +898,7 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
   );
 
   const twinEditor = mode === "edit" && showTwinEditor && twin.document && savedScene ? <TwinDriveEditor
-    document={twin.document} scene={savedScene} catalog={twinCatalog} projectName={projectName}
+    document={twin.document} scene={savedScene} models={models} catalog={twinCatalog} projectName={projectName}
     onTargetPickerChange={setTwinTargetPicker}
     onSaved={twin.acceptDocument} onClose={() => { setShowTwinEditor(false); setTestingTwin(false); }} onTestChange={setTestingTwin}
     connectionTest={<TwinDriveConsole document={twin.document} loading={twin.loading} error={twin.error} source={twin.source}

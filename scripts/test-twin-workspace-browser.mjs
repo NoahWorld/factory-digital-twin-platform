@@ -35,7 +35,7 @@ const instances = [
   ['model-replacement', '替换升降模型', 'builtin:fixture-replacement'],
 ].map(([id, label, modelAssetId], sortOrder) => ({ id, label, modelAssetId, sortOrder,
   assetId: 'lift-01', visible: true, renderMode: 'interactive',
-  animation: { enabled: false, speed: 1 },
+  animation: { enabled: true, speed: 1 },
   transform: { position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] },
 }));
 const scene = { projectId, revision: 1, instances, linked2dProjectId: null, updatedAt: timestamp,
@@ -43,7 +43,10 @@ const scene = { projectId, revision: 1, instances, linked2dProjectId: null, upda
     cameraFov: 45, cameraView: 'isometric', preventBottomView: true,
     environmentLightColor: '#ffffff', environmentLightIntensity: 1,
     keyLightColor: '#ffffff', keyLightIntensity: 1, modelScale: 1,
-    playAnimations: false, rotationSpeed: 1, showGrid: true } };
+    playAnimations: true, rotationSpeed: 1, showGrid: true } };
+const models = instances.map(({ modelAssetId }, index) => ({
+  id: modelAssetId, inspection: { animationCount: index === 0 ? 0 : 1 },
+}));
 const catalog = [
   ['model-original', 'builtin:fixture-original', 'LiftArm', '原升降部件'],
   ['model-original', 'builtin:fixture-original', 'SafetyBody', '安全边界'],
@@ -63,6 +66,7 @@ import '/src/twin/twin-drive.css';
 const h = React.createElement;
 const initialDocument = ${JSON.stringify(initialDocument)};
 const scene = ${JSON.stringify(scene)};
+const models = ${JSON.stringify(models)};
 const catalog = ${JSON.stringify(catalog)};
 function App() {
   const [document, setDocument] = useState(() => {
@@ -84,7 +88,7 @@ function App() {
       onClick: () => { window.fixtureSceneClicks = (window.fixtureSceneClicks || 0) + 1; } },
       h('button', { type: 'button', style: { position: 'absolute', left: '50%', top: '50%' } }, '底层场景操作')),
     open ? h(TwinDriveEditor, {
-    document, scene, catalog, onSaved: setDocument,
+    document, scene, models, catalog, onSaved: setDocument,
     onClose: () => { window.fixtureClosed = true; setOpen(false); },
     onTestChange: setTesting,
     connectionTest: h('p', { 'data-testid': 'connection-test' }, '隔离测试：仅检查界面，不建立设备连接'),
@@ -430,6 +434,22 @@ try {
   assert.equal(saves.at(-1).config.connection.subscribeMessage, '{"subscribe":"handling"}');
   assert.deepEqual(saves.at(-1).config.procedures, []);
   console.log('Twin workspace: protocol examples and real WebSocket subscription settings save without platform procedures');
+
+  await openFixture();
+  await page.getByLabel(/启用数据驱动/).check();
+  assert.equal(await save().isEnabled(), true, 'A static bound model must allow saving even while another model plays animations');
+  await save().click();
+  await page.waitForFunction(() => window.fixtureDocument?.revision === 2);
+  assert.equal(saves.at(-1).config.enabled, true);
+  await step(1).click();
+  await choose('选择模型', '替换升降模型');
+  await choose('选择模型部件', /替换升降部件/);
+  assert.equal(await save().isDisabled(), true, 'Playing native animation on the bound model must block data drive');
+  await page.getByRole('alert').filter({ hasText: /自带动画/ }).waitFor();
+  await step(0).click();
+  await page.getByLabel(/启用数据驱动/).uncheck();
+  assert.equal(await save().isEnabled(), true, 'Disabled data drive must allow saving animated targets');
+  console.log('Twin workspace: only playing native animation on a driven model blocks saving');
 
   await openFixture(true);
   assert.equal(await save().isDisabled(), true, 'Read-only users cannot save');
