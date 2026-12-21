@@ -249,7 +249,9 @@ try{
  constrain(definitions.CanvasNodeInteraction.properties.clickActions,{maxItems:TWIN_ACTION_LIMITS.maximumActions});
  constrain(definitions.StandaloneSceneInstance.properties.clickActions,{maxItems:TWIN_ACTION_LIMITS.maximumActions});
  for(const [name,fields] of Object.entries({TwinMessageAction:{title:{minLength:0,maxLength:TWIN_ACTION_LIMITS.maximumTitleLength,pattern:TWIN_ACTION_TEXT_PATTERN},text:{minLength:1,maxLength:TWIN_ACTION_LIMITS.maximumTextLength,pattern:TWIN_ACTION_TEXT_PATTERN}},TwinSelectAssetAction:{assetId:{pattern:TWIN_ACTION_ASSET_ID_PATTERN}},TwinPanelAction:{nodeId:{pattern:TWIN_ACTION_ID_PATTERN}},TwinFocusModelAction:{projectId:{pattern:TWIN_ACTION_ID_PATTERN},instanceId:{pattern:TWIN_ACTION_ID_PATTERN}},TwinSetTextAction:{nodeId:{pattern:TWIN_ACTION_ID_PATTERN},text:{minLength:0,maxLength:TWIN_ACTION_LIMITS.maximumTextLength,pattern:TWIN_ACTION_TEXT_PATTERN}}}))for(const [field,limits] of Object.entries(fields))constrain(definitions[name].properties[field],limits);
- const legacySettings=Object.fromEntries(Object.keys(definitions.StandaloneSceneSettings.properties).filter(key=>key!=='preventBottomView').map(key=>[key,normalized[key]]));
+ field('CanvasTheme','introTitle',{maxLength:80,pattern:printable});
+ field('StandaloneSceneSettings','awakeningTitle',{maxLength:80,pattern:printable});
+ const legacySettings=Object.fromEntries(Object.keys(definitions.StandaloneSceneSettings.properties).filter(key=>key!=='preventBottomView'&&key!=='awakeningTitle').map(key=>[key,normalized[key]]));
  const normalizedSettings=validateStandaloneScenePatch({expectedRevision:0,settings:legacySettings}).settings;
  for(const [key,value] of Object.entries(normalizedSettings))if(!(key in legacySettings))definitions.StandaloneSceneSettings.properties[key].default=value;
  write('configuration.schema.json',{$schema:'http://json-schema.org/draft-07/schema#',definitions});write('sources.json',fingerprints);

@@ -28,6 +28,8 @@ export type StandaloneSceneInstanceAppearance = {
 };
 
 export type StandaloneSceneSettings = {
+  /** Absent disables the opening. An empty string uses the project name. */
+  awakeningTitle?: string;
   animationSpeed: number;
   autoRotate: boolean;
   backgroundColor: string;

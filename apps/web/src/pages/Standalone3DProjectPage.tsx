@@ -1,3 +1,6 @@
+import { SceneAwakening } from "../scene/SceneAwakening";
+import { InspectorGroup } from "../components/InspectorGroup";
+import { OpeningTitleField } from "../canvas/CanvasIntro";
 import { useCanDelete } from "../auth/DeletionPermission";
 import { useNotifications } from "../components/NotificationProvider";
 import { createUuid } from "../uuid";
@@ -132,6 +135,7 @@ const sameJson = (left: unknown, right: unknown): boolean =>
   JSON.stringify(left) === JSON.stringify(right);
 
 export default function Standalone3DProjectPage({ initialTemplateId, mode, projectId, publicView = false }: Standalone3DProjectPageProps) {
+  const [openingReplay, setOpeningReplay] = useState(0);
   const [projectName, setProjectName] = useState("");
   const [savedScene, setSavedScene] = useState<StandaloneSceneDocument | null>(null);
   const [draftScene, setDraftScene] = useState<StandaloneSceneDocument | null>(null);
@@ -906,6 +910,7 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
       <main className="standalone-3d-preview" aria-label={`${projectName}预览`}>
         <section className="standalone-3d-preview-stage" data-canvas-fullscreen-root>
           {sceneView}
+          {draftScene.settings.awakeningTitle !== undefined && <SceneAwakening title={draftScene.settings.awakeningTitle.trim() || projectName} background={draftScene.settings.backgroundColor} />}
           {fluidRuntime.errors.length ? <div className="process-runtime-error" role="status">{fluidRuntime.errors.map(e => <div key={e}>{e}</div>)}</div> : null}
           <RoomAlarmStatusPanel rules={renderExtras.current.roomAlarms} statuses={roomStatuses} />
           {linkedCanvas ? <CanvasSurface
@@ -1068,6 +1073,7 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
         aria-label={twinTargetPicker ? "模型部件实物选择" : undefined}
         style={twinTargetPicker ? { left: twinTargetPicker.viewport.left, top: twinTargetPicker.viewport.top, width: twinTargetPicker.viewport.width, height: twinTargetPicker.viewport.height } : undefined}>
         {sceneView}
+        {openingReplay > 0 && draftScene.settings.awakeningTitle !== undefined && <SceneAwakening key={openingReplay} trial title={draftScene.settings.awakeningTitle.trim() || projectName} background={draftScene.settings.backgroundColor} />}
         {editable && fluidEditor.session ? <div className="standalone-transform-tools standalone-fluid-drawing-hint" role="status">
           <strong>{fluidEditor.session.active ? "正在绘制流体" : "流体拾取已暂停"}</strong>
           <span>{fluidEditor.session.selectedPointIndex === null ? "先查看黄色落点，再单击添加" : `查看黄色落点后，单击移动第 ${fluidEditor.session.selectedPointIndex + 1} 点`} · 拖动旋转 · 滚轮缩放 · {fluidEditor.session.fluid.points.length} 个点</span>
@@ -1219,6 +1225,16 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
               {draftScene.linked2dProjectId ? <><p className="standalone-property-note">预览会透明叠加该项目已保存的 2D 组件，保留按钮与面板交互；不重复加载其中的 3D 视窗。两边分别保存。</p><a className="secondary-button compact-button" href={canvasRoutePath(draftScene.linked2dProjectId, "canvas")} target="_blank" rel="noreferrer">编辑关联 2D 面板 ↗</a></> : null}
               {linkedCanvasError ?? linkedAssetLoadError ? <p className="error-text" role="alert">{linkedCanvasError ?? linkedAssetLoadError}</p> : null}
             </section>
+
+            <InspectorGroup title="开屏动画" summary={draftScene.settings.awakeningTitle === undefined ? "无动画" : "数字唤醒"}>
+              <label className="standalone-checkbox"><input type="checkbox" disabled={!editable} checked={draftScene.settings.awakeningTitle !== undefined}
+                onChange={e => { setOpeningReplay(0); updateSettings("awakeningTitle", e.target.checked ? "" : undefined); }} />数字唤醒</label>
+              {draftScene.settings.awakeningTitle !== undefined && <>
+                <OpeningTitleField disabled={!editable} automatic={projectName} title={draftScene.settings.awakeningTitle || undefined}
+                  onChange={value => { setOpeningReplay(0); updateSettings("awakeningTitle", value ?? ""); }} />
+                <button type="button" className="secondary-button" onClick={() => setOpeningReplay(n => n + 1)}>▶ 在场景中试播</button>
+              </>}
+            </InspectorGroup>
 
             <section className="standalone-property-group">
               <header><span aria-hidden="true">02</span><div><h3>背景</h3><small>画布底色与地面辅助线</small></div></header>

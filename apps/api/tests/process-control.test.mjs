@@ -63,3 +63,11 @@ test('static cover uses the authored orthogonal route and resolves connected equ
   assert.equal(node.props.source.x, 0, 'Rendering must not rewrite authored fallback coordinates');
   assert.throws(() => renderProjectCoverSvg({ projectId: 'canvas', width: 1920, height: 1080, theme, revision: 0, updatedAt: null, nodes: [node] }), /不存在/);
 });
+
+test('canvas intro templates are opt-in, validated, and survive theme-only patches', () => {
+  const theme = { mode:'light', presetId:'light-industrial', backgroundPattern:'grid', fontFamily:'system', glowIntensity:.2, panelRadius:10, backgroundColor:'#dceef1', surfaceColor:'#edf8fa', textColor:'#253b4b', accentColor:'#16839a', borderColor:'#8cbec9' };
+  const save = fields => validateCanvasPatch({expectedRevision:0,theme:{...theme,...fields},upsertNodes:[],deleteNodeIds:[]});
+  assert.deepEqual(save({}).theme,theme);
+  for (const intro of ['awaken','scan','ripple','gather','startup','fade']) assert.equal(save({intro}).theme.intro,intro);
+  for (const intro of [null,'constructor','unknown',42]) assert.throws(()=>save({intro}));
+});

@@ -1,3 +1,4 @@
+import { IntroInspector } from "../canvas/CanvasIntro";
 import { useCanDelete } from "../auth/DeletionPermission";
 import { useNotifications } from "../components/NotificationProvider";
 import { createUuid } from "../uuid";
@@ -66,6 +67,7 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
   const [showTemplates, setShowTemplates] = useState(false);
   const [showThemes, setShowThemes] = useState(false);
   const [themeNotice, setThemeNotice] = useState<string | null>(null);
+  const [introReplay, setIntroReplay] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [projectAssets, setProjectAssets] = useState<ProjectAsset[]>([]);
@@ -550,7 +552,7 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
     deletedNodeIdsRef.current.clear();
     nextNodes.forEach((node) => dirtyNodeIdsRef.current.add(node.id));
     savedNodeIds.forEach(id => deletedNodeIdsRef.current.add(id));
-    setDocument({ ...document, nodes: nextNodes, theme: template.canvasTheme });
+    setDocument({ ...document, nodes: nextNodes, theme: { ...template.canvasTheme, intro: document.theme.intro, introTitle: document.theme.introTitle } });
     selectCanvasNode(null);
     setConfigurationError(null);
     setThemeNotice(`已应用“${template.name}”配色；模板中的 3D 组件沿用原有 3D 配置。`);
@@ -563,7 +565,7 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
     const nextNodes = applyCanvasThemeToNodes(document.nodes, theme);
     const themedNodes = nextNodes.filter((node) => !isModel3DNodeType(node.type));
     themedNodes.forEach((node) => dirtyNodeIdsRef.current.add(node.id));
-    setDocument({ ...document, nodes: nextNodes, theme });
+    setDocument({ ...document, nodes: nextNodes, theme: { ...theme, intro: document.theme.intro, introTitle: document.theme.introTitle } });
     setThemeNotice(
       `已切换为${canvasThemePresetLabels[theme.presetId]}主题，联动更新 ${themedNodes.length} 个非 3D 组件；3D 组件保持不变。`,
     );
@@ -610,6 +612,7 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
             <div className="canvas-toolbar-group-buttons">
               <button className="secondary-button compact-button" disabled={!canEdit || saving || !canReplaceCanvas} title={!canReplaceCanvas ? "请在新画布中使用模板" : undefined} onClick={() => setShowTemplates(true)} type="button"><ToolbarIcon name="template" />模板</button>
               <button className="secondary-button compact-button canvas-theme-button" disabled={!canEdit || saving} onClick={() => setShowThemes(true)} type="button"><span aria-hidden="true" className="canvas-theme-swatch" style={{ backgroundColor: document.theme.accentColor }} />主题</button>
+              <button className="secondary-button compact-button" type="button" title="打开画布开屏动画设置" onClick={() => selectCanvasNode(null)}>开屏动画</button>
               <button className="secondary-button compact-button" onClick={() => setShowDataSources(true)} type="button"><ToolbarIcon name="data" />数据源</button>
             </div>
           </div>
@@ -636,6 +639,8 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
       <div className={`canvas-workbench${mode === "preview" ? " is-preview" : ""}`}>
         {mode === "edit" ? <ComponentPalette editable={editable} onDragStart={startPaletteDrag} /> : null}
         <CanvasSurface
+          introProjectName={projectName}
+          introReplay={introReplay}
           iotRuntimeNodes={iotRuntime.nodes}
           document={document}
           editable={editable}
@@ -691,7 +696,20 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
           </>
         ) : null}
         </CanvasSurface>
-        {mode === "edit" ? <ComponentInspector actionAssets={projectAssets} actionScenes={actionCatalog.scenes} actionLoading={actionCatalog.loading || assetListLoading} actionError={actionCatalog.error ?? assetLoadError} canvasDocument={document} editable={editable} node={selectedNode} onModelEditorOpen={(nodeId) => void openModelEditor(nodeId)} onNodeChange={updateNode} onValidationChange={setConfigurationError} projectId={projectId} /> : null}
+        {mode === "edit" && !selectedNode ? <IntroInspector canvas={document} editable={editable} projectName={projectName}
+          onTitleChange={introTitle => {
+            if (!editable || document.theme.introTitle === introTitle) return;
+            setIntroReplay(0);
+            setDocument({ ...document, theme: { ...document.theme, introTitle } });
+            setDirty(true);
+          }}
+          onPlay={() => setIntroReplay(n => n + 1)}
+          onChange={intro => {
+            if (!editable || document.theme.intro === intro) return;
+            setIntroReplay(0);
+            setDocument({ ...document, theme: { ...document.theme, intro } });
+            setDirty(true);
+          }} /> : mode === "edit" ? <ComponentInspector actionAssets={projectAssets} actionScenes={actionCatalog.scenes} actionLoading={actionCatalog.loading || assetListLoading} actionError={actionCatalog.error ?? assetLoadError} canvasDocument={document} editable={editable} node={selectedNode} onModelEditorOpen={(nodeId) => void openModelEditor(nodeId)} onNodeChange={updateNode} onValidationChange={setConfigurationError} projectId={projectId} /> : null}
       </div>
       {showDataSources ? (
         <DataSourcePanel

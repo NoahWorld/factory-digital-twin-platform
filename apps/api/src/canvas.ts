@@ -1,3 +1,4 @@
+import { isOpeningTitle, isCanvasIntro, type CanvasIntro } from "../../../shared/canvas-intro";
 import { findBuiltinModel } from "../../../shared/builtin-models";
 import { findBuiltinImage } from "../../../shared/builtin-images";
 import { parseCanvasNodeInteraction, type CanvasNodeInteraction } from "../../../shared/twin-actions";
@@ -80,6 +81,8 @@ export type CanvasBackgroundPattern = "none" | "grid" | "dots" | "circuit";
 export type CanvasFontFamily = "system" | "industrial" | "data";
 
 export type CanvasTheme = {
+  intro?: CanvasIntro;
+  introTitle?: string;
   mode: CanvasThemeMode;
   presetId: CanvasThemePresetId;
   backgroundPattern: CanvasBackgroundPattern;
@@ -595,6 +598,8 @@ const requireColor = (value: unknown, label: string): string => {
 
 const validateCanvasTheme = (value: unknown): CanvasTheme => {
   const theme = requireObject(value, "theme");
+  if (theme.introTitle !== undefined && !isOpeningTitle(theme.introTitle)) invalid("invalid_canvas_theme", "Invalid opening title.");
+  if (theme.intro !== undefined && !isCanvasIntro(theme.intro)) invalid("invalid_canvas_theme", "Unsupported canvas intro.");
   if (theme.mode !== "dark" && theme.mode !== "light" && theme.mode !== "custom") {
     invalid("invalid_canvas_theme", "theme.mode must be dark, light, or custom.");
   }
@@ -632,6 +637,8 @@ const validateCanvasTheme = (value: unknown): CanvasTheme => {
     return number as number;
   };
   return {
+    ...(isOpeningTitle(theme.introTitle) ? { introTitle: theme.introTitle } : {}),
+    ...(isCanvasIntro(theme.intro) ? { intro: theme.intro } : {}),
     mode: theme.mode as CanvasThemeMode,
     presetId: theme.presetId as CanvasThemePresetId,
     backgroundPattern: theme.backgroundPattern as CanvasBackgroundPattern,
@@ -1641,6 +1648,7 @@ export const applyCanvasPatch = async (
   user: AuthenticatedUser,
   patch: CanvasPatch,
 ): Promise<CanvasDocument> => {
+  if (patch.theme?.intro || patch.theme?.introTitle !== undefined) throw new AppError(501, "canvas_intro_not_supported", "Canvas intros require the current Java backend.");
   if (patch.upsertNodes.some((node) => node.type === "process-pipe" || Object.hasOwn(node, "stateBinding"))) {
     throw new AppError(501, "canvas_process_control_not_supported", "This server does not support process pipes or state bindings; use the current Java backend.");
   }

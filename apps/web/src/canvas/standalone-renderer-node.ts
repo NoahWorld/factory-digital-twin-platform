@@ -15,6 +15,7 @@ export function standaloneRendererNode(
   scene: StandaloneSceneDocument,
   id = "standalone-3d-scene-root",
 ): CanvasNode {
+  const { awakeningTitle: _opening, ...renderSettings } = scene.settings;
   const base = createCanvasNode("model-3d", 0, 0, 0);
   const baseProps = base.props as Model3DProps;
   const instances: ModelAssetInstance[] = scene.instances.map((instance) => ({
@@ -31,7 +32,7 @@ export function standaloneRendererNode(
     id,
     props: {
       ...baseProps,
-      ...scene.settings,
+      ...renderSettings,
       modelInstances: instances,
       presentation: { ...baseProps.presentation, lighting: "studio" },
       showControlPanel: false,

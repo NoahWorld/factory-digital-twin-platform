@@ -1,3 +1,4 @@
+import { isOpeningTitle } from "../../../shared/canvas-intro";
 import { findBuiltinModel } from "../../../shared/builtin-models";
 import { parseFluids, type FluidDefinition } from "../../../shared/fluids";
 import { parseSceneDecorations, type SceneDecoration } from "../../../shared/scene-decorations";
@@ -139,6 +140,10 @@ const validateSettings = (value: unknown): StandaloneSceneSettings => {
     "cameraView", "environmentLightColor", "environmentLightIntensity", "keyLightColor",
     "keyLightIntensity", "modelScale", "playAnimations", "rotationSpeed", "showGrid", "preventBottomView",
   ]);
+  if (settings.awakeningTitle !== undefined) {
+    if (!isOpeningTitle(settings.awakeningTitle)) throw new AppError(400, "invalid_scene_settings", "Invalid opening title.");
+    expected.add("awakeningTitle");
+  }
   const unknown = Object.keys(settings).find((field) => !expected.has(field));
   if (unknown) {
     throw new AppError(400, "unknown_scene_setting", `Unsupported scene setting: ${unknown}.`);
@@ -170,6 +175,7 @@ const validateSettings = (value: unknown): StandaloneSceneSettings => {
     throw new AppError(400, "invalid_scene_boolean", "Scene toggles must be booleans.");
   }
   return {
+    ...(isOpeningTitle(settings.awakeningTitle) ? { awakeningTitle: settings.awakeningTitle } : {}),
     animationSpeed: validateNumber(settings.animationSpeed, "animationSpeed", 0.1, 3),
     autoRotate: settings.autoRotate,
     backgroundColor: settings.backgroundColor,
@@ -616,6 +622,7 @@ export const applyStandaloneScenePatch = async (
   if (linked2dProjectId !== null) {
     await requireLinked2dProject(env, user, linked2dProjectId);
   }
+  if (patch.settings?.awakeningTitle !== undefined) throw new AppError(501, "scene_intro_not_supported", "Scene intros require the current Java backend.");
   const settings = patch.settings ?? current.settings;
   const fluids = patch.fluids === undefined ? current.fluids ?? [] : patch.fluids;
   await validateModelBudget(env, projectId, nextInstances, settings.playAnimations);

@@ -1,3 +1,5 @@
+import { entrance } from "../src/canvas/intro-motion";
+import { introTemplates } from "../../../shared/canvas-intro";
 import { badgeBounds, createMedia, PipeFlow } from "../src/canvas/PipeMedia";
 import { particleNames, mediaColor } from "../../../shared/process-control";
 import { RoomAlarmSceneNode } from '../src/scene/RoomAlarmSceneNode';
@@ -314,4 +316,20 @@ test('pipe and IoT particle sizes accept 200 percent and reject values outside 2
     assert.equal(parsePipeProps({...createPipeProps(0,0),particleSize}).ok,valid);
     assert.equal(parseStateBinding(binding({states:[rule(1,{particleSize})]})).ok,valid);
   }
+});
+
+test('canvas intro choreography covers embedded models, generic nodes and pipe start order', () => {
+  const canvas = {width:1920,height:1080,nodes:[{type:'screen-title'}]};
+  const cue = (type, preset, x = 900) => entrance({type, x, y:480, width:120, height:120}, canvas, preset);
+  for (const preset of Object.keys(introTemplates)) {
+    for (const type of ['model-3d','scene-3d','process-pipe','unknown']) {
+      const item = cue(type,preset);
+      assert.ok(item.duration > 0 && item.delay >= 0);
+      assert.ok(Number.isFinite(item.x + item.y));
+    }
+  }
+  assert.ok(cue('model-3d','startup').delay < cue('process-pipe','startup').delay);
+  assert.ok(cue('process-pipe','startup').delay < cue('metric-card','startup').delay);
+  assert.ok(cue('metric-card','ripple').delay < cue('metric-card','ripple',10).delay);
+  assert.ok(cue('screen-title','awaken').delay < cue('metric-card','awaken').delay);
 });

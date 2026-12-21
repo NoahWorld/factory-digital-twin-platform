@@ -1,3 +1,4 @@
+import { useCanvasIntro } from "./CanvasIntro";
 import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import { BasicNode } from "./BasicNode";
 import { ProcessPipe } from "./ProcessPipe";
@@ -185,6 +186,8 @@ const CanvasNodeView = memo(function CanvasNodeView({ stateColor, stateLabel, io
 });
 
 type CanvasSurfaceProps = {
+  introReplay?: number;
+  introProjectName?: string;
   iotRuntimeNodes?: Record<string, IotRuntimeNode>;
   previewMode?: boolean;
   children?: ReactNode;
@@ -223,12 +226,14 @@ const isCanvasBackdropNode = (node: CanvasNode, document: CanvasDocument) => (
   && node.height >= document.height
 );
 
-export function CanvasSurface({ iotRuntimeNodes = {}, children, document, editable, previewMode = !editable, presentation = "canvas", runtimeControlsEnabled = true, runtimeSelection = null, embeddedSceneSelection = null, modelInteractionEnabled = false, selectedNodeId, selectedModelSceneNodePath, onCreateNode, onEmbeddedSceneSelectionChange = ignoreEmbeddedSceneSelection, onEmbeddedSceneActions, onNodeActions, modelFocusRequest, onModelSceneChange, onModelSceneNodeSelect, onNodeChange, onSelectNode, runtimeAppearanceOverrides = {}, runtimeNodeVisibility = {}, runtimeTextOverrides = {}, runtimeAsset = null, runtimeAssetConnection, runtimeAssetError = null, runtimeAssetLoading = false }: CanvasSurfaceProps) {
+export function CanvasSurface({ introProjectName, introReplay = 0, iotRuntimeNodes = {}, children, document, editable, previewMode = !editable, presentation = "canvas", runtimeControlsEnabled = true, runtimeSelection = null, embeddedSceneSelection = null, modelInteractionEnabled = false, selectedNodeId, selectedModelSceneNodePath, onCreateNode, onEmbeddedSceneSelectionChange = ignoreEmbeddedSceneSelection, onEmbeddedSceneActions, onNodeActions, modelFocusRequest, onModelSceneChange, onModelSceneNodeSelect, onNodeChange, onSelectNode, runtimeAppearanceOverrides = {}, runtimeNodeVisibility = {}, runtimeTextOverrides = {}, runtimeAsset = null, runtimeAssetConnection, runtimeAssetError = null, runtimeAssetLoading = false }: CanvasSurfaceProps) {
   const overlay = presentation === "overlay";
   const fitViewport = presentation === "viewport";
   const viewportRef = useRef<HTMLDivElement>(null);
   const pipeDiagnosticsRef = useRef<HTMLElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
+  const playbackControls = useCanvasIntro(surfaceRef, document, previewMode && runtimeControlsEnabled && !overlay, introReplay, introProjectName);
+  const trial = Boolean(playbackControls) && !previewMode;
   const verticalGuideRef = useRef<HTMLDivElement>(null);
   const horizontalGuideRef = useRef<HTMLDivElement>(null);
   const activeInteractionRef = useRef<ActiveInteraction | null>(null);
@@ -263,7 +268,7 @@ export function CanvasSurface({ iotRuntimeNodes = {}, children, document, editab
       // A dashboard must keep its authored edges visible, including in native fullscreen.
       const scaleMode = fitViewport ? "contain" : isFullscreen ? "cover" : overlay ? "contain" : "editor";
       const diagnosticsHeight = pipeDiagnosticsRef.current ? pipeDiagnosticsRef.current.offsetHeight + 12 : 0;
-      const nextScale = canvasViewportScale(viewport.clientWidth, Math.max(1, viewport.clientHeight - diagnosticsHeight), document.width, document.height, scaleMode);
+      const nextScale = canvasViewportScale(viewport.clientWidth, Math.max(1, viewport.clientHeight - diagnosticsHeight - (trial ? 56 : 0)), document.width, document.height, scaleMode);
       scaleRef.current = nextScale;
       setScale(nextScale);
     };
@@ -277,7 +282,7 @@ export function CanvasSurface({ iotRuntimeNodes = {}, children, document, editab
       observer.disconnect();
       globalThis.document.removeEventListener("fullscreenchange", updateScale);
     };
-  }, [document.height, document.width, fitViewport, overlay, hasPipeErrors]);
+  }, [document.height, document.width, fitViewport, overlay, hasPipeErrors, trial]);
 
   const hideGuides = useCallback(() => {
     if (verticalGuideRef.current) verticalGuideRef.current.style.display = "none";
@@ -484,6 +489,7 @@ export function CanvasSurface({ iotRuntimeNodes = {}, children, document, editab
           <div className="canvas-guide canvas-guide-vertical" ref={verticalGuideRef} />
           <div className="canvas-guide canvas-guide-horizontal" ref={horizontalGuideRef} />
         </div>
+        {trial && <div className="intro-playback-slot">{playbackControls}</div>}
       </div>
       {children}
     </div>
