@@ -8,6 +8,8 @@ import { rehearsal } from "./plantEndpoints";
 import { agvTime, atTime, boards, centers, length, SHIFT, slots, stations, STOP_TIME, traceStation, type Trace, type Id, type Run, type Snapshot } from "./line";
 
 export type Playback = {
+  // When provided, only explicitly mapped station lamps light up.
+  indicators?: { selected:Id; lamps:Partial<Snapshot["state"]> };
   live?: boolean;
   motion?: Motion;
   videoOnly?: boolean;
@@ -76,7 +78,7 @@ function bindLine(root: T.Object3D, clip: T.AnimationClip) {
   });
   return {
     station,
-    sample(run: Run, frame: Snapshot, open: boolean, trace: Trace|null) {
+    sample(run: Run, frame: Snapshot, open: boolean, trace: Trace|null, indicators?:Playback["indicators"]) {
       for (const {id, action} of actions) {
         if (id === "utility") action.time = frame.t % clip.duration;
         else if (id === "AGV") action.time = agvTime(run.start.loader,frame);
@@ -89,11 +91,14 @@ function bindLine(root: T.Object3D, clip: T.AnimationClip) {
       }
       mixer.update(0);
       for (const {id, lights} of lamps) {
-        const lit = {active:"mint",idle:null,blocked:"yellow",stopped:"red"}[frame.state[id]];
+        const state=indicators ? indicators.lamps[id] : frame.state[id];
+        const blue=indicators && state==="idle";
+        const lit=state ? {active:"mint",idle:blue?"mint":null,blocked:"yellow",stopped:"red"}[state] : null;
         for (const {material,color} of lights) {
           const on=material.name===lit;
-          material.color.copy(color).multiplyScalar(on ? 1 : .25);
-          material.emissive.copy(color);
+          if (blue && on) material.color.setHex(0x399fff);
+          else material.color.copy(color).multiplyScalar(on ? 1 : .25);
+          material.emissive.copy(blue && on ? material.color : color);
           material.emissiveIntensity=on ? 1.95 : 0;
         }
       }
@@ -277,6 +282,7 @@ export function mountLine(host: HTMLElement, pin: HTMLElement, player: Playback,
     }
   });
   let prior=0,sent=0,lastTime=-1,lastRun: Run|undefined,open=false,lastTrace: Trace|null=null;
+  let lastIndicators:Playback["indicators"];
   let nextFrame=0,shadowAt=-Infinity,painted=false;
   function render(now: number) {
     if (!line || player.hidden || player.videoOnly || document.hidden || !width || !height) {
@@ -311,12 +317,13 @@ export function mountLine(host: HTMLElement, pin: HTMLElement, player: Playback,
     }
     controls.autoRotate=player.spin && !moving;
     controls.update(dt);
-    if (lastRun!==run || open!==player.open || lastTime!==time || player.trace!==lastTrace) {
+    if (lastIndicators!==player.indicators || lastRun!==run || open!==player.open || lastTime!==time || player.trace!==lastTrace) {
       if (!lastRun || open!==player.open || now-shadowAt>=80 || time<lastTime || !player.motion && !player.playing) {
         renderer.shadowMap.needsUpdate=true;
         shadowAt=now;
       }
-      line.sample(run,atTime(run,time),player.open,player.trace);
+      line.sample(run,atTime(run,time),player.open,player.trace,player.indicators);
+      lastIndicators=player.indicators;
       lastTrace=player.trace;
       lastRun=run;
       lastTime=time;
@@ -334,9 +341,20 @@ export function mountLine(host: HTMLElement, pin: HTMLElement, player: Playback,
       // Let the first GL shader compilation finish before opening the decoder.
       requestAnimationFrame(()=>{if (!abort.signal.aborted) callbacks.ready();});
     }
-    current.set(centers[player.t >= STOP_TIME && player.t < run.stopEnd ? "aoi" : run.bottleneck],2.16,0).project(camera);
-    pin.style.transform = "translate3d("+Math.round((current.x+1)*width/2)+"px,"+Math.round((1-current.y)*height/2)+"px,0)";
-    pin.style.visibility = current.z>1 || current.y>.8 || Math.abs(current.x)>.88 ? "hidden" : "visible";
+    const marker=player.indicators?.selected ?? (player.t >= STOP_TIME && player.t < run.stopEnd ? "aoi" : run.bottleneck);
+    current.set(centers[marker],2.16,0).project(camera);
+    const x=Math.round((current.x+1)*width/2), y=Math.round((1-current.y)*height/2);
+    if (player.indicators) {
+      // Leave room for the selected label when zoomed in or viewing both feeds.
+      const margin=Math.min(width/2,116);
+      const left=Math.min(width-margin,Math.max(margin,x));
+      pin.style.transform="translate3d("+left+"px,"+Math.max(55,y)+"px,0)";
+      pin.style.setProperty("--fh-offset",x-left+"px");
+      pin.style.visibility=current.z>1 || current.y>1 || current.y< -1 || Math.abs(current.x)>1?"hidden":"visible";
+    } else {
+      pin.style.transform="translate3d("+x+"px,"+y+"px,0)";
+      pin.style.visibility=current.z>1 || current.y>.8 || Math.abs(current.x)>.88 ? "hidden" : "visible";
+    }
     dirty=false;
   }
   renderer.setAnimationLoop(render);

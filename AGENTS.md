@@ -6,6 +6,10 @@
 
 - 用户于 2026-10-20 再次明确：所有修改统一在 `main` 分支进行，不自行创建新分支（包括 `codex/*`）。这是本项目的明确分支约定；只有用户后续明确要求时才能更改。分支整理必须保留已有提交和未提交改动，确认合并及远端同步完成后再删除旧分支。
 
+## Plant 集成工作台
+
+- 用户指定前后端均在 `fenghuo` 开发 Plant 集成工作台。前端基于 `integrated_Plant`，新入口 `#/plant-workbench`，双仓本地演练用 `pnpm dev:fenghuo`。保持原 `#/plant-demo` 和 Windows 启动入口。演练 18863 与实时 18861 分离，实时接入默认只读。详见 [工作台演示与联调](docs/plant-workbench.md)。
+
 ## SMT 演示分支
 
 - SMT 集成开发按用户指定在 `integrated_Plant` 分支进行。入口为平台首页「SMT 仿真」和 `#/plant-demo`。仅使用自制模型。本地计算、Plant 仿真输出、现场采集必须明确区分。

@@ -31,6 +31,10 @@ import { populateBusinessApiExample, prepareBusinessApiExample } from "./twin/cr
 const ProjectCoverQueue = lazy(() => import("./covers/ProjectCoverQueue"));
 
 const Model3DEditorPage = lazy(() => import("./pages/Model3DEditorPage"));
+const PlantWorkbench = lazy(() => import("./plant/workbench/Workbench"));
+function plantRoute() {
+  return window.location.hash === "#/plant-workbench" ? "workbench" : window.location.hash === "#/plant-demo" ? "demo" : null;
+}
 const PlantDemoPage = lazy(() => import("./plant/PlantDemoPage"));
 const IndustrialLandingPage = lazy(() => import("./pages/IndustrialLandingPage"));
 const Standalone3DProjectPage = lazy(() => import("./pages/Standalone3DProjectPage"));
@@ -1402,7 +1406,7 @@ function PublicProject({ token }: { token: string }) {
 }
 
 export function App() {
-  const [showPlantDemo, setShowPlantDemo] = useState(() => window.location.hash === "#/plant-demo");
+  const [showPlantDemo, setShowPlantDemo] = useState(plantRoute);
   const [showProductLanding, setShowProductLanding] = useState(isProductLandingRoute);
   const [shareToken, setShareToken] = useState(publicShareToken);
   const [initializing, setInitializing] = useState(true);
@@ -1412,7 +1416,7 @@ export function App() {
 
   useEffect(() => {
     const updatePublicRoute = () => {
-      setShowPlantDemo(window.location.hash === "#/plant-demo");
+      setShowPlantDemo(plantRoute());
       setShowProductLanding(isProductLandingRoute());
       setShareToken(publicShareToken());
     };
@@ -1482,7 +1486,7 @@ export function App() {
   if (showPlantDemo) {
     return (
       <Suspense fallback={<main className="loading-shell"><h1>正在打开 SMT 产线…</h1></main>}>
-        <PlantDemoPage />
+        {showPlantDemo === "workbench" ? <PlantWorkbench /> : <PlantDemoPage />}
       </Suspense>
     );
   }

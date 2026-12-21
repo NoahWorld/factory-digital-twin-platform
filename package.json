@@ -5,6 +5,7 @@
   "description": "Factory digital twin delivery platform with 2D and 3D dashboards.",
   "packageManager": "pnpm@10.0.0",
   "scripts": {
+    "dev:fenghuo": "node --experimental-strip-types apps/web/fenghuo-dev.mjs",
     "dev:mock": "node scripts/mock-device-server.mjs",
     "dev:web": "pnpm --filter @factory-twin/web dev",
     "dev:api": "pnpm --filter @factory-twin/api dev",
