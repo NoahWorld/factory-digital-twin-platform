@@ -1,3 +1,4 @@
+import { useCanDelete } from "../auth/DeletionPermission";
 import { Select } from "../components/Select";
 import { useNotifications } from "../components/NotificationProvider";
 import { useEffect, useState, type FormEvent } from "react";
@@ -72,6 +73,7 @@ export function AssetDataBindingSection({
   editable,
   projectId,
 }: AssetDataBindingSectionProps) {
+  const canDelete = useCanDelete();
   const notify = useNotifications();
   const [dataSources, setDataSources] = useState<ProjectDataSource[]>([]);
   const [dataBindings, setDataBindings] = useState<AssetDataBinding[]>([]);
@@ -170,6 +172,7 @@ export function AssetDataBindingSection({
   };
 
   const remove = async () => {
+    if (!canDelete) return;
     if (!editable || saving || !draft.id) return;
     const current = dataBindings.find((binding) => binding.id === draft.id);
     if (!current) {
@@ -371,7 +374,7 @@ export function AssetDataBindingSection({
                 {draft.id ? (
                   <button
                     className="secondary-button"
-                    disabled={formDisabled}
+                    disabled={formDisabled || !canDelete}
                     onClick={() => void remove()}
                     type="button"
                   >

@@ -52,3 +52,5 @@
 .ui-select-form-value { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; border: 0 !important; clip-path: inset(50%); overflow: hidden; pointer-events: none; }
 .ui-select-error { color: var(--ui-danger); font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .ui-select-trigger, .ui-select-chevron { transition: none; } }
+
+.ui-select-value > svg, .ui-select-option > span > svg { display: inline-block; vertical-align: middle; margin-right: 9px; }

@@ -1,3 +1,4 @@
+import { type CanvasIntro } from "../../../../shared/canvas-intro";
 import { createUuid } from "../uuid";
 import { createPipeProps, type StateBinding } from "../../../../shared/process-control";
 import { defaultModelPresentation, parseModelPresentation, type ModelPresentation } from "../../../../shared/model-presentation";
@@ -78,6 +79,8 @@ export type CanvasBackgroundPattern = "none" | "grid" | "dots" | "circuit";
 export type CanvasFontFamily = "system" | "industrial" | "data";
 
 export type CanvasTheme = {
+  intro?: CanvasIntro;
+  introTitle?: string;
   mode: CanvasThemeMode;
   presetId: CanvasThemePresetId;
   backgroundPattern: CanvasBackgroundPattern;

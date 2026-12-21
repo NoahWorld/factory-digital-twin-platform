@@ -92,6 +92,7 @@ const userMessages: Readonly<Record<string, string>> = {
   user_inactive: "账号已停用，请先恢复账号。",
   user_active: "账号已经启用，请刷新列表。",
   self_admin_required: "不能移除自己的超级管理员权限。",
+  deletion_forbidden: "当前账号不能删除已保存的内容。",
   self_delete_forbidden: "不能停用当前登录的账号。",
   last_admin_required: "请至少保留一位启用的超级管理员。",
   admin_modules_fixed: "超级管理员已拥有全部模块权限。",

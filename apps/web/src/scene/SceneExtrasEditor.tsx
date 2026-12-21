@@ -1,3 +1,4 @@
+import { useCanDelete } from "../auth/DeletionPermission";
 import { createUuid } from "../uuid";
 import { useEffect, useMemo, useState } from "react";
 import { Select } from "../components/Select";
@@ -52,6 +53,7 @@ function Color({ name, value, disabled, onChange }: { name: string; value: strin
 }
 
 export function SceneExtrasEditor({ disabled, scene, decorations, roomAlarms, staticMap, catalog, sources, alarmStatuses, onDecorationsChange, onRoomAlarmsChange, onStaticMapChange, onPendingChange, focusRequest, onSelectionChange, selection }: SceneExtrasEditorProps) {
+  const canDelete = useCanDelete();
   const [tab, setTab] = useState<Tab>("environment");
   const [decorationId, setDecorationId] = useState<string | null>(null);
   useEffect(() => { if (selection !== undefined) setDecorationId(selection?.kind === "decoration" ? selection.id : null); }, [selection?.id, selection?.kind]);
@@ -147,7 +149,7 @@ export function SceneExtrasEditor({ disabled, scene, decorations, roomAlarms, st
 </details> : null}
       <div className="scene-extras-actions">
 <button type="button" disabled={pending || decorations.length >= SCENE_DECORATION_LIMITS.maximumDecorations} onClick={() => { const copy: SceneDecoration = { ...decoration, id: createUuid(), label: (decoration.label + " 副本").slice(0, 80), transform: { position: [...decoration.transform.position], rotation: [...decoration.transform.rotation], scale: [...decoration.transform.scale] }, ...(decoration.river ? { river: { ...decoration.river, points: decoration.river.points.map((point) => [...point] as Vec3) } } : {}) }; if (onDecorationsChange([...decorations, copy]) !== false) selectDecoration(copy.id); }}>复制</button>
-<button type="button" className="is-danger" onClick={() => { onDecorationsChange(decorations.filter((item) => item.id !== decoration.id)); setDecorationId(null); onSelectionChange?.(null); }}>删除</button>
+<button type="button" className="is-danger" disabled={!canDelete} onClick={() => { onDecorationsChange(decorations.filter((item) => item.id !== decoration.id)); setDecorationId(null); onSelectionChange?.(null); }}>删除</button>
 </div>
     </fieldset> : null}
   </>;
@@ -236,7 +238,7 @@ export function SceneExtrasEditor({ disabled, scene, decorations, roomAlarms, st
 <small>仅列出当前模型中名称唯一的子节点；房间需要能够单独选择。</small>
 </div>
 </details>
-<button type="button" className="is-danger" onClick={() => { onRoomAlarmsChange(roomAlarms.filter((item) => item.id !== rule.id)); setRuleId(null); }}>删除规则</button>
+<button type="button" className="is-danger" disabled={!canDelete} onClick={() => { onRoomAlarmsChange(roomAlarms.filter((item) => item.id !== rule.id)); setRuleId(null); }}>删除规则</button>
 </fieldset> : null}</> : null}
     {tab === "map" ? <>
 <p className="scene-extras-note">从本地文件读取 GeoJSON，生成预览后点击“保存场景”保存地图配置。</p>
@@ -296,7 +298,7 @@ export function SceneExtrasEditor({ disabled, scene, decorations, roomAlarms, st
 <Color name="填充色" value={feature.color} disabled={disabled} onChange={(color) => changeMap({ features: staticMap.features.map((item) => item.id === feature.id ? { ...item, color } : item) })} />
 </details>)}</div>
 </details>
-<button type="button" className="is-danger" onClick={() => { onStaticMapChange(null); onSelectionChange?.(null); }}>删除地图</button>
+<button type="button" className="is-danger" disabled={!canDelete} onClick={() => { onStaticMapChange(null); onSelectionChange?.(null); }}>删除地图</button>
 </fieldset> : <p className="scene-extras-note">当前没有地图。</p>}</> : null}
   </div>{pending ? <p className="scene-extras-error" role="status">有未应用地图输入或未完成的数值；请修正或放弃后保存。</p> : null}</section>;
 }

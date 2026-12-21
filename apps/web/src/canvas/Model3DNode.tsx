@@ -60,6 +60,7 @@ export type Model3DNodeProps = {
   maximumModelInstances?: number;
   node: CanvasNode;
   instanceTransformMode?: InstanceTransformMode | null;
+  surfaceSnap?: boolean;
   modelFocusRequest?: { instanceId: string; requestId: string } | null;
   onModelInstanceSelect?: (canvasNodeId: string, instanceId: string | null) => void;
   onModelInstanceTransform?: (canvasNodeId: string, instanceId: string, transform: ModelNodeTransform) => void;

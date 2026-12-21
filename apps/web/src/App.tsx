@@ -20,6 +20,7 @@ import { PublicationRunPage } from "./publications";
 import { TemplatesPage } from "./pages/TemplatesPage";
 import { UsersPage } from "./pages/UsersPage";
 import { PRODUCT_NAME } from "./product-config";
+import { DeletionPermission, useCanDelete } from "./auth/DeletionPermission";
 import { ProductLogo } from "./components/ProductLogo";
 import { ContactPopover } from "./components/ContactPopover";
 import { ThemeToggle } from "./theme/ThemeToggle";
@@ -41,6 +42,7 @@ function isProductLandingRoute(): boolean {
 
 type Capability = {
   canCreateProject: boolean;
+  canDelete?: boolean;
   canManageUsers: boolean;
   canAccess2D: boolean;
   canAccess3D: boolean;
@@ -417,6 +419,7 @@ function CreateProjectDialog({
   onCreated,
   templateId,
 }: CreateProjectDialogProps) {
+  const canDelete = useCanDelete();
   const template = templateId ? templateId.projectType === "2d" ? getCanvasTemplate(templateId.id) : getSceneTemplate(templateId.id) : null;
   const [name, setName] = useState(() => template ? `${template.name}项目` : "");
   const [projectType, setProjectType] = useState<ProjectType>(initialProjectType);
@@ -471,7 +474,9 @@ function CreateProjectDialog({
             ? "创建独立示例项目，自动保存场景、接口和模型动作绑定。模型使用后端返回的数据运动；不会修改现有项目。"
             : template
             ? `将创建一个新 ${templateId?.projectType === "3d" ? "3D 场景" : "2D 看板"}项目，并载入“${template.name}”模板。确认效果后请显式保存，封面会根据已保存内容生成。`
-            : "新项目默认处于草稿状态，创建人自动成为项目负责人。"}
+            : canDelete
+              ? "新项目默认处于草稿状态，创建人自动成为项目负责人。"
+              : "新项目默认处于草稿状态。你可以编辑和保存，不能删除已保存的内容。"}
         </p>
         {!template ? (
           <fieldset className="project-type-picker">
@@ -639,6 +644,7 @@ function PublicationDialog({ project, onClose, onChanged }: {
   const [publication, setPublication] = useState<PublicationResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const canDelete = useCanDelete();
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -701,12 +707,14 @@ function PublicationDialog({ project, onClose, onChanged }: {
             <a className="secondary-button compact-button" href={shareUrl} rel="noreferrer" target="_blank">打开链接</a>
           </div>
           <p className="publication-meta">发布于 {formatDate(publication.publishedAt ?? project.updatedAt)}</p>
+          {canDelete && <>
           {confirmRevoke ? <div className="publication-confirm"><p>取消后，此链接立即失效。</p><button className="danger-button compact-button" disabled={busy} onClick={() => void changePublication("DELETE")} type="button">确认取消发布</button><button className="secondary-button compact-button" disabled={busy} onClick={() => setConfirmRevoke(false)} type="button">保留发布</button></div> : null}
           <div className="dialog-actions">
             <button className="secondary-button" disabled={busy} onClick={() => setConfirmRevoke(true)} type="button">取消发布</button>
             <button className="secondary-button" disabled={busy} onClick={() => void changePublication("POST")} type="button">重新发布</button>
           </div>
           <p className="publication-meta">重新发布会生成新链接，旧链接立即失效。</p>
+          </>}
         </> : null}
         {!loading && publication && !publication.published ? <>
           <p>发布后会生成免登录访问链接，链接持有者可以查看项目及其关联展示内容。</p>
@@ -1029,6 +1037,7 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
     );
   }
 
+  const allowDeletion = useCanDelete();
   const isPlatformAdmin = user.roles.includes("platform_admin");
 
   return (
@@ -1236,7 +1245,7 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
               const canRename = isPlatformAdmin
                 || project.projectRole === "owner"
                 || project.projectRole === "editor";
-              const canDelete = isPlatformAdmin || project.projectRole === "owner";
+              const canDelete = allowDeletion && (isPlatformAdmin || project.projectRole === "owner");
               const editPath = project.projectType === "3d"
                 ? standaloneSceneRoutePath(project.id, "edit")
                 : canvasRoutePath(project.id, "canvas");
@@ -1511,5 +1520,11 @@ export function App() {
     return <AuthPage onSuccess={authenticated} setupRequired={setupRequired} />;
   }
 
-  return <ModelAssetCoverSession key={user.id} userId={user.id}><Workspace onLogout={logout} user={user} /></ModelAssetCoverSession>;
+  return (
+    <ModelAssetCoverSession key={user.id} userId={user.id}>
+      <DeletionPermission.Provider value={user.capabilities.canDelete !== false}>
+        <Workspace onLogout={logout} user={user} />
+      </DeletionPermission.Provider>
+    </ModelAssetCoverSession>
+  );
 }

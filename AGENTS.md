@@ -23,6 +23,9 @@
 
 ## 产品定位
 
+- 独立版的可移植 Docker 发行包由 `deploy/standalone/package.sh` 生成，在目标 Linux 主机执行 `install.sh PUBLIC_URL [LOCAL_HTTP_PORT]`。包内含 Web、独立 Java 后端及其工程转换运行环境和三个基础服务。镜像、配置和部署入口约定见 [Docker 交付说明](deploy/standalone/README.md)。打包时使用当前平台和独立后端代码，实例密钥与业务数据仅留在部署环境。
+- 116.62.242.51 的独立版实例位于 `/data/kingdom-online-validation/deployment/components/dtwin`，浏览器前缀为 `/dtwin/`。工作台登录入口是 `/digital`，卡片名称为 `3d Vision`，编码为 `dtwion`，Client ID 为 `kingdom-dtwin`。更新时保留卡片 ID 及已有用户授权，入口和回调分别指向 `/dtwin/api/v1/auth/workbench/login` 和 `/dtwin/api/v1/auth/workbench/callback`。工作台用户共享数据，浏览器会话独立退出。
+
 ### 2026-10-13 BIM / CAD 工程底座
 
 - 顶部主导航「AI 场景底座」或资源库顶部专题入口 → 工程底座，支持 IFC 和 DXF 异步生成普通 GLB 资源；后端仅写独立 Java 仓库。RVT/DWG 要先导出 IFC/DXF，不能宣称直接支持原生格式。上传前展示要求和可下载 CAD 示例，确认参数后再创建转换任务；二维图层用途、单位、高度/厚度和标高均明确填写，不猜测墙厚或设备真实结构。
@@ -240,7 +243,7 @@
 - 登录接口以“账号或邮箱”为正式契约，并暂时兼容旧客户端的 `email` 请求字段；登录名统一转为小写且只允许字母开头的字母、数字、点、下划线和连字符。迁移 `0016_admin_login_name.sql` 为既有部署中最早创建的平台管理员分配 `admin`，新部署由初始化流程显式写入；部署后运行 `pnpm test:auth`，不得在查询中硬编码账号特判。
 - 既有 Worker 本地与 Cloudflare 验证环境仍是可清理的测试环境，密码长度临时按 6 至 256 个字符校验，前后端统一读取 `shared/auth-constraints.ts`；转入真实生产数据前必须恢复至少 12 位的密码强度要求并轮换全部测试凭据。不得为单个账号增加隐藏特判。Java 首版新账号要求 12–256 字符，不迁移或降低该安全边界以匹配旧测试密码。
 - Cloudflare Worker 的 Web Crypto 对 PBKDF2 最多支持 100,000 次迭代；当前新密码记录固定使用该上限，并在每条用户记录中保存实际迭代次数。切换运行时或密码算法时必须设计显式升级流程，不得直接提高默认值导致线上登录或初始化失败。
-- 当前全局角色为 `platform_admin`、`delivery_manager`、`viewer`；项目成员角色为 `owner`、`editor`、`viewer`。权限判断只能在服务端执行，前端隐藏按钮不构成授权。
+- 独立 Java 版 V11 的全局角色为 `platform_admin`、`delivery_manager`、`guest_editor`、`viewer`。用户设置按 `GET /api/v1/users` 的 `assignableRoles` 展示角色，旧 Worker 没有该字段时只展示原有三项。游客编辑可在授权模块创建项目、编辑保存和上传，项目权限最高为 editor，不扩大只读项目范围，不进入工作台演示租户。项目成员角色仍为 `owner`、`editor`、`viewer`。界面按 `capabilities.canDelete` 收起删除入口，服务端强制禁止删除及保存时移除已有对象。
 - 账号另有独立的 `2d`/`3d` 模块授权。平台管理员固定拥有两个模块；其他账号可授予任意组合或均不授予。模块授权是进入对应项目类型的前置条件，项目成员关系与全局角色继续决定项目范围和操作；每次请求从数据库读取授权，使调整对已有会话立即生效。管理员在 `#/users` 使用 `GET/POST /api/v1/users`、`GET/PUT/DELETE /api/v1/users/{id}`、`POST /api/v1/users/{id}/restore` 和 `PATCH /api/v1/users/{id}/modules` 管理账号；`PUT` 同时编辑资料、全局角色与模块权限，可选重设密码并撤销原会话。`DELETE` 停用账号并立即撤销会话，保留审计与项目关联记录以便恢复；已停用账号必须先恢复才能编辑；管理员不能删除自己或移除自己的管理员角色，最后一个启用的管理员不能被移除。新账号必须明确提交 `modules`，既有账号由 Java V6 / Worker D1 0024 迁移保留两个模块。跨项目的 2D/3D 场景引用和声明式动作也必须检查目标模块权限。相关回归运行 `pnpm test:module-access`、`pnpm test:user-management-browser`、`pnpm test:twin-actions-api`、`pnpm backend:verify`。
 - 项目名称修改要求平台管理员或项目编辑权限；项目永久删除只允许平台管理员或项目负责人。删除必须清理项目关联配置，外部对象存储清理失败时必须记录上下文并向调用方返回明确警告，禁止伪装成完全成功。
 - 用户、角色、会话和项目成员关系使用应用自有 schema 与 API 契约；Cloudflare Worker/D1 只是当前适配器。后续迁移到 Java/Spring Boot/PostgreSQL 时必须保留这些接口与权限语义。
@@ -325,3 +328,7 @@
 - 2D 画布通过 `scene-3d` 节点引用独立 3D 项目，通过 `asset-detail` 节点显示当前业务设备；编辑态只允许移动、缩放和配置整个引用节点，预览态模型点击以 `assetId` 驱动同一画布内全部设备数据节点。引用节点不得复制源场景实例，设备详情不得直接依赖模型资源 ID。
 - Rapier 0.20.0 通过 `@dimforge/rapier3d-compat` 延迟加载；每个行走会话独立拥有世界和胶囊角色，固定 1/60 秒、单帧最多 6 步。使用显式米制/Y-up/出生点/地面/边界/简化长方体契约，见 [Rapier 前端行走](./docs/frontend-rapier-navigation.md)。禁止直接将展示模型全部变为碰撞网格、默认生成无限地面或把未校验场景标为可行走。
 - 行走期间相机只能由 WalkControls 驱动；切回、取消、配置变化、失焦、离屏与销毁必须管理输入和物理资源。当前静态行走要求关闭动画、自动旋转和拆解，并显示外壳；模型/显示配置变化退出行走。`walkScene` 仅是前端接入契约，碰撞体编辑与后端保存尚未实施，不能在画布 JSON 或 localStorage 私自增加持久化字段。
+
+## 工作台授权码演示入口
+
+- 3D 应用卡片通过 `api/v1/auth/workbench/login` 发起授权，回调地址和部署参数见 [独立部署说明](deploy/standalone/README.md)。工作台和 Client ID 共同标识隔离的共享演示空间。经授权的工作台用户可新建项目、编辑并保存画布与模型、上传资源。项目权限与 capabilities.canDelete 分开判断，已保存的项目、资源、场景实例和画布组件禁止删除，也不能用模板覆盖已有内容。删除限制由配套 Java 服务端强制执行，匿名分享保持只读。演示项目来自现有 workshop 场景与 production-operations 看板模板，修改后运行 `pnpm backend:contracts` 同步 Java 侧快照，再运行 `pnpm backend:contracts:check`。

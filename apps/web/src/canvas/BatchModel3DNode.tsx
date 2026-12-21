@@ -23,6 +23,7 @@ export const BatchModel3DNode = memo(function BatchModel3DNode({
   editable,
   interactive = false,
   instanceTransformMode = null,
+  surfaceSnap = true,
   modelFocusRequest = null,
   maximumModelInstances,
   node,
@@ -96,6 +97,7 @@ export const BatchModel3DNode = memo(function BatchModel3DNode({
     controlsEnabled: cameraControlsEnabled ?? !editable,
     cameraFraming,
     instanceTransformMode,
+    surfaceSnap,
     modelFocusRequest,
     twinTargetSelection, onTwinTargetPick,
   } : null;

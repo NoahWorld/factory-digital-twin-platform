@@ -1,3 +1,4 @@
+import { publicAssetUrl } from "../public-asset-url";
 import { useState } from "react";
 import { findBuiltinModel } from "../../../../shared/builtin-models";
 import { sceneTemplates, type SceneTemplateId } from "./scene-templates";
@@ -8,7 +9,7 @@ function TemplateModelImage({ modelId }: { modelId: string }) {
   const [failed, setFailed] = useState(false);
   if (!model) throw new Error(`场景模板引用了未知模型：${modelId}`);
   return <figure>
-    {failed ? <span role="status">缩略图加载失败</span> : <img alt={model.name} src={model.thumbnailPath} loading="lazy" decoding="async" draggable={false} onError={() => {
+    {failed ? <span role="status">缩略图加载失败</span> : <img alt={model.name} src={publicAssetUrl(model.thumbnailPath)} loading="lazy" decoding="async" draggable={false} onError={() => {
       console.error("Scene template model thumbnail failed", { modelId, path: model.thumbnailPath });
       setFailed(true);
     }} />}

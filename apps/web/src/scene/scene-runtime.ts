@@ -1,6 +1,7 @@
 import { errorMessage, reportError } from "../errors";
 import * as THREE from "three";
 import { sceneCameraClipping } from "./camera-clipping";
+import { beginSurfaceSnap } from "./surface-snap";
 import { applyOrbitViewLimits } from "./orbit-view-limits";
 import { focusSceneObject } from "./focus-model";
 import { EMPTY_SCENE_GRID_SIZE, fitEmptySceneCamera } from "./empty-scene-view";
@@ -62,6 +63,7 @@ export type SceneInput = {
   controlsEnabled: boolean;
   cameraFraming?: { direction: [number, number, number]; targetOffset: [number, number, number] };
   instanceTransformMode: InstanceTransformMode | null;
+  surfaceSnap?: boolean;
   modelFocusRequest?: { instanceId: string; requestId: string } | null;
   twinTargetSelection?: TwinTarget | null;
   onTwinTargetPick?: (targets: TwinTarget[]) => void;
@@ -315,8 +317,15 @@ export function createSceneRuntime({ container, projectId, canvasNodeId, initial
       }
     };
 
+    let snap: ReturnType<typeof beginSurfaceSnap> = null;
+    let bypassSnap = false;
+    const clearSnap = () => {
+      snap = null;
+      delete container.dataset.surfaceSnap;
+    };
     const cancelTransformDrag = () => {
       if (!transformControls.dragging) return;
+      clearSnap();
       const pointerId = transformPointerId;
       // Cancel rather than commit when focus, selection or edit permission is
       // lost. Three.js detach() alone leaves dragging and pointer capture set.
@@ -376,6 +385,12 @@ export function createSceneRuntime({ container, projectId, canvasNodeId, initial
       if (!transformTarget) return;
       try {
         constrainTransform();
+        if (snap) {
+          const axes = !bypassSnap && desired.surfaceSnap !== false && transformControls.axis
+            ? snap(transformControls.axis) : "";
+          if (axes) container.dataset.surfaceSnap = axes;
+          else delete container.dataset.surfaceSnap;
+        }
       } catch (reason) {
         cancelTransformDrag();
         reportTransformError(reason);
@@ -398,17 +413,34 @@ export function createSceneRuntime({ container, projectId, canvasNodeId, initial
     });
     transformControls.addEventListener("dragging-changed", (event) => {
       transformDragging = event.value === true;
+      if (!transformDragging) clearSnap();
       if (!transformDragging) transformPointerId = null;
       controls.enabled = desired.controlsEnabled && !walk && !transformDragging;
       onTransformDragging?.(transformDragging);
     });
+    transformControls.addEventListener("mouseDown", () => {
+      if (!transformTarget || transformControls.mode !== "translate" || desired.surfaceSnap === false) return;
+      try {
+        snap = beginSurfaceSnap(transformTarget.object, [
+          ...records.map(record => record.wrapper), ...decorations.getPickObjects(), ...staticMap.getPickObjects(),
+        ]);
+      } catch (reason) {
+        clearSnap();
+        reportError(reason, { operation: "scene.transform", projectId, canvasNodeId });
+      }
+    });
+    const captureSnapModifier = (event: PointerEvent) => { bypassSnap = event.altKey; };
     const captureTransformPointer = (event: PointerEvent) => {
+      captureSnapModifier(event);
       if (transformControls.enabled) transformPointerId = event.pointerId;
     };
+    renderer.domElement.addEventListener("pointermove", captureSnapModifier, true);
     renderer.domElement.addEventListener("pointerdown", captureTransformPointer, true);
     renderer.domElement.addEventListener("pointercancel", cancelTransformDrag);
     window.addEventListener("blur", cancelTransformDrag);
     const removeTransformListeners = () => {
+      clearSnap();
+      renderer.domElement.removeEventListener("pointermove", captureSnapModifier, true);
       renderer.domElement.removeEventListener("pointerdown", captureTransformPointer, true);
       renderer.domElement.removeEventListener("pointercancel", cancelTransformDrag);
       window.removeEventListener("blur", cancelTransformDrag);
@@ -843,7 +875,7 @@ export function createSceneRuntime({ container, projectId, canvasNodeId, initial
       const roomStatuses = roomAlarms.update(getRoomAlarmObservations?.() ?? {});
       const roomSignature = JSON.stringify(roomStatuses);
       if (roomSignature !== roomStatusSignature) { roomStatusSignature = roomSignature; onRoomAlarmStatuses?.(roomStatuses); }
-      if (settings.autoRotate && !desired.fluidEditor?.active) rotationPivot.rotation.y += deltaSeconds * settings.rotationSpeed;
+      if (settings.autoRotate && !transformDragging && !desired.fluidEditor?.active) rotationPivot.rotation.y += deltaSeconds * settings.rotationSpeed;
       const animationConflict = settings.playAnimations && records.some(record => twinRuntime?.drivenInstances.has(record.id) && record.animationCount > 0 && desiredInstancesById.get(record.id)?.animation?.enabled !== false);
       twinRuntime?.tick(Date.now(), animationConflict, now);
       selectionHelper?.update();

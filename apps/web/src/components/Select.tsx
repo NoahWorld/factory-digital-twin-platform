@@ -29,9 +29,10 @@ type SelectProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "value" | "onCh
   onValueChange: (value: string) => void;
   children: ReactNode;
   required?: boolean;
+  renderOptionIcon?: (value: string) => ReactNode;
 };
 
-export function Select({ value, onValueChange, children, disabled, required, name, className = "", id, onKeyDown, onClick, onBlur, ...props }: SelectProps) {
+export function Select({ renderOptionIcon, value, onValueChange, children, disabled, required, name, className = "", id, onKeyDown, onClick, onBlur, ...props }: SelectProps) {
   const generatedId = useId();
   const triggerId = id ?? `select-${generatedId}`;
   const listId = `${triggerId}-options`;
@@ -194,7 +195,7 @@ export function Select({ value, onValueChange, children, disabled, required, nam
       title={invalid ? "请选择一项" : props.title ?? selectedLabel}
       onKeyDown={keyDown} onBlur={onBlur}
       onClick={(event) => { onClick?.(event); if (!event.defaultPrevented) { if (open) setOpen(false); else show(); } }}>
-      <span className="ui-select-value">{selectedLabel}</span>
+      <span className="ui-select-value">{renderOptionIcon?.(String(value))}{selectedLabel}</span>
       <svg className="ui-select-chevron" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
     </button>
     {(required || name) && <input className="ui-select-form-value" tabIndex={-1} aria-hidden="true" autoComplete="off"
@@ -212,7 +213,7 @@ export function Select({ value, onValueChange, children, disabled, required, nam
         className={`ui-select-option${index === activeIndex ? " is-active" : ""}`}
         onPointerMove={() => { if (!option.disabled) setActiveIndex(index); }}
         onClick={() => { choose(index); trigger.current?.focus({ preventScroll: true }); }}>
-        <span>{option.label}</span><span className="ui-select-check" aria-hidden="true">{index === selectedIndex ? "✓" : ""}</span>
+        <span>{renderOptionIcon?.(option.value)}{option.label}</span><span className="ui-select-check" aria-hidden="true">{index === selectedIndex ? "✓" : ""}</span>
       </div>)}
     </div>, portalRoot)}
   </>;

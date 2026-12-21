@@ -14,6 +14,12 @@ export const PROCESS_CONTROL_LIMITS = {
 } as const;
 
 export type ProcessState = {
+  particle?: keyof typeof particleNames;
+  particleGap?: number;
+  particleSize?: number;
+  flowColor?: string;
+  badgeMode?: "hide" | "name" | "reading";
+  temperatureOverride?: number;
   label: string;
   operator: "eq" | "gt" | "gte" | "lt" | "lte";
   value: number | string | boolean;
@@ -31,12 +37,51 @@ export type StateBinding = {
 };
 export type PipePoint = { x: number; y: number };
 export type PipeEndpoint = PipePoint & { nodeId: string | null; port: "left" | "right" | "top" | "bottom" };
+export type PipeMedia = {
+  rotation?: number;
+  kind: "electric" | "liquid" | "gas";
+  name: string;
+  position: number;
+  showTemperature: boolean;
+  source: "manual" | "online";
+  temperature: number;
+  pointKey: string;
+  staleAfterSeconds: number;
+  normal: number;
+  warm: number;
+  hot: number;
+  lowColor: string;
+  normalColor: string;
+  warmColor: string;
+  hotColor: string;
+  missingColor: string;
+  defaultColor: string;
+};
+export const particleNames = {
+  dash: "长方形（默认）", bolt: "横向闪电", pulse: "电脉冲", arrows: "双箭头",
+  drop: "水滴", wave: "波纹", beads: "液珠", wind: "卷风", breeze: "风线", bubbles: "气泡",
+} as const;
+
+export function mediaColor(m: PipeMedia, value: number | null) {
+  if (!m.showTemperature) return m.defaultColor;
+  if (value === null) return m.missingColor;
+  return value >= m.hot ? m.hotColor : value >= m.warm ? m.warmColor : value >= m.normal ? m.normalColor : m.lowColor;
+}
+
 export type PipeProps = {
+  showLabel?: boolean;
+  media?: PipeMedia;
+  particle?: keyof typeof particleNames;
+  particleGap?: number;
+  particleSize?: number;
   label: string;
   source: PipeEndpoint;
   target: PipeEndpoint;
   waypoints: PipePoint[];
-  routing: "horizontal" | "vertical";
+  routing: "horizontal" | "vertical" | "curve" | "arc" | "rounded";
+  flowColor?: string;
+  arrowOrientation?: "auto" | "up" | "down" | "left" | "right";
+  cornerRadius?: number;
   color: string;
   width: number;
   flowing: boolean;
@@ -58,7 +103,15 @@ export function parseStateBinding(input: unknown): Result<StateBinding> {
   if (!number(input.staleAfterSeconds, 1, 86400) || !Number.isInteger(input.staleAfterSeconds)) return fail("过期时间须为 1–86400 秒的整数。");
   if (!Array.isArray(input.states) || input.states.length < 1 || input.states.length > PROCESS_CONTROL_LIMITS.maximumStates) return fail("请配置 1–8 条状态规则，按顺序匹配。");
   for (const [i, state] of input.states.entries()) {
-    if (!object(state) || !exact(state, ["label", "operator", "value", "color", "visible", "flowing", "direction", "speed"])) return fail(`状态 ${i + 1} 字段不完整或含未知字段。`);
+    if (!object(state) || !exact(state, ["label", "operator", "value", "color", "visible", "flowing", "direction", "speed", ...["particle","particleGap","particleSize","flowColor","badgeMode","temperatureOverride"].filter(k => Object.hasOwn(state,k))])) return fail(`状态 ${i + 1} 字段不完整或含未知字段。`);
+    if (state.temperatureOverride !== undefined && (state.badgeMode !== undefined || !number(state.temperatureOverride, -273.15, 100000)))
+      return fail("覆盖温度须为 -273.15 至 100000 °C，且不能同时设置其他胶囊模式。");
+    if ((state.particle !== undefined && (typeof state.particle !== "string" || !Object.hasOwn(particleNames, state.particle)))
+      || (state.particleGap !== undefined && !number(state.particleGap, 1, 512))
+      || (state.particleSize !== undefined && !number(state.particleSize, 20, 200))
+      || (state.flowColor !== undefined && !color(state.flowColor))
+      || (state.badgeMode !== undefined && state.badgeMode !== "hide" && state.badgeMode !== "name" && !(state.badgeMode === "reading" && input.valueType === "number")))
+      return fail("状态颗粒或温度配置无效，间距为 1–512 px，大小为 20–200%。");
     if (!label(state.label)) return fail(`状态 ${i + 1} 名称须为 1–80 个可读字符。`);
     if (!["eq", "gt", "gte", "lt", "lte"].includes(String(state.operator)) || input.valueType !== "number" && state.operator !== "eq") return fail(`状态 ${i + 1} 只能对数字使用大小比较。`);
     if (typeof state.value !== input.valueType || typeof state.value === "number" && !Number.isFinite(state.value) || typeof state.value === "string" && (state.value.length > PROCESS_CONTROL_LIMITS.maximumStringValueLength || !state.value.length)) return fail(`状态 ${i + 1} 比较值与点位类型不一致。`);
@@ -84,13 +137,34 @@ export function evaluateStateBinding(binding: StateBinding, point: IotPointValue
 
 const pointValid = (p: unknown): boolean => object(p) && number(p.x, 0, PROCESS_CONTROL_LIMITS.maximumCoordinate) && number(p.y, 0, PROCESS_CONTROL_LIMITS.maximumCoordinate);
 export function parsePipeProps(input: unknown): Result<PipeProps> {
-  if (!object(input) || !exact(input, ["label", "source", "target", "waypoints", "routing", "color", "width", "flowing", "direction", "speed"])) return fail("管路配置字段不完整或含未知字段。");
-  if (!label(input.label) || !color(input.color) || !number(input.width, PROCESS_CONTROL_LIMITS.minimumWidth, PROCESS_CONTROL_LIMITS.maximumWidth) || !number(input.speed, 0, PROCESS_CONTROL_LIMITS.maximumSpeed) || typeof input.flowing !== "boolean" || !["forward", "reverse"].includes(String(input.direction)) || !["horizontal", "vertical"].includes(String(input.routing))) return fail("管路外观或速度参数无效。");
+  if (!object(input) || !exact(input, ["label", "source", "target", "waypoints", "routing", "color", "width", "flowing", "direction", "speed", ...["showLabel","media","particle","particleGap","particleSize","flowColor", "arrowOrientation", "cornerRadius"].filter(k => Object.hasOwn(input, k))])) return fail("管路配置字段不完整或含未知字段。");
+  if (input.showLabel !== undefined && typeof input.showLabel !== "boolean") return fail("管路名称显示设置无效。");
+  if (!label(input.label) || !color(input.color) || !number(input.width, PROCESS_CONTROL_LIMITS.minimumWidth, PROCESS_CONTROL_LIMITS.maximumWidth) || !number(input.speed, 0, PROCESS_CONTROL_LIMITS.maximumSpeed) || typeof input.flowing !== "boolean" || !["forward", "reverse"].includes(String(input.direction)) || !["horizontal", "vertical", "curve", "arc", "rounded"].includes(String(input.routing))) return fail("管路外观或速度参数无效。");
+  if (input.particle !== undefined && (typeof input.particle !== "string" || !Object.hasOwn(particleNames, input.particle))) return fail("流动颗粒无效。");
+  if (input.particleGap !== undefined && !number(input.particleGap, 1, 512)) return fail("颗粒间距范围为 1–512 像素。");
+  if (input.particleSize !== undefined && !number(input.particleSize, 20, 200)) return fail("颗粒大小范围为 20–200%。");
+  const m = input.media;
+  if (m !== undefined) {
+    if (!object(m) || !exact(m, ["kind","name","position","showTemperature","source","temperature","pointKey","staleAfterSeconds","normal","warm","hot","lowColor","normalColor","warmColor","hotColor","missingColor","defaultColor", ...(Object.hasOwn(m, "rotation") ? ["rotation"] : [])])
+      || !["electric","liquid","gas"].some(k => k === m.kind) || !label(m.name) || !number(m.position, 0, 100)
+      || typeof m.showTemperature !== "boolean" || (m.source !== "manual" && m.source !== "online")
+      || ![m.lowColor,m.normalColor,m.warmColor,m.hotColor,m.missingColor,m.defaultColor].every(color)) return fail("请检查介质名称、位置和颜色。");
+    if (m.rotation !== undefined && !number(m.rotation, -360, 360)) return fail("胶囊旋转角度范围为 -360° 至 360°。");
+    if (!number(m.temperature,-273.15,100000) || !number(m.normal,-273.15,100000) || !number(m.warm,-273.15,100000) || !number(m.hot,-273.15,100000)
+      || m.normal >= m.warm || m.warm >= m.hot) return fail("温度范围为 -273.15 至 100000 °C，常温、偏热、高温起点须依次升高。");
+    if (typeof m.pointKey !== "string" || m.pointKey.length > 200 || m.pointKey.trim() !== m.pointKey || /[\u0000-\u001f\u007f]/.test(m.pointKey)
+      || (m.showTemperature && m.source === "online" && !m.pointKey)
+      || !number(m.staleAfterSeconds,1,86400) || !Number.isInteger(m.staleAfterSeconds)) return fail("请填写在线温度点位，过期时间为 1–86400 秒的整数。");
+  }
+  if (input.flowColor !== undefined && !color(input.flowColor)) return fail("流动颜色无效。");
+  if (input.arrowOrientation !== undefined && !["auto", "up", "down", "left", "right"].some(v => v === input.arrowOrientation)) return fail("箭头朝向无效。");
+  if (input.cornerRadius !== undefined && !number(input.cornerRadius, 1, 512)) return fail("圆角半径范围为 1–512 像素。");
   for (const key of ["source", "target"]) {
     const end = input[key];
     if (!object(end) || !exact(end, ["x", "y", "nodeId", "port"]) || !pointValid(end) || !(end.nodeId === null || typeof end.nodeId === "string" && end.nodeId.length > 0 && end.nodeId.length <= PROCESS_CONTROL_LIMITS.maximumNodeIdLength) || !["left", "right", "top", "bottom"].includes(String(end.port))) return fail("管路端点无效。");
   }
   if (!Array.isArray(input.waypoints) || input.waypoints.length > PROCESS_CONTROL_LIMITS.maximumWaypoints || input.waypoints.some(p => !object(p) || !pointValid(p) || !exact(p, ["x", "y"]))) return fail("管路最多支持 32 个途经点，坐标范围 0–16384。");
+  if (input.routing === "arc" && input.waypoints.length > 1) return fail("三点圆弧最多保留一个途经点。");
   return { ok: true, value: input as PipeProps };
 }
 
@@ -103,16 +177,66 @@ export function pipeEndpoint(end: PipeEndpoint, nodes: readonly PipeAnchorNode[]
 }
 export function pipeRoute(props: PipeProps, nodes: readonly PipeAnchorNode[]): PipePoint[] {
   const source = pipeEndpoint(props.source, nodes), target = pipeEndpoint(props.target, nodes);
+  if (props.routing === "arc") return [source, ...props.waypoints, target];
   const stub = (p: PipePoint, end: PipeEndpoint) => ({ x: p.x + (end.port === "left" ? -24 : end.port === "right" ? 24 : 0), y: p.y + (end.port === "top" ? -24 : end.port === "bottom" ? 24 : 0) });
   const controls = [source, ...(props.source.nodeId ? [stub(source, props.source)] : []), ...props.waypoints, ...(props.target.nodeId ? [stub(target, props.target)] : []), target];
   const route: PipePoint[] = [];
   for (const p of controls) {
     const prev = route.at(-1);
-    if (prev && prev.x !== p.x && prev.y !== p.y) route.push(props.routing === "horizontal" ? { x: p.x, y: prev.y } : { x: prev.x, y: p.y });
+    if (props.routing !== "curve" && prev && prev.x !== p.x && prev.y !== p.y) route.push(props.routing !== "vertical" ? { x: p.x, y: prev.y } : { x: prev.x, y: p.y });
     if (!prev || prev.x !== p.x || prev.y !== p.y) route.push(p);
   }
   return route;
 }
+// Keep each cubic inside its segment bounds and pass through every editable waypoint.
+export function pipeCurvePath(route: readonly PipePoint[], format = (p: PipePoint) => p.x + "," + p.y) {
+  const tangent = (i: number, axis: "x" | "y") => {
+    const a = route[i - 1], b = route[i], c = route[i + 1];
+    if (!a || !c) {
+      const other = a ?? c;
+      const horizontal = Math.abs(other.x - b.x) >= Math.abs(other.y - b.y);
+      if (horizontal !== (axis === "x")) return 0;
+      return (a ? b[axis] - a[axis] : c[axis] - b[axis]) / 2;
+    }
+    const left = b[axis] - a[axis], right = c[axis] - b[axis];
+    return left * right > 0 ? Math.sign(left) * Math.min(Math.abs(left), Math.abs(right)) / 3 : 0;
+  };
+  const handle = (i: number, sign: number) => format({
+    x: route[i].x + sign * tangent(i, "x"),
+    y: route[i].y + sign * tangent(i, "y"),
+  });
+  return route.map((p, i) => i ? "C" + handle(i - 1, 1) + " " + handle(i, -1) + " " + format(p) : "M" + format(p)).join(" ");
+}
+
+export function pipePath(route: readonly PipePoint[], routing: PipeProps["routing"], radius = 24, sx = 1, sy = 1) {
+  const xy = (p: PipePoint) => (p.x * sx) + "," + (p.y * sy);
+  if (routing === "curve") return pipeCurvePath(route, xy);
+  const line = () => route.map((p, i) => (i ? "L" : "M") + xy(p)).join(" ");
+  if (routing === "arc" && route.length === 3) {
+    const [a, b, c] = route;
+    const ux = a.x - b.x, uy = a.y - b.y, vx = c.x - b.x, vy = c.y - b.y;
+    const cross = ux * vy - uy * vx;
+    if (!cross) return line();
+    // Circumradius from triangle area. An obtuse inscribed angle selects the minor arc.
+    const r = Math.hypot(ux, uy) * Math.hypot(vx, vy) * Math.hypot(c.x - a.x, c.y - a.y) / (2 * Math.abs(cross));
+    const large = ux * vx + uy * vy > 0 ? 1 : 0;
+    return `M${xy(a)} A${r * sx},${r * sy} 0 ${large} ${cross < 0 ? 1 : 0} ${xy(c)}`;
+  }
+  if (routing !== "rounded" || route.length < 3) return line();
+  const commands = ["M" + xy(route[0])];
+  for (let i = 1; i < route.length - 1; i++) {
+    const a = route[i - 1], b = route[i], c = route[i + 1];
+    const dx = b.x - a.x, dy = b.y - a.y, ex = c.x - b.x, ey = c.y - b.y;
+    const cross = dx * ey - dy * ex;
+    const r = Math.min(radius, Math.hypot(dx, dy) / 2, Math.hypot(ex, ey) / 2);
+    if (!cross || !r) { commands.push("L" + xy(b)); continue; }
+    const start = { x: b.x - Math.sign(dx) * r, y: b.y - Math.sign(dy) * r };
+    const end = { x: b.x + Math.sign(ex) * r, y: b.y + Math.sign(ey) * r };
+    commands.push(`L${xy(start)} A${r * sx},${r * sy} 0 0 ${cross > 0 ? 1 : 0} ${xy(end)}`);
+  }
+  return [...commands, "L" + xy(route[route.length - 1])].join(" ");
+}
+
 export function validatePipeReferences(nodes: readonly PipeAnchorNode[]): Result<true> {
   for (const node of nodes) if (node.type === "process-pipe") {
     const parsed = parsePipeProps(node.props);

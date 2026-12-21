@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { buildIotPointManifest, parseIotEmbedOptions } from "../../../../shared/iot-embed";
+import { pipeTemperatureBinding, buildIotPointManifest, parseIotEmbedOptions } from "../../../../shared/iot-embed";
 import { initialIotRuntimeState, projectIotRuntimeNode, projectIotFluid, type IotRuntimeNode } from "./iot-runtime";
 import { getIotEmbedSession } from "./iot-embed-session";
 import type { CanvasDocument } from "./types";
@@ -32,7 +32,7 @@ export function useIotEmbed(document: CanvasDocument | null, preview: boolean) {
   const { state, now, setupError, hasBindings } = useIotPoints(document, preview, manifest);
   const nodes = useMemo(() => {
     const result: Record<string, IotRuntimeNode> = Object.create(null);
-    if (preview) for (const node of document?.nodes ?? []) if (node.iotBinding !== undefined || node.stateBinding !== undefined) result[node.id] = projectIotRuntimeNode(node, state, now, setupError);
+    if (preview) for (const node of document?.nodes ?? []) if (node.iotBinding !== undefined || node.stateBinding !== undefined || pipeTemperatureBinding(node)) result[node.id] = projectIotRuntimeNode(node, state, now, setupError);
     return result;
   }, [document?.nodes, preview, state, now, setupError]);
   return { nodes, error: preview && hasBindings && (setupError || state.error) };

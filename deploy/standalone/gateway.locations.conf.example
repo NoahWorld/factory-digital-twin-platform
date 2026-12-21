@@ -1,0 +1,28 @@
+# Place these locations inside the public gateway's server block.
+# Replace 127.0.0.1:19080 with an address reachable from this gateway.
+location = /dtwin { return 308 /dtwin/; }
+location ^~ /dtwin/ {
+    proxy_pass http://127.0.0.1:19080/;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $http_connection;
+    proxy_cookie_path / /dtwin/;
+    proxy_redirect ~^(?:https?://[^/]+)?(/(?:models|images)/.*)$ /dtwin$1;
+    client_max_body_size 102m;
+    proxy_buffering off;
+    proxy_request_buffering off;
+    proxy_read_timeout 3600s;
+    access_log off;
+}
+# S3 signs the full original Host, path, query string and Range.
+location ^~ /factory-twin/ {
+    proxy_pass http://127.0.0.1:19080;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    client_max_body_size 102m;
+    proxy_buffering off;
+    proxy_request_buffering off;
+    proxy_read_timeout 120s;
+    access_log off;
+}

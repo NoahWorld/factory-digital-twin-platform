@@ -18,11 +18,11 @@ try {
       name: 'room-alarm-renderer-probe',
       setup(build) {
         build.onResolve({ filter: /^(react|\.\/canvas\/useIotEmbed)$/ }, args => {
-          if (!args.importer.endsWith('/src/publications.tsx')) return;
+          if (!args.importer.replaceAll('\\', '/').endsWith('/src/publications.tsx')) return;
           return { path: fileURLToPath(new URL('../apps/web/tests/fixtures/publication-runtime-probe.mjs', import.meta.url)) };
         });
         build.onResolve({ filter: /\/(Model3DNode|useRoomAlarmData|useIotEmbed)$/ }, args => {
-          if (!args.importer.endsWith('/scene/RoomAlarmSceneNode.tsx')) return;
+          if (!args.importer.replaceAll('\\', '/').endsWith('/scene/RoomAlarmSceneNode.tsx')) return;
           return { path: fileURLToPath(new URL('../apps/web/tests/fixtures/room-alarm-renderer-probe.mjs', import.meta.url)) };
         });
       },

@@ -20,7 +20,17 @@
 .process-pipe-diagnostics { align-self: start; justify-self: start; width: min(640px, 100%); max-height: min(160px, 25vh); overflow: auto; padding: 10px 14px; border: 1px solid var(--ui-danger-border); border-radius: 6px; background: var(--ui-danger-soft); color: var(--ui-danger); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; pointer-events: auto; }
 .process-pipe-diagnostics ul { margin: 0; padding: 0; list-style: none; }
 .process-pipe-diagnostics li + li { margin-top: 6px; }
-@keyframes process-pipe-flow { to { stroke-dashoffset: -32; } }
+@keyframes process-pipe-flow { to { stroke-dashoffset: var(--pipe-offset, -32); } }
 @media (prefers-reduced-motion: reduce) { .process-pipe-flow { animation: none; } }
 .process-state-badge { position: absolute; right: 4px; top: 4px; padding: 2px 6px; background: #0f172a; color: #fff; font-size: 13px; border: 1px solid; border-radius: 3px; pointer-events: none; }
 .process-runtime-error { position: absolute; left: 16px; top: 16px; z-index: 25; max-width: min(480px, calc(100% - 32px)); max-height: 40%; overflow: auto; padding: 10px 14px; background: var(--ui-danger-soft); color: var(--ui-danger); border: 1px solid var(--ui-danger-border); border-radius: 6px; }
+
+.pipe-media-badge { display:flex; align-items:center; justify-content:center; gap:6px; height:32px; box-sizing:border-box; padding:0 9px; background:#0b2031; border:1.5px solid currentColor; border-radius:18px; font: 600 14px/1 sans-serif; white-space:nowrap; }
+.pipe-media-badge svg, .pipe-media-badge b { flex:none; }
+.pipe-media-badge span { color:#eef7ff; overflow:hidden; text-overflow:ellipsis; }
+
+.component-inspector-stack > .pipe-inspector { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 16px 12px 8px; }
+.component-inspector-stack > .inspector-group { margin: 0 12px 8px; }
+.pipe-angle-presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.pipe-angle-presets button { min-width: 0; padding: 5px 0; }
+.pipe-angle-presets button[aria-pressed=true] { color: var(--ui-accent); border-color: currentColor; }

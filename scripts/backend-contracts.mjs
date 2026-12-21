@@ -107,7 +107,7 @@ function write(name,value){const contents=JSON.stringify(value,null,2)+'\n';cons
 write('handling-cell-geometry.json',JSON.parse(readFileSync(join(root,'shared/handling-cell-geometry.json'),'utf8')));
 const temp=mkdtempSync(join(tmpdir(),'twin-contracts-'));
 try{
- execFileSync(process.execPath,[require.resolve('typescript/bin/tsc'),'--target','ES2022','--module','commonjs','--moduleResolution','node','--strict','--skipLibCheck','--rootDir',root,'--outDir',temp,join(root,'shared/builtin-models.ts'),join(root,'shared/standalone-3d.ts'),join(root,'apps/api/src/canvas.ts'),join(root,'apps/api/src/standalone-scenes.ts')],{stdio:'inherit'});
+ execFileSync(process.execPath,[require.resolve('typescript/bin/tsc'),'--target','ES2022','--module','commonjs','--moduleResolution','node','--strict','--skipLibCheck','--rootDir',root,'--outDir',temp,join(root,'shared/workshop-layout.ts'),join(root,'apps/web/src/canvas/templates.ts'),join(root,'shared/builtin-models.ts'),join(root,'shared/standalone-3d.ts'),join(root,'apps/api/src/canvas.ts'),join(root,'apps/api/src/standalone-scenes.ts')],{stdio:'inherit'});
  // Derive only documented missing-field migrations from the existing TS validator.
  // Do not make all required fields optional or default invalid/null values.
  const {validateCanvasPatch}=require(join(temp,'apps/api/src/canvas.js'));
@@ -116,6 +116,16 @@ try{
  const normalized=validateCanvasPatch({expectedRevision:0,upsertNodes:[legacyNode],deleteNodeIds:[]}).upsertNodes[0].props;
  for(const [key,value] of Object.entries(normalized))if(!(key in legacyProps))definitions.Model3DProps.properties[key].default=value;
  const {validateStandaloneScenePatch}=require(join(temp,'apps/api/src/standalone-scenes.js'));
+ const {workshopSettings,workshopInstances}=require(join(temp,'shared/workshop-layout.js'));
+ const scene=validateStandaloneScenePatch({expectedRevision:0,settings:workshopSettings,upsertInstances:workshopInstances});
+ const {instantiateCanvasTemplate,getCanvasTemplate}=require(join(temp,'apps/web/src/canvas/templates.js'));
+ const template=getCanvasTemplate('production-operations');
+ const nodes=instantiateCanvasTemplate(template.id,[]).map((node,index)=>({...node,id:'demo-node-'+(index+1)}));
+ const canvas=validateCanvasPatch({expectedRevision:0,theme:template.canvasTheme,upsertNodes:nodes,deleteNodeIds:[]});
+ write('workbench-demo.json',[
+   {name:'模拟生产车间',kind:'scene',settings:scene.settings,items:scene.upsertInstances},
+   {name:'模拟生产运营看板',kind:'canvas',settings:canvas.theme,items:canvas.upsertNodes},
+ ]);
  const {TWIN_ACTION_LIMITS,TWIN_ACTION_ID_PATTERN,TWIN_ACTION_ASSET_ID_PATTERN,TWIN_ACTION_TEXT_PATTERN}=require(join(temp,'shared/twin-actions.js'));
  const {FLUID_LIMITS,FLUID_ID_PATTERN,FLUID_COLOR_PATTERN,FLUID_LABEL_PATTERN}=require(join(temp,'shared/fluids.js'));
  // The shared parser's declarative limits also constrain Java's generated schema.
@@ -152,6 +162,22 @@ try{
    field(type,'speed',{minimum:0,maximum:P.maximumSpeed});
  }
  definitions.ProcessState.properties.value.anyOf.filter(entry=>entry.type==='string').forEach(entry=>Object.assign(entry,{minLength:1,maxLength:P.maximumStringValueLength}));
+ field('ProcessState','particleGap',{minimum:1,maximum:512});
+ field('ProcessState','particleSize',{minimum:20,maximum:200});
+ field('ProcessState','flowColor',{pattern:FLUID_COLOR_PATTERN});
+ field('ProcessState','temperatureOverride',{minimum:-273.15,maximum:100000});
+ definitions.ProcessState.not={required:['temperatureOverride','badgeMode']};
+ field('PipeProps','particleGap',{minimum:1,maximum:512});
+ field('PipeProps','particleSize',{minimum:20,maximum:200});
+ field('PipeMedia','name',{minLength:1,maxLength:P.maximumLabelLength,pattern:processLabelPattern});
+ field('PipeMedia','pointKey',{maxLength:200,pattern:'^(?:|'+iotPointPattern+')'});
+ field('PipeMedia','position',{minimum:0,maximum:100});
+ field('PipeMedia','rotation',{minimum:-360,maximum:360});
+ field('PipeMedia','staleAfterSeconds',{type:'integer',minimum:1,maximum:86400});
+ for(const key of ['temperature','normal','warm','hot']) field('PipeMedia',key,{minimum:-273.15,maximum:100000});
+ for(const key of ['lowColor','normalColor','warmColor','hotColor','missingColor','defaultColor']) field('PipeMedia',key,{pattern:FLUID_COLOR_PATTERN});
+ field('PipeProps','flowColor',{pattern:FLUID_COLOR_PATTERN});
+ field('PipeProps','cornerRadius',{minimum:1,maximum:512});
  field('PipeProps','width',{minimum:P.minimumWidth,maximum:P.maximumWidth});
  field('PipeProps','waypoints',{maxItems:P.maximumWaypoints});
  for(const type of ['PipePoint','PipeEndpoint'])for(const key of ['x','y'])field(type,key,{minimum:0,maximum:P.maximumCoordinate});
@@ -224,7 +250,9 @@ try{
  constrain(definitions.CanvasNodeInteraction.properties.clickActions,{maxItems:TWIN_ACTION_LIMITS.maximumActions});
  constrain(definitions.StandaloneSceneInstance.properties.clickActions,{maxItems:TWIN_ACTION_LIMITS.maximumActions});
  for(const [name,fields] of Object.entries({TwinMessageAction:{title:{minLength:0,maxLength:TWIN_ACTION_LIMITS.maximumTitleLength,pattern:TWIN_ACTION_TEXT_PATTERN},text:{minLength:1,maxLength:TWIN_ACTION_LIMITS.maximumTextLength,pattern:TWIN_ACTION_TEXT_PATTERN}},TwinSelectAssetAction:{assetId:{pattern:TWIN_ACTION_ASSET_ID_PATTERN}},TwinPanelAction:{nodeId:{pattern:TWIN_ACTION_ID_PATTERN}},TwinFocusModelAction:{projectId:{pattern:TWIN_ACTION_ID_PATTERN},instanceId:{pattern:TWIN_ACTION_ID_PATTERN}},TwinSetTextAction:{nodeId:{pattern:TWIN_ACTION_ID_PATTERN},text:{minLength:0,maxLength:TWIN_ACTION_LIMITS.maximumTextLength,pattern:TWIN_ACTION_TEXT_PATTERN}}}))for(const [field,limits] of Object.entries(fields))constrain(definitions[name].properties[field],limits);
- const legacySettings=Object.fromEntries(Object.keys(definitions.StandaloneSceneSettings.properties).filter(key=>key!=='preventBottomView').map(key=>[key,normalized[key]]));
+ field('CanvasTheme','introTitle',{maxLength:80,pattern:printable});
+ field('StandaloneSceneSettings','awakeningTitle',{maxLength:80,pattern:printable});
+ const legacySettings=Object.fromEntries(Object.keys(definitions.StandaloneSceneSettings.properties).filter(key=>key!=='preventBottomView'&&key!=='awakeningTitle').map(key=>[key,normalized[key]]));
  const normalizedSettings=validateStandaloneScenePatch({expectedRevision:0,settings:legacySettings}).settings;
  for(const [key,value] of Object.entries(normalizedSettings))if(!(key in legacySettings))definitions.StandaloneSceneSettings.properties[key].default=value;
  write('configuration.schema.json',{$schema:'http://json-schema.org/draft-07/schema#',definitions});write('sources.json',fingerprints);

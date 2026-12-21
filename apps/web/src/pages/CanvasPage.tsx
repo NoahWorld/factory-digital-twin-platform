@@ -1,3 +1,5 @@
+import { IntroInspector } from "../canvas/CanvasIntro";
+import { useCanDelete } from "../auth/DeletionPermission";
 import { useNotifications } from "../components/NotificationProvider";
 import { createUuid } from "../uuid";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
@@ -53,6 +55,7 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
   const [document, setDocument] = useState<CanvasDocument | null>(null);
   const iotRuntime = useIotEmbed(document, mode === "preview");
   const [projectName, setProjectName] = useState("");
+  const canDelete = useCanDelete();
   const [canEdit, setCanEdit] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedModelSceneNodePath, setSelectedModelSceneNodePath] = useState<string | null>(null);
@@ -64,6 +67,7 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
   const [showTemplates, setShowTemplates] = useState(false);
   const [showThemes, setShowThemes] = useState(false);
   const [themeNotice, setThemeNotice] = useState<string | null>(null);
+  const [introReplay, setIntroReplay] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [projectAssets, setProjectAssets] = useState<ProjectAsset[]>([]);
@@ -135,6 +139,9 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
     });
   }, [actionCatalog.scenes, actionRuntime.execute, embeddedSceneProjectIds, mode, projectId]);
   const dirtyNodeIdsRef = useRef(new Set<string>());
+  const [savedNodeIds, setSavedNodeIds] = useState<Set<string>>(new Set());
+  const canReplaceCanvas = canDelete || savedNodeIds.size === 0;
+  const canRemoveNode = selectedNodeId !== null && (canDelete || !savedNodeIds.has(selectedNodeId));
   const deletedNodeIdsRef = useRef(new Set<string>());
   const initialTemplateAppliedRef = useRef(false);
 
@@ -152,6 +159,7 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
     void request<CanvasResponse>(projectCanvasPath(projectId))
       .then((result) => {
         if (!active) return;
+        setSavedNodeIds(new Set(result.canvas.nodes.map(node => node.id)));
         setDocument(result.canvas);
         setProjectName(result.project.name);
         setCanEdit(result.editable);
@@ -440,12 +448,12 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
   }, [document, markNodeDirty, selectCanvasNode]);
 
   const deleteSelectedNode = () => {
-    if (!document || !selectedNodeId || !document.nodes.some((node) => node.id === selectedNodeId)) return;
+    if (!canRemoveNode || !document || !selectedNodeId || !document.nodes.some((node) => node.id === selectedNodeId)) return;
     const remaining = validatePipeReferences(document.nodes.filter(node => node.id !== selectedNodeId));
     if (!remaining.ok) { notify.warning(`无法删除组件：删除后${remaining.message}`); return; }
     setDocument({ ...document, nodes: document.nodes.filter((node) => node.id !== selectedNodeId) });
     dirtyNodeIdsRef.current.delete(selectedNodeId);
-    deletedNodeIdsRef.current.add(selectedNodeId);
+    if (savedNodeIds.has(selectedNodeId)) deletedNodeIdsRef.current.add(selectedNodeId);
     selectCanvasNode(null);
     setDirty(true);
   };
@@ -479,6 +487,7 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
           deleteNodeIds: [...deletedNodeIdsRef.current],
         }),
       });
+      setSavedNodeIds(new Set(result.canvas.nodes.map(node => node.id)));
       setDocument(result.canvas);
       dirtyNodeIdsRef.current.clear();
       deletedNodeIdsRef.current.clear();
@@ -527,9 +536,13 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
 
   const applyTemplate = useCallback((templateId: CanvasTemplateId) => {
     if (!document || !canEdit || saving) return;
+    if (!canReplaceCanvas) {
+      notify.warning("不能用模板替换已保存的组件，请在新画布中使用模板。");
+      return;
+    }
     const nextNodes = instantiateCanvasTemplate(templateId, document.nodes);
     const template = getCanvasTemplate(templateId);
-    const patchNodeCount = document.nodes.length + nextNodes.length;
+    const patchNodeCount = savedNodeIds.size + nextNodes.length;
     if (patchNodeCount > 100) {
       notify.warning(`无法套用模板：替换操作包含 ${patchNodeCount} 个节点，超过单次保存上限 100。请先保存并删除部分旧组件。`);
       return;
@@ -538,21 +551,21 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
     dirtyNodeIdsRef.current.clear();
     deletedNodeIdsRef.current.clear();
     nextNodes.forEach((node) => dirtyNodeIdsRef.current.add(node.id));
-    document.nodes.forEach((node) => deletedNodeIdsRef.current.add(node.id));
-    setDocument({ ...document, nodes: nextNodes, theme: template.canvasTheme });
+    savedNodeIds.forEach(id => deletedNodeIdsRef.current.add(id));
+    setDocument({ ...document, nodes: nextNodes, theme: { ...template.canvasTheme, intro: document.theme.intro, introTitle: document.theme.introTitle } });
     selectCanvasNode(null);
     setConfigurationError(null);
     setThemeNotice(`已应用“${template.name}”配色；模板中的 3D 组件沿用原有 3D 配置。`);
     setDirty(true);
     setShowTemplates(false);
-  }, [canEdit, document, saving, selectCanvasNode]);
+  }, [canEdit, canReplaceCanvas, document, notify, savedNodeIds, saving, selectCanvasNode]);
 
   const applyTheme = useCallback((theme: CanvasTheme) => {
     if (!document || !canEdit || saving) return;
     const nextNodes = applyCanvasThemeToNodes(document.nodes, theme);
     const themedNodes = nextNodes.filter((node) => !isModel3DNodeType(node.type));
     themedNodes.forEach((node) => dirtyNodeIdsRef.current.add(node.id));
-    setDocument({ ...document, nodes: nextNodes, theme });
+    setDocument({ ...document, nodes: nextNodes, theme: { ...theme, intro: document.theme.intro, introTitle: document.theme.introTitle } });
     setThemeNotice(
       `已切换为${canvasThemePresetLabels[theme.presetId]}主题，联动更新 ${themedNodes.length} 个非 3D 组件；3D 组件保持不变。`,
     );
@@ -597,14 +610,15 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
           <div aria-label="画布设置" className="canvas-toolbar-group" role="group">
             <span className="canvas-toolbar-group-label">画布设置</span>
             <div className="canvas-toolbar-group-buttons">
-              <button className="secondary-button compact-button" disabled={!canEdit || saving} onClick={() => setShowTemplates(true)} type="button"><ToolbarIcon name="template" />模板</button>
+              <button className="secondary-button compact-button" disabled={!canEdit || saving || !canReplaceCanvas} title={!canReplaceCanvas ? "请在新画布中使用模板" : undefined} onClick={() => setShowTemplates(true)} type="button"><ToolbarIcon name="template" />模板</button>
               <button className="secondary-button compact-button canvas-theme-button" disabled={!canEdit || saving} onClick={() => setShowThemes(true)} type="button"><span aria-hidden="true" className="canvas-theme-swatch" style={{ backgroundColor: document.theme.accentColor }} />主题</button>
+              <button className="secondary-button compact-button" type="button" title="打开画布开屏动画设置" onClick={() => selectCanvasNode(null)}>开屏动画</button>
               <button className="secondary-button compact-button" onClick={() => setShowDataSources(true)} type="button"><ToolbarIcon name="data" />数据源</button>
             </div>
           </div>
           <div aria-label="组件操作" className="canvas-toolbar-group" role="group">
             <span className="canvas-toolbar-group-label">组件操作</span>
-            <div className="canvas-toolbar-group-buttons"><button className="secondary-button compact-button canvas-delete-button" disabled={!selectedNodeId || !canEdit || saving} onClick={deleteSelectedNode} type="button"><ToolbarIcon name="delete" />删除组件</button></div>
+            <div className="canvas-toolbar-group-buttons"><button className="secondary-button compact-button canvas-delete-button" disabled={!canRemoveNode || !canEdit || saving} onClick={deleteSelectedNode} type="button"><ToolbarIcon name="delete" />删除组件</button></div>
           </div>
           <div aria-label="预览与保存" className="canvas-toolbar-group canvas-toolbar-group-output" role="group">
             <span className="canvas-toolbar-group-label">预览与保存</span>
@@ -625,6 +639,8 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
       <div className={`canvas-workbench${mode === "preview" ? " is-preview" : ""}`}>
         {mode === "edit" ? <ComponentPalette editable={editable} onDragStart={startPaletteDrag} /> : null}
         <CanvasSurface
+          introProjectName={projectName}
+          introReplay={introReplay}
           iotRuntimeNodes={iotRuntime.nodes}
           document={document}
           editable={editable}
@@ -680,7 +696,20 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
           </>
         ) : null}
         </CanvasSurface>
-        {mode === "edit" ? <ComponentInspector actionAssets={projectAssets} actionScenes={actionCatalog.scenes} actionLoading={actionCatalog.loading || assetListLoading} actionError={actionCatalog.error ?? assetLoadError} canvasDocument={document} editable={editable} node={selectedNode} onModelEditorOpen={(nodeId) => void openModelEditor(nodeId)} onNodeChange={updateNode} onValidationChange={setConfigurationError} projectId={projectId} /> : null}
+        {mode === "edit" && !selectedNode ? <IntroInspector canvas={document} editable={editable} projectName={projectName}
+          onTitleChange={introTitle => {
+            if (!editable || document.theme.introTitle === introTitle) return;
+            setIntroReplay(0);
+            setDocument({ ...document, theme: { ...document.theme, introTitle } });
+            setDirty(true);
+          }}
+          onPlay={() => setIntroReplay(n => n + 1)}
+          onChange={intro => {
+            if (!editable || document.theme.intro === intro) return;
+            setIntroReplay(0);
+            setDocument({ ...document, theme: { ...document.theme, intro } });
+            setDirty(true);
+          }} /> : mode === "edit" ? <ComponentInspector actionAssets={projectAssets} actionScenes={actionCatalog.scenes} actionLoading={actionCatalog.loading || assetListLoading} actionError={actionCatalog.error ?? assetLoadError} canvasDocument={document} editable={editable} node={selectedNode} onModelEditorOpen={(nodeId) => void openModelEditor(nodeId)} onNodeChange={updateNode} onValidationChange={setConfigurationError} projectId={projectId} /> : null}
       </div>
       {showDataSources ? (
         <DataSourcePanel

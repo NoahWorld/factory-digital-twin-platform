@@ -1,6 +1,6 @@
-import { parseIotBinding, type IotConnectionStatus, type IotParentMessage, type IotPoint, type IotPointValue } from "../../../../shared/iot-embed";
+import { pipeTemperatureBinding, parseIotBinding, type IotConnectionStatus, type IotParentMessage, type IotPoint, type IotPointValue } from "../../../../shared/iot-embed";
 import { parseBasicProps, parseDashboardProps, type CanvasNode } from "./types";
-import { evaluateStateBinding } from "../../../../shared/process-control";
+import { evaluateStateBinding, type PipeProps } from "../../../../shared/process-control";
 import type { FluidDefinition } from "../../../../shared/fluids";
 
 export type IotRuntimeState = {
@@ -11,7 +11,7 @@ export type IotRuntimeState = {
   values: Record<string, IotPointValue>;
 };
 export const initialIotRuntimeState = (): IotRuntimeState => ({ sessionId: null, status: "connecting", retryCount: 0, error: null, values: Object.create(null) });
-export type IotRuntimeNode = { node: CanvasNode; unavailable: string | null; stateColor?: string; stateLabel?: string; visible?: boolean };
+export type IotRuntimeNode = { temperature?: number | null; node: CanvasNode; unavailable: string | null; stateColor?: string; stateLabel?: string; visible?: boolean };
 
 /** Source and origin are checked before parsing or accepting a new session. */
 export const isTrustedIotEvent = (event: { source: unknown; origin: string }, parent: unknown, origin: string) => event.source === parent && event.origin === origin;
@@ -67,12 +67,33 @@ export function iotConnectionError(state: IotRuntimeState, setupError: string | 
 
 export function projectIotRuntimeNode(node: CanvasNode, state: IotRuntimeState, now: number, setupError: string | null = null): IotRuntimeNode {
   const projected = projectIotValueNode(node, state, now, setupError);
+  const temp = pipeTemperatureBinding(node);
+  if (temp) {
+    const sample = state.values[temp.pointKey];
+    projected.temperature = !iotConnectionError(state, setupError) && sample?.quality === "good"
+      && typeof sample.value === "number" && Number.isFinite(sample.value)
+      && sample.timestamp <= now + 300000 && now - sample.timestamp <= temp.staleAfterSeconds * 1000 ? sample.value : null;
+  }
   if (!node.stateBinding) return projected;
   const result = evaluateStateBinding(node.stateBinding, state.values[node.stateBinding.pointKey], now, iotConnectionError(state, setupError));
   if (!result.ok || projected.unavailable) return { ...projected, node: { ...projected.node, props: { ...projected.node.props, ...(node.type === "process-pipe" ? { flowing: false, color: "#94a3b8" } : {}) } }, unavailable: result.ok ? projected.unavailable : result.message, visible: true };
   const s = result.value;
   const props = { ...projected.node.props, ...(node.type === "process-pipe" ? { color: s.color, flowing: s.flowing, direction: s.direction, speed: s.speed } : node.type === "rectangle" || node.type === "circle" ? { fillColor: s.color } : node.type === "vector-icon" ? { iconColor: s.color } : {}) };
-  return { node: { ...projected.node, props }, unavailable: null, stateColor: s.color, stateLabel: s.label, visible: s.visible };
+  if (node.type === "process-pipe") {
+    const pipe = props as PipeProps;
+    if (s.particle !== undefined) pipe.particle = s.particle;
+    if (s.particleGap !== undefined) pipe.particleGap = s.particleGap;
+    if (s.particleSize !== undefined) pipe.particleSize = s.particleSize;
+    if (s.flowColor !== undefined) pipe.flowColor = s.flowColor;
+    if (s.badgeMode === "hide") delete pipe.media;
+    if (pipe.media && s.badgeMode === "name") pipe.media = { ...pipe.media, showTemperature: false };
+    if (pipe.media && (s.badgeMode === "reading" || s.temperatureOverride !== undefined)) {
+      const value = s.temperatureOverride ?? state.values[node.stateBinding.pointKey]?.value;
+      projected.temperature = typeof value === "number" ? value : null;
+      pipe.media = { ...pipe.media, showTemperature: true };
+    }
+  }
+  return { ...projected, node: { ...projected.node, props }, unavailable: null, stateColor: s.color, stateLabel: s.label, visible: s.visible };
 }
 
 export function projectIotFluid(fluid: FluidDefinition, state: IotRuntimeState, now: number, setupError: string | null = null): { fluid: FluidDefinition; error: string | null } {

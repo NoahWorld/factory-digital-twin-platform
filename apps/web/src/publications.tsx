@@ -1,3 +1,4 @@
+import { SceneAwakening } from "./scene/SceneAwakening";
 import { useNotifications } from "./components/NotificationProvider";
 import { createUuid } from "./uuid";
 import { useEffect, useMemo, useState } from "react";
@@ -213,7 +214,7 @@ export function PublicationRunPage({ projectId, versionId }: { projectId: string
         <div><span>发布运行版本</span><strong>{root.project.name} · {response.version.title}</strong></div>
         <a className="secondary-button compact-button" href={isCanvas ? `#/projects/${encodeURIComponent(projectId)}/canvas` : `#/projects/${encodeURIComponent(projectId)}/scene`}>编辑草稿</a>
       </header>
-      {isCanvas && canvas ? <CanvasSurface
+      {isCanvas && canvas ? <CanvasSurface introProjectName={root.project.name}
         document={canvas} editable={false} modelInteractionEnabled runtimeControlsEnabled
         iotRuntimeNodes={iotRuntime.nodes}
         selectedNodeId={null} selectedModelSceneNodePath={null}
@@ -237,6 +238,7 @@ export function PublicationRunPage({ projectId, versionId }: { projectId: string
         runtimeNodeVisibility={actions.nodeVisibility} runtimeTextOverrides={actions.textOverrides}
       /> : null}
       {!isCanvas && rendererNode && scene ? <section className="standalone-3d-preview-stage" data-canvas-fullscreen-root>
+        {scene.settings.awakeningTitle !== undefined && <SceneAwakening title={scene.settings.awakeningTitle.trim() || root.project.name} background={scene.settings.backgroundColor} />}
         <RoomAlarmSceneNode scene={scene} rendererProps={{ cameraControlsEnabled: true, editable: false, interactive: true, node: rendererNode,
           onModelInstanceSelect: (_nodeId, instanceId) => {
             setFocus(null);
