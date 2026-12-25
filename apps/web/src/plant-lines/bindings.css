@@ -1,0 +1,16 @@
+.spp-bindings { font-size:13px; overflow-wrap:anywhere; }
+.spp-binding-title,.spp-binding-actions { display:flex; align-items:center; gap:12px; justify-content:space-between; margin-bottom:8px; }
+.spp-binding-actions { justify-content:flex-end; margin:8px 0 0; }
+.spp-bindings fieldset { min-width:0; border:0; margin:12px 0; padding:0; }
+.spp-bindings label,.spp-binding { display:grid; gap:6px; margin-top:10px; min-width:0; }
+.spp-binding { padding-top:12px; border-top:1px solid var(--edge); }
+.spp-bindings :is(input,select) {
+  width:100%; min-width:0; height:34px; font:inherit; color:var(--ui-text-strong);
+  border-radius:7px; background:var(--ui-input-bg); border:1px solid var(--edge); padding:0 7px;
+}
+.spp-bindings :is(input,select):focus { outline:1px solid var(--cyan); }
+.spp-binding-labels { display:grid; grid-template-columns:2fr 1fr; gap:10px; }
+.spp-bindings output,.spp-bindings p[role=status] { display:block; color:var(--ui-success); margin-top:10px; }
+.spp-bindings p[role=alert] { color:var(--ui-warning); }
+.spp-screen .spp-bindings .spp-binding-save { background:var(--cyan); color:#072138; font-weight:600; padding:7px 14px; border-radius:6px; }
+.spp-screen .spp-bindings .spp-binding-save:hover:enabled { background:#a2eaff; color:#04203b; }

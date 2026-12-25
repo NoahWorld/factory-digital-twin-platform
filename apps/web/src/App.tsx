@@ -20,6 +20,7 @@ import { PublicationRunPage } from "./publications";
 import { TemplatesPage } from "./pages/TemplatesPage";
 import { UsersPage } from "./pages/UsersPage";
 import { PRODUCT_NAME } from "./product-config";
+import { readPlantRoute, type PlantRoute } from "./plant-lines/model";
 import { DeletionPermission, useCanDelete } from "./auth/DeletionPermission";
 import { ProductLogo } from "./components/ProductLogo";
 import { ContactPopover } from "./components/ContactPopover";
@@ -31,6 +32,7 @@ import { populateBusinessApiExample, prepareBusinessApiExample } from "./twin/cr
 const ProjectCoverQueue = lazy(() => import("./covers/ProjectCoverQueue"));
 
 const Model3DEditorPage = lazy(() => import("./pages/Model3DEditorPage"));
+const PlantLinesPage = lazy(() => import("./plant-lines/PlantLinesPage"));
 const PlantDemoPage = lazy(() => import("./plant/PlantDemoPage"));
 const IndustrialLandingPage = lazy(() => import("./pages/IndustrialLandingPage"));
 const Standalone3DProjectPage = lazy(() => import("./pages/Standalone3DProjectPage"));
@@ -746,6 +748,7 @@ function AccessDenied({ module }: { module: string }) {
 type WorkspaceRoute =
   | { kind: "projects"; projectType?: ProjectType }
   | { kind: "templates" }
+  | { kind: "plant-lines"; params: PlantRoute }
   | { kind: "resources"; tool?: "scene-foundation" }
   | { kind: "publication-run"; projectId: string; versionId?: string }
   | { kind: "users" }
@@ -755,6 +758,9 @@ type WorkspaceRoute =
   | { kind: "invalid"; message: string };
 
 const currentWorkspaceRoute = (): WorkspaceRoute => {
+  const plant = readPlantRoute(window.location.hash);
+  if (plant) return { kind: "plant-lines", params: plant };
+  if (window.location.hash.startsWith("#/plant-lines")) return { kind: "invalid", message: "产线地址无效。" };
   const projectListMatch = window.location.hash.match(/^#\/projects(?:\?([^#]*))?$/);
   if (projectListMatch) {
     const projectType = new URLSearchParams(projectListMatch[1] ?? "").get("type");
@@ -1040,6 +1046,14 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
   const allowDeletion = useCanDelete();
   const isPlatformAdmin = user.roles.includes("platform_admin");
 
+  if (route.kind === "plant-lines" && route.params.project && user.modules.includes("3d")) {
+    return (
+      <Suspense fallback={<main className="loading-shell">正在打开仿真项目…</main>}>
+        <PlantLinesPage route={route.params} isAdmin={isPlatformAdmin} canCreate={user.capabilities.canCreateProject} />
+      </Suspense>
+    );
+  }
+
   return (
     <main className="workspace-shell">
       <header className="topbar">
@@ -1059,6 +1073,7 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
             <a aria-current={route.kind === "projects" ? "page" : undefined} href={projectListRoutePath(preferredProjectType)}>项目</a>
             {user.modules.length > 0 ? <a aria-current={route.kind === "templates" ? "page" : undefined} href="#/templates">模板</a> : null}
             {user.modules.length > 0 ? <a aria-current={route.kind === "resources" && !route.tool ? "page" : undefined} href="#/resources">资源库</a> : null}
+            {user.modules.includes("3d") ? <a aria-current={route.kind === "plant-lines" ? "page" : undefined} href="#/plant-lines">SMT 产线</a> : null}
             {user.modules.length > 0 ? <a aria-current={route.kind === "resources" && route.tool === "scene-foundation" ? "page" : undefined} className="scene-foundation-nav-link" href="#/resources?tool=scene-foundation"><span aria-hidden="true">✦</span>AI 场景底座</a> : null}
           </nav>
         </div>
@@ -1085,6 +1100,16 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
 
       {route.kind === "users" ? (
         user.capabilities.canManageUsers ? <UsersPage currentUserId={user.id} /> : <AccessDenied module="用户管理" />
+      ) : route.kind === "plant-lines" ? (
+        user.modules.includes("3d") ? (
+          <Suspense fallback={<div className="workspace-content">正在打开仿真项目…</div>}>
+            <PlantLinesPage
+              route={route.params}
+              isAdmin={isPlatformAdmin}
+              canCreate={user.capabilities.canCreateProject}
+            />
+          </Suspense>
+        ) : <AccessDenied module="SMT 产线" />
       ) : route.kind === "templates" && user.modules.length === 0 ? (
         <AccessDenied module="项目模板" />
       ) : route.kind === "resources" && user.modules.length === 0 ? (

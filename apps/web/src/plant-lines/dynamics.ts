@@ -1,0 +1,66 @@
+import type { DynamicChannel, DynamicKind, DynamicValue, Frame, Dynamics } from "./model";
+
+export const dynamicLabels: Record<DynamicKind, string> = {
+  display: "显示值", variable: "变量", chart: "图表", state: "设备状态", count: "累计进入",
+  position: "位置", rotation: "旋转", visible: "可见性",
+};
+
+const states = new Map([
+  ["working", "作业中"], ["blocked", "阻塞"], ["setup", "准备中"], ["failed", "故障"],
+  ["paused", "暂停"], ["idle", "空闲"], ["occupied", "占用"],
+]);
+
+export function dynamicText(kind: DynamicKind, value?: DynamicValue) {
+  if (value === undefined) return "—";
+  if (Array.isArray(value)) return value.map(v => +v.toFixed(4)).join(", ");
+  if (kind === "state") return states.get(String(value)) ?? String(value);
+  if (typeof value === "boolean") return kind === "visible" ? (value ? "显示" : "隐藏") : (value ? "是" : "否");
+  return String(value);
+}
+
+export const channelId = (channel: Pick<DynamicChannel, "frameId" | "objectId" | "kind">) =>
+  JSON.stringify([channel.frameId, channel.objectId, channel.kind]);
+
+// Join samples only against the current version's frame-local object IDs.
+// An old version can legitimately have only the material replay.
+export function indexChannels(frames: Frame[], data: Dynamics[]) {
+  const owners = new Map(frames.map(frame => [frame.id, {
+    frame, nodes: new Map(frame.objects.map(device => [device.id, device])),
+  }]));
+  return data.flatMap(({ channels, step }) => channels.flatMap(channel => {
+    const owner = owners.get(channel.frameId);
+    const device = owner?.nodes.get(channel.objectId);
+    if (!owner || !device || !channel.points.length) return [];
+    return [{ id: channelId(channel), channel, step, device, frame: owner.frame }];
+  }));
+}
+export type Reading = ReturnType<typeof indexChannels>[number];
+
+// Optional time offset for delta-encoded streams: a long silent interval
+// means unchanged samples. Blend only during the final sampling period.
+export function valueAt(channel: DynamicChannel, time: number, step = 1): DynamicValue | undefined {
+  const { kind, points } = channel;
+  let lo = 0, hi = points.length;
+  while (lo < hi) {
+    const i = (lo + hi) >>> 1;
+    if (points[i][0] <= time) lo = i + 1; else hi = i;
+  }
+  if (!lo) return;
+  const [start, a] = points[lo - 1];
+  if (lo === points.length || (kind !== "position" && kind !== "rotation")) return a;
+  const [end, b] = points[lo];
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return a;
+  const span = Math.min(end - start, step);
+  if (span <= 0 || time <= end - span) return a;
+  const f = 1 - (end - time) / span;
+  if (a.length === 3 && b.length === 3) {
+    return [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), a[2] + f * (b[2] - a[2])];
+  }
+  if (a.length !== 4 || b.length !== 4) return a;
+  // Interpolate the shortest arc, including antipodal quaternion samples.
+  const dot = a.reduce((sum, v, i) => sum + v * b[i], 0);
+  const angle = Math.acos(Math.min(1, Math.abs(dot)));
+  const blend = (weight: number) => angle < 1e-5 ? weight : Math.sin(weight * angle) / Math.sin(angle);
+  const k = blend(1 - f), l = (dot < 0 ? -1 : 1) * blend(f);
+  return [k * a[0] + l * b[0], k * a[1] + l * b[1], k * a[2] + l * b[2], k * a[3] + l * b[3]];
+}

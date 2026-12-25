@@ -1,0 +1,23 @@
+.spp-screen .spp-editor-head { flex-wrap:wrap; }
+.spp-screen .spp-editor-head h2 { white-space:nowrap; margin:0; }
+.spp-observation-head { margin-bottom:6px; }
+.spp-observation-head > div, .spp-reading > div:first-child, .spp-instant > div {
+  display:flex; justify-content:space-between; align-items:center; gap:8px;
+}
+.spp-observation-head time { font-size:15px; color:var(--cyan); font-variant-numeric:tabular-nums; }
+.spp-observation-tabs { padding:3px; margin:10px 0; border:1px solid var(--edge); border-radius:7px; background:var(--ui-input-bg); }
+.spp-screen .spp-observation-tabs button { flex:1; justify-content:center; white-space:nowrap; font-size:12px; min-height:28px; border-radius:5px; }
+.spp-screen .spp-observation-tabs button[aria-pressed=true] { color:var(--cyan); background:var(--ui-accent-soft); }
+.spp-observations input[type=search] { width:100%; height:34px; font-size:13px; }
+.spp-reading,.spp-instant { border-bottom:1px solid var(--edge); padding:12px 0; }
+.spp-reading b { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:13px; }
+.spp-reading small { flex:none; }
+.spp-screen .spp-reading output,.spp-screen .spp-instant output { color:var(--ui-success); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.spp-reading output { display:block; font-size:17px; padding-block:3px; }
+.spp-instant { margin-bottom:10px; padding-top:0; font-size:12px; color:var(--muted); }
+.spp-instant > div { margin-top:6px; }
+.spp-instant span { flex:none; }
+.spp-instant output { text-align:right; }
+.spp-trend-wrap { position:relative; height:36px; margin-top:5px; }
+.spp-trend { display:block; width:100%; height:100%; color:var(--cyan); }
+.spp-trend-wrap i { position:absolute; width:1px; top:0; bottom:0; background:#e9f9ff9e; }

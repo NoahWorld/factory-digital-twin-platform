@@ -465,6 +465,10 @@ input:focus {
   background: var(--ui-surface-muted);
 }
 
+@media (min-width: 861px) {
+  .topbar-nav { min-width: 0; overflow-x: auto; }
+}
+
 .topbar-nav a {
   display: inline-flex;
   min-height: 37px;
