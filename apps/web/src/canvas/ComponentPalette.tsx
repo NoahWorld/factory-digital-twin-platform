@@ -1,3 +1,4 @@
+import { iconCatalog, iconCategories } from "../../../../shared/icon-catalog";
 import { useRef, useState, type DragEvent, type ReactNode } from "react";
 import { componentLabels, type CanvasNodeType } from "./types";
 import { LocalIcon } from "./LocalIcon";
@@ -54,7 +55,7 @@ const groups: PaletteGroup[] = [
   ] },
   { id: "decoration", label: "界面点缀", items: [
       { type: "card-title", description: "图标与可配置文字样式", icon: <LocalIcon name="wrench" /> },
-      { type: "vector-icon", description: "36 个本地工业线性图标", icon: <LocalIcon name="factory" /> },
+      { type: "vector-icon", description: `${iconCategories.length} 个分类 · ${iconCatalog.length} 个图标`, icon: <LocalIcon name="factory" /> },
       { type: "screen-title", description: "主标题与英文副标题", icon: "T" },
       { type: "background-decoration", description: "网格与科技光环", icon: "◇" },
       { type: "radar-sweep", description: "旋转扫描与目标脉冲", icon: "◉" },

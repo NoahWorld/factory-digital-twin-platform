@@ -110,6 +110,14 @@ try{
  execFileSync(process.execPath,[require.resolve('typescript/bin/tsc'),'--target','ES2022','--module','commonjs','--moduleResolution','node','--strict','--skipLibCheck','--rootDir',root,'--outDir',temp,join(root,'shared/workshop-layout.ts'),join(root,'apps/web/src/canvas/templates.ts'),join(root,'shared/builtin-models.ts'),join(root,'shared/standalone-3d.ts'),join(root,'apps/api/src/canvas.ts'),join(root,'apps/api/src/standalone-scenes.ts')],{stdio:'inherit'});
  // Derive only documented missing-field migrations from the existing TS validator.
  // Do not make all required fields optional or default invalid/null values.
+ // Generate a compact allowlist instead of a chain of hundreds of anyOf validators.
+ // Both renderers use the same local catalog. Only a card title may omit its icon.
+ const {iconCatalog}=require(join(temp,'shared/icon-catalog.js'));
+ const iconIds=iconCatalog.map(({id})=>id);
+ assert.equal(new Set(iconIds).size,iconIds.length,'Duplicate local icon ID');
+ assert.ok(!iconIds.includes('none'),'none is reserved for card titles');
+ definitions.VectorIconProps.properties.icon={type:'string',enum:iconIds};
+ definitions.CardTitleProps.properties.icon={type:'string',enum:['none',...iconIds]};
  const {validateCanvasPatch}=require(join(temp,'apps/api/src/canvas.js'));
  const legacyProps={backgroundColor:'#071525',autoRotate:false,rotationSpeed:.35,showGrid:true};
  const legacyNode={id:'legacy-model',type:'model-3d',x:0,y:0,width:600,height:400,zIndex:0,props:legacyProps,resourceRefs:[],dataBindingRefs:[]};

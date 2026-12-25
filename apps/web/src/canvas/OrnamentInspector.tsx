@@ -1,3 +1,4 @@
+import { iconCatalog, iconCategories } from "../../../../shared/icon-catalog";
 import { Select } from "../components/Select";
 import { useEffect, useMemo, useState } from "react";
 import { isOrnamentNodeType, parseOrnamentProps, titleFonts, titleVariants } from "../../../../shared/canvas-ornaments";
@@ -42,8 +43,8 @@ export function OrnamentInspector({ editable, node, onNodeChange, onValidationCh
       </section>
     </> : null}
     <section className="inspector-section">
-      <div className="inspector-section-title"><strong>{type === "card-title" ? "前置图标" : "选择图标"}</strong><span>36 个 · 本地资源</span></div>
-      <IconPicker value={String(draft.icon)} disabled={!editable} allowNone={type === "card-title"} onChange={(id) => change("icon", id)} />
+      <div className="inspector-section-title"><strong>{type === "card-title" ? "前置图标" : "选择图标"}</strong><span>{iconCategories.length} 类 · {iconCatalog.length} 个</span></div>
+      <IconPicker key={node.id} value={String(draft.icon)} disabled={!editable} allowNone={type === "card-title"} onChange={(id) => change("icon", id)} />
       {draft.icon !== "none" ? <>
         <div className="inspector-number-grid">{numberField("iconSize", "图标大小 (px)", 8, 256)}{numberField("strokeWidth", "线条粗细", 0.5, 4, 0.1)}{numberField("rotation", "旋转角度 (°)", -180, 180)}</div>
         {colorField("iconColor", "图标颜色")}

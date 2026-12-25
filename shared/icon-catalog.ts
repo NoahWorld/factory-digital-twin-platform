@@ -1,7 +1,12 @@
+import { electronicsIcons } from "./smt-icons/electronics";
+import { logisticsIcons } from "./smt-icons/logistics";
+import { placementIcons } from "./smt-icons/placement";
+import { qualityIcons } from "./smt-icons/quality";
+
 // Curated from Lucide 0.468.0. See licenses/lucide.txt (ISC/MIT).
 // Only this local allowlist is rendered; no external SVG, font, CDN, or script is loaded.
 // Process symbols below are original platform geometry, distinct from the Lucide entries.
-export const iconCatalog = [
+const legacyIcons = [
   {"id": "process-reactor", "label": "搅拌反应罐", "category": "工艺", "body": "<rect x=\"4\" y=\"6\" width=\"16\" height=\"14\" rx=\"4\"/><path d=\"M0 12h4m16 0h4M12 20v4M9 2h6v4H9zM12 6v11m-4-2 8 2m-8 0 8-2M7 20v3m10-3v3\"/>"},
   {"id": "process-tank", "label": "收集罐", "category": "工艺", "body": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"4\"/><path d=\"M12 0v4m-12 8h4m16 0h4M12 20v4M4 8h16M7 20v3m10-3v3\"/>"},
   {"id": "process-condenser", "label": "冷凝换热器", "category": "工艺", "body": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\"/><path d=\"M12 0v4m0 16v4M0 12h4m16 0h4M7 7l10 3-10 4 10 3\"/>"},
@@ -227,11 +232,41 @@ export const iconCatalog = [
   }
 ] as const;
 
-export type IconId = (typeof iconCatalog)[number]["id"];
+export const industryIcons = [
+  ...placementIcons,
+  ...qualityIcons,
+  ...logisticsIcons,
+  ...electronicsIcons,
+] as const;
+
+// Group by use, independently of the artwork's source file and saved ID.
+export const iconSections: Readonly<Record<string, readonly string[]>> = {
+  "印刷贴装": ["锡膏管理", "钢网印刷", "贴装设备", "飞达供料", "吸嘴校准"],
+  "焊接返修": ["回流焊接", "波峰焊接", "焊接缺陷", "返修维护"],
+  "检测测试": ["光学检测", "测试工装"],
+  "仓储物流": ["板件输送", "智能仓储", "移动物流", "包装追溯", "物流"],
+  "装配防护": ["电子装配", "静电防护"],
+  "电子元件": ["无源与时钟", "半导体与光电", "芯片封装", "连接与开关", "PCB 工艺"],
+  "工业通用": ["工艺", "设备", "能源", "数据", "通用"],
+};
+export const iconCategories = Object.values(iconSections).flat();
+
+// Preserve the original order and every ID stored by earlier canvas documents.
+export type IconId = (typeof legacyIcons)[number]["id"] | (typeof industryIcons)[number]["id"];
+type CatalogIcon = Readonly<{
+  id: IconId;
+  label: string;
+  category: string;
+  keywords?: string;
+  body: string;
+}>;
+export const iconCatalog: readonly CatalogIcon[] = [...legacyIcons, ...industryIcons];
+const iconsById = new Map<string, CatalogIcon>(iconCatalog.map((icon) => [icon.id, icon]));
+
 export const isIconId = (value: unknown): value is IconId =>
-  typeof value === "string" && iconCatalog.some((icon) => icon.id === value);
+  typeof value === "string" && iconsById.has(value);
 export const getIcon = (id: IconId) => {
-  const icon = iconCatalog.find((entry) => entry.id === id);
-  if (!icon) throw new Error(`Unknown local icon: ${id}`);
+  const icon = iconsById.get(id);
+  if (!icon) throw new Error("Unknown local icon: " + id);
   return icon;
 };

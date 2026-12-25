@@ -22,7 +22,7 @@ try {
   const { validateCanvasPatch } = require(join(temporary, "apps/api/src/canvas.js"));
   const { renderProjectCoverSvg } = require(join(temporary, "apps/api/src/project-covers.js"));
   const { parseOrnamentProps, titleVariants } = require(join(temporary, "shared/canvas-ornaments.js"));
-  const { iconCatalog } = require(join(temporary, "shared/icon-catalog.js"));
+  const { iconCatalog, iconCategories, industryIcons } = require(join(temporary, "shared/icon-catalog.js"));
   const patch = (node) => validateCanvasPatch({ expectedRevision: 0, upsertNodes: [node], deleteNodeIds: [] }).upsertNodes[0];
   const title = createCanvasNode("card-title", 24, 24, 1);
   const icon = createCanvasNode("vector-icon", 24, 110, 2);
@@ -37,7 +37,24 @@ try {
   const animatedNodes = Object.keys(animatedMinimumSizes).map((type, index) =>
     createCanvasNode(type, 360 + index * 40, 160 + index * 40, 3 + index));
   const fullscreen = createCanvasNode("fullscreen-toggle", 96, 920, 20);
-  assert.equal(iconCatalog.length, 36);
+  assert.deepEqual([...iconCategories].sort(), [...new Set(iconCatalog.map((entry) => entry.category))].sort(),
+    "each icon category must be reachable under exactly one section");
+  assert.ok(industryIcons.length >= 500, "C3: count only industry assets, not legacy or general UI symbols");
+  for (const field of ["id", "label", "body"]) {
+    assert.equal(new Set(iconCatalog.map((i) => i[field])).size, iconCatalog.length, "duplicate icon " + field);
+  }
+  // LocalIcon and the SVG cover renderer both insert these fixed vector fragments.
+  // Allow geometric shapes only, with no remotely loaded resources or active content.
+  const geometry = /<(?:path|rect|circle|ellipse|line|polygon|polyline)(?:\s+(?:d|x[12]?|y[12]?|cx|cy|r[xy]?|width|height|points)="[MmLlHhVvCcSsQqTtAaZz\d.,\s+-]+")+\s*\/>/g;
+  for (const entry of industryIcons) {
+    assert.match(entry.id, /^smt-[a-z0-9]+(?:-[a-z0-9]+)*$/);
+    assert.ok(entry.category.trim() && entry.label.trim() && entry.keywords.trim(), entry.id);
+    assert.ok(entry.body.trim().length > 0);
+    assert.equal(entry.body.replace(geometry, "").trim(), "", "non-geometric SVG content: " + entry.id);
+  }
+  for (const legacy of ["factory", "wrench", "cpu", "process-reactor", "process-pump", "process-valve"]) {
+    assert.ok(iconCatalog.some((entry) => entry.id === legacy), "legacy icon removed: " + legacy);
+  }
   for (const node of [title, icon]) {
     assert.deepEqual(patch(node).props, node.props);
     assert.ok(JSON.stringify(node).length < 1500, "nodes must contain configuration only");
@@ -134,9 +151,19 @@ try {
     const stored = JSON.parse(db.prepare("SELECT props_json FROM canvas_nodes WHERE id=?").get(node.id).props_json);
     assert.deepEqual(patch({ ...node, props: stored }).props, node.props);
   }
+  const sample = [...new Map(industryIcons.map((entry) => [entry.category, entry])).values()];
+  for (const [index, entry] of sample.entries()) {
+    const node = index % 2 === 0 ? icon : title;
+    const copy = patch({ ...node, id: "smt-sample-" + index, props: { ...node.props, icon: entry.id } });
+    const cover = renderProjectCoverSvg({ projectId: "test", width: 1920, height: 1080, revision: 1, updatedAt: null, theme: canvasThemePresets["deep-blue"], nodes: [copy] });
+    assert.ok(cover.includes(entry.body), "icon lost from cover: " + entry.id);
+    insert.run(copy.id, copy.type, copy.x, copy.y, copy.width, copy.height, copy.zIndex, JSON.stringify(copy.props));
+    const saved = JSON.parse(db.prepare("SELECT props_json FROM canvas_nodes WHERE id=?").get(copy.id).props_json);
+    assert.equal(patch({ ...copy, props: saved }).props.icon, entry.id);
+  }
   assert.equal(db.prepare("PRAGMA foreign_key_check").all().length, 0);
   db.close();
-  console.log("PASS: 36 icons, all title styles, 6 animated decorations, fullscreen toggle, frontend/API contracts, invalid inputs, resizing, themes, derived covers, migration preservation and database round-trip.");
+  console.log("PASS: " + iconCatalog.length + " icons (" + industryIcons.length + " industry), all title styles, 6 animated decorations, fullscreen toggle, frontend/API contracts, invalid inputs, resizing, themes, derived covers, migration preservation and database round-trip.");
 } finally {
   rmSync(temporary, { recursive: true, force: true });
 }
