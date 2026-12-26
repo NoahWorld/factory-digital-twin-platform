@@ -67,6 +67,7 @@ services:
     environment:
       <<: *env
       TWIN_MODE: worker
+      TWIN_SOURCE_PROFILES: ""
       DB_POOL_SIZE: 4
       # Leave room for the isolated IFC/DXF Python process.
       JAVA_TOOL_OPTIONS: '-Xmx384m -XX:+ExitOnOutOfMemoryError'

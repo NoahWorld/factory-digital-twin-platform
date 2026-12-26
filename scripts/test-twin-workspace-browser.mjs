@@ -125,6 +125,7 @@ const saves = [];
 const unexpectedRequests = [];
 const expectedSourceDiagnostics = [];
 let malformedInspection = false;
+let industrialProbe;
 let savedDocument = structuredClone(initialDocument);
 try {
   await server.listen();
@@ -154,6 +155,15 @@ try {
     if (!url.pathname.startsWith('/api/')) return route.continue();
     if (url.pathname === `/api/v1/projects/${projectId}/twin-drive/test-source` && req.method() === 'POST') {
       const input = req.postDataJSON();
+      if (industrialProbe) {
+        assert.deepEqual(input, { connection: industrialProbe.connection }, 'Gateway must receive only the selected draft connection, without other protocols or passwords');
+        const reading = ++industrialProbe.calls;
+        return json({ timestamp: new Date().toISOString(), fields: [
+          { path: 'lift.height', type: 'number', value: reading },
+          { path: 'lift.enabled', type: 'boolean', value: true },
+          { path: 'lift.label', type: 'string', value: 'fixture' },
+        ] });
+      }
       assert.deepEqual(input.connection, savedDocument.config.connection, 'Source inspection must use the current configured connection through the project gateway');
       if (malformedInspection) return json({ timestamp: new Date().toISOString(), fields: [{ path: 'robot.running', type: 'boolean', value: 'invalid-type' }] });
       return json({ timestamp: new Date().toISOString(), fields: [
@@ -430,6 +440,57 @@ try {
   assert.equal(saves.at(-1).config.connection.subscribeMessage, '{"subscribe":"handling"}');
   assert.deepEqual(saves.at(-1).config.procedures, []);
   console.log('Twin workspace: protocol examples and real WebSocket subscription settings save without platform procedures');
+
+  await page.locator('summary').filter({ hasText: '连接高级设置' }).click();
+  const field = name => page.getByRole('textbox', { name, exact: true });
+  const preview = () => page.getByRole('button', { name: '连续预览', exact: true });
+  for (const source of [
+    { protocol: 'mqtt', label: 'MQTT 订阅', url: 'mqtts://factory.example:8883', resource: '订阅主题', topic: 'line1/lift', invalid: 'line1/#' },
+    { protocol: 'jdbc', label: 'JDBC 轮询', url: 'jdbc:postgresql://db.example:5432/factory', resource: 'PostgreSQL 视图', view: 'floor.lift', invalid: 'lift' },
+  ]) {
+    const { protocol, label, url, resource, topic, view, invalid } = source;
+    const credentialRef = 'reader_' + protocol;
+    const connection = { ...config.connection, protocol, url, credentialRef, ...(topic ? { topic } : { view }) };
+    await choose('接入方式', label);
+    assert.equal(await field('接口地址').inputValue(), '');
+    assert.equal(await field('连接授权名').inputValue(), '');
+    assert.equal(await field('采样时间字段').inputValue(), 'timestamp');
+    assert.equal(await field(topic ? 'PostgreSQL 视图' : '订阅主题').count(), 0);
+    assert.equal(await page.locator('input[type=password]').count(), 0);
+    await field('接口地址').fill(url);
+    await field('连接授权名').fill(credentialRef);
+    await field(resource).fill(invalid);
+    assert.equal(await preview().isDisabled(), true, 'Invalid resources cannot be probed');
+    assert.equal(await save().isDisabled(), true);
+    await field(resource).fill(topic ?? view);
+    industrialProbe = { connection, calls: 0 };
+    await preview().click();
+    const readings = page.locator('.twin-source-fields > span').filter({ hasText: 'lift.height' });
+    await readings.getByText('2', { exact: true }).waitFor();
+    await page.getByText('lift.enabled', { exact: true }).waitFor();
+    for (const viewport of [{ width: 1440, height: 1100 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await readings.scrollIntoViewIfNeeded();
+      await assertNoHorizontalOverflow();
+      await assertInsideViewport(save(), label + ' save control');
+      await page.screenshot({ path: join(screenshotDir, `fixture-${protocol}-${viewport.width}.png`) });
+    }
+    await page.setViewportSize({ width: 1366, height: 768 });
+    if (topic) await page.getByRole('button', { name: '停止预览', exact: true }).click();
+    await step(1).click();
+    const stoppedAt = industrialProbe.calls;
+    await page.getByText(new RegExp(label + '.*采样时间')).waitFor();
+    await choose('数据字段', topic ? /lift.height/ : /lift.enabled/);
+    await save().click();
+    await page.waitForFunction(name => window.fixtureDocument?.config.connection.protocol === name, protocol);
+    assert.deepEqual(saves.at(-1).config.connection, connection, 'A switch strips all previous subscription, resource and authorization fields');
+    assert.equal(saves.at(-1).config.points[0].sourcePath, topic ? 'lift.height' : 'lift.enabled');
+    await page.waitForTimeout(1150); // Cross one full refresh interval after explicit stop or leaving the source step.
+    assert.equal(industrialProbe.calls, stoppedAt, 'Stopped or unmounted previews must not read again');
+    industrialProbe = undefined;
+    await step(0).click();
+    console.log('Twin workspace: ' + label + ' validates, previews changing gateway samples, cancels and saves a compatible binding');
+  }
 
   await openFixture(true);
   assert.equal(await save().isDisabled(), true, 'Read-only users cannot save');

@@ -1,3 +1,4 @@
+import "./data-sources.test.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";

@@ -2,6 +2,7 @@ import type { TwinDriveDocument } from "../../../../shared/twin-drive";
 import type { TwinDriveDiagnostics } from "../scene/twin-drive-runtime";
 import type { TwinStreamState } from "./point-stream";
 import { feedbackLabel } from "./feedback-label";
+import { twinSourceLabel } from "./twin-source-preview";
 import "./twin-drive.css";
 
 /** Delivery view: provenance and actual faults only; configuration and point tables belong to the editor. */
@@ -12,8 +13,7 @@ export function TwinDriveStatus({ document, error, stream, diagnostics, onReload
   const config = document?.config;
   const enabled = config?.enabled === true;
   const retired = config?.source === "simulator";
-  const protocol = config?.connection?.protocol === "websocket" ? "WebSocket 订阅" : "REST 轮询";
-  const sourceLabel = `${config?.connection?.url.startsWith("/api/v1/test-business/") ? "测试业务接口 · " : ""}${protocol}`;
+  const sourceLabel = twinSourceLabel(config?.connection);
   const reconnecting = enabled && stream.phase === "reconnecting";
   const upstreamRetrying = enabled && stream.connected && stream.phase === "error";
   const runtimeIssue = enabled && diagnostics && !["disabled", "live", "paused"].includes(diagnostics.status) ? diagnostics.message : null;

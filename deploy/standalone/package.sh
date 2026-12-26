@@ -87,6 +87,7 @@ export_image POSTGRES_IMAGE postgres "$(official_image library/postgres:17-alpin
 export_image VALKEY_IMAGE valkey "$(official_image valkey/valkey:8.1.3-alpine)"
 export_image STORAGE_IMAGE storage "$(official_image chrislusf/seaweedfs:4.47)"
 cp "$deployment"/{compose.yaml,install.sh,instance.py,gateway.locations.conf.example,README.md} "$bundle/"
+cp "$platform/docs/industrial-sources.md" "$bundle/"
 cp "$platform/deploy/server/verify.mjs" "$bundle/verify.mjs"
 (
   cd "$bundle"

@@ -713,6 +713,7 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
       </div>
       {showDataSources ? (
         <DataSourcePanel
+          key={projectId}
           editable={canEdit && !saving}
           onClose={() => setShowDataSources(false)}
           projectId={projectId}

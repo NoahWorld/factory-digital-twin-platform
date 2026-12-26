@@ -36,6 +36,8 @@ import { projectAssetsPath, type ProjectAsset, type ProjectAssetListResponse } f
 import { Model3DNode } from "../canvas/Model3DNode";
 import { CanvasSurface } from "../canvas/CanvasSurface";
 import { canvasRoutePath, projectCanvasPath, projectListRoutePath } from "../canvas/routes";
+import { modelCatalog } from "../canvas/model-catalog";
+import { ModelFolderSelect } from "../canvas/ModelFolderSelect";
 import { ModelAssetPreviewDialog } from "../canvas/ModelAssetPreviewDialog";
 import { standaloneRendererNode } from "../canvas/standalone-renderer-node";
 import { ThemeToggle } from "../theme/ThemeToggle";
@@ -158,7 +160,10 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
   const canDelete = useCanDelete();
   const [editable, setEditable] = useState(false);
   const [limits, setLimits] = useState<typeof STANDALONE_3D_LIMITS>(STANDALONE_3D_LIMITS);
-  const [models, setModels] = useState<ModelAsset[]>([]);
+  const [modelList, setModelList] = useState<Omit<ModelAssetListResponse, "requestId">>({ modelAssets: [] });
+  const [folder, setFolder] = useState("");
+  const models = modelList.modelAssets;
+  const catalog = useMemo(() => modelCatalog(modelList, folder), [modelList, folder]);
   const [previewModel, setPreviewModel] = useState<ModelAsset | null>(null);
   const [showTemplates, setShowTemplates] = useState(false);
   const [templateError, setTemplateError] = useState<string | null>(null);
@@ -233,7 +238,8 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
       setExtrasPending(false); setTestingRoomAlarms(false); setExtrasSelection(null); setExtrasFocus(undefined);
       setEditable(sceneResult.editable);
       setLimits(sceneResult.limits);
-      setModels(modelResult.modelAssets);
+      setModelList(modelResult);
+      setFolder("");
       setProjects(projectResult.projects);
       setSelectedInstanceId(null);
       fluidEditor.reset();
@@ -825,7 +831,7 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
           },
         },
       );
-      setModels((current) => [result.modelAsset, ...current]);
+      setModelList((current) => ({ ...current, modelAssets: [result.modelAsset, ...current.modelAssets] }));
       addModel(result.modelAsset);
     } catch (reason) {
       notify.error(reason);
@@ -988,7 +994,7 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
       <aside className="standalone-3d-library">
         <nav aria-label="场景内容" className="standalone-panel-tabs">
           <button aria-pressed={libraryView === "layers"} className={libraryView === "layers" ? "is-active" : ""} onClick={() => setLibraryView("layers")} type="button">图层 <span>{draftScene.instances.length + (draftScene.fluids?.length ?? 0) + (draftScene.decorations?.length ?? 0) + (draftScene.staticMap ? 1 : 0)}</span></button>
-          <button aria-pressed={libraryView === "models"} className={libraryView === "models" ? "is-active" : ""} onClick={() => setLibraryView("models")} type="button">模型库 <span>{models.length + decorationLibraryItems.length + fluidLibraryItems.length}</span></button>
+          <button aria-pressed={libraryView === "models"} className={libraryView === "models" ? "is-active" : ""} onClick={() => setLibraryView("models")} type="button">模型库 <span>{catalog.total + decorationLibraryItems.length + fluidLibraryItems.length}</span></button>
         </nav>
         {libraryView === "layers" ? (
           <>
@@ -1055,12 +1061,15 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
           <>
             <div className="standalone-panel-heading standalone-layer-heading">
               <div><strong>添加模型</strong></div>
-              <label className={`secondary-button compact-button${uploading ? " is-disabled" : ""}`}>
+              {!catalog.online ? <label className={`secondary-button compact-button${uploading ? " is-disabled" : ""}`}>
                 {uploading ? "上传中…" : "上传模型"}
                 <input accept=".glb,.gltf,model/gltf-binary,model/gltf+json" disabled={uploading || !editable || saving || extrasPending || !!fluidEditor.session} onChange={(event) => void upload(event)} type="file" />
-              </label>
+              </label> : null}
             </div>
-            <SceneModelLibrary models={models} modelName={modelName} onPreview={setPreviewModel}
+            {catalog.error ? <p role="alert" className="inspector-inline-error">{catalog.error}</p>
+              : catalog.online && catalog.total === 0 ? <p className="standalone-library-empty">线上模型目录为空</p> : null}
+            {catalog.folders.length > 0 ? <ModelFolderSelect catalog={catalog} onChange={setFolder} /> : null}
+            <SceneModelLibrary models={catalog.choices} online={catalog.online} modelName={modelName} onPreview={setPreviewModel}
               disabled={!editable || saving || extrasPending || !!fluidEditor.session || draftScene.instances.length + extrasCost.instances >= limits.maximumInstances}
               decorationsDisabled={(draftScene.decorations?.length ?? 0) >= SCENE_DECORATION_LIMITS.maximumDecorations}
               fluidsDisabled={!fluidEditor.enabled || !!fluidEditor.session || extrasPending || (draftScene.fluids?.length ?? 0) >= FLUID_LIMITS.maximumFluids}

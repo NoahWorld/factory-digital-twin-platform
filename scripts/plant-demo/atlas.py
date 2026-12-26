@@ -22,7 +22,16 @@ def text(x, y, label, size, color='#f6fbff'):
 def paste(h=512):
     atlas.paste(im.crop((0, 0, 512, h)).resize((512, 512)), (index % 4 * 512, index // 4 * 512))
 
+folded = '--u2' in sys.argv
 for i, label in enumerate(sys.argv[1:9]):
+    if folded:
+        tile(i, '#2c2f30')
+        d.rectangle((0,0,117,127),fill='#f76a18')
+        text(12,67,'%02d' % (i+1),80,'#181b1a')
+        text(145,50,label,53)
+        text(148,98,'M O D U L E   /   U 2',21,'#ded9cd')
+        paste(128)
+        continue
     tile(i, '#0c263b')
     d.rectangle((3, 0, 122, 127), fill='#007acb')
     text(14, 68, '%02d' % (i+1), 83)
@@ -59,8 +68,8 @@ for x in range(86,418,12):
 text(28, 28, 'REV  C   /   KD-8401    +    R27    C14     D09', 15)
 paste()
 
-tile(9, '#08263d')
-d.rectangle((5,3,506,60),fill='#0c5585')
+tile(9, '#273033' if folded else '#08263d')
+d.rectangle((5,3,506,60),fill='#bc4916' if folded else '#0c5585')
 text(24,32,'SMT    /    LINE CONTROL',26)
 for j in range(4):
     x=16+123*j
@@ -68,7 +77,7 @@ for j in range(4):
     text(x+7,96,['INPUT','RECIPE','MOTION','SETUP'][j],19)
 for x in range(24,320,28):
     d.line((x,135,x,292),fill='#2d5363')
-    d.rectangle((x,280-rng.randint(20,130),x+17,292),fill='#2fb9df')
+    d.rectangle((x,280-rng.randint(20,130),x+17,292),fill='#ffa448' if folded else '#2fb9df')
 for j in range(6):
     d.rectangle((349,142+j*25,478,154+j*25),fill=['#88e6cd','#d9e8f6','#379ee3'][j%3])
 d.rectangle((10,310,501,353),fill='#087b78')
@@ -107,7 +116,7 @@ for x in range(151,361,5):
     d.line((x,99,x,118),fill='black',width=rng.randint(1,4))
 paste()
 tile(14,'#25394b')
-text(22,64,'SMT   /   01',84)
+text(22,64,'SMT   /   U2' if folded else 'SMT   /   01',84)
 paste(124)
 tile(15,'#162b3e')
 text(22,59,'A G V   0 1',76)

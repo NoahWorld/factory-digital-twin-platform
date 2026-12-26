@@ -5242,6 +5242,7 @@ input:focus {
   z-index: 100;
   inset: 0;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   justify-items: end;
   background: var(--ui-backdrop);
   backdrop-filter: blur(4px);
@@ -5250,6 +5251,7 @@ input:focus {
 .data-source-panel {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
   width: min(860px, 92vw);
   height: 100%;
   border-left: 1px solid var(--ui-success-border);
@@ -5400,6 +5402,12 @@ input:focus {
   gap: 5px;
 }
 
+.data-source-probe-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .data-source-test-actions button {
   min-height: 34px;
   padding: 7px 12px;
@@ -5419,7 +5427,14 @@ input:focus {
 
 .data-source-form-grid label {
   display: grid;
+  min-width: 0;
   gap: 7px;
+}
+
+.data-source-form-grid label > small {
+  color: var(--ui-text-muted);
+  font-size: 0.65rem;
+  line-height: 1.5;
 }
 
 .data-source-form-grid label > span {
@@ -5449,7 +5464,7 @@ input:focus {
 
 .data-source-probe-error,
 .data-source-probe-result {
-  margin-top: 14px;
+  margin-bottom: 18px;
   border-radius: 9px;
 }
 
@@ -5656,14 +5671,38 @@ input:focus {
     width: 100vw;
   }
 
+  .data-source-panel-header {
+    padding: 12px 16px;
+  }
+
   .data-source-panel-body {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     overflow: auto;
   }
 
   .data-source-list,
   .data-source-form {
     overflow: visible;
+    padding: 16px;
+  }
+
+  .data-source-probe-buttons button {
+    min-height: 42px;
+    flex: auto;
+  }
+
+  .data-source-discovered-fields > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+  }
+
+  .data-source-discovered-fields strong {
+    grid-column: 1 / -1;
+  }
+
+  .data-source-discovered-fields code {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .data-source-list {
@@ -7391,6 +7430,8 @@ input:focus {
 
 .resource-scope-toolbar {
   display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
   align-items: center;
   margin-bottom: 20px;
 }
@@ -8843,6 +8884,7 @@ input:focus {
 }
 
 .standalone-3d-library { border-right: 1px solid var(--ui-border); }
+.standalone-3d-library .model-folder-select { margin-top: 8px; font-size: 0.75rem; }
 .standalone-3d-inspector { border-left: 1px solid var(--ui-border); }
 
 .standalone-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

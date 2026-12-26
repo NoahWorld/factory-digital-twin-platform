@@ -11,7 +11,7 @@ export type TwinPoint = {
   min: number; max: number; initialValue: number; maxSpeed: number; staleAfterMs: number;
 };
 export type TwinApiConnection = {
-  protocol: "rest" | "websocket";
+  protocol: "rest" | "websocket" | "mqtt" | "jdbc";
   /** Relative built-in test endpoint, or an allowlisted upstream absolute URL. */
   url: string;
   timestampPath: string;
@@ -19,7 +19,12 @@ export type TwinApiConnection = {
   timeoutMs: number;
   /** Optional JSON subscription request sent after opening an upstream WebSocket. */
   subscribeMessage?: string;
-  /** Read-only projection: upstream URL and subscription payload are hidden from viewers. */
+  /** Project-scoped authorization name. Credentials never enter the document. */
+  credentialRef?: string;
+  /** Exact MQTT subscription, or a PostgreSQL schema-qualified view for JDBC. */
+  topic?: string;
+  view?: string;
+  /** Read-only projection: upstream address and connection-specific fields are hidden. */
   redacted?: boolean;
 };
 export type TwinApiSourceTest = { timestamp: string; fields: { path: string; type: "number" | "boolean" | "string"; value: number | boolean | string }[] };
@@ -82,26 +87,72 @@ export function twinSourcePathValid(path: string): boolean {
   return tokens.length <= 8 && !tokens.some(token => ["__proto__", "prototype", "constructor"].includes(token));
 }
 
-export function twinApiConnectionErrors(connection: TwinApiConnection, allowEmpty = false): string[] {
+export const TWIN_SOURCE_LABELS = {
+  rest: "REST 轮询", websocket: "WebSocket 订阅", mqtt: "MQTT 订阅", jdbc: "JDBC 轮询",
+} as const satisfies Record<TwinApiConnection["protocol"], string>;
+
+export function twinSourceEndpointValid(protocol: "mqtt" | "jdbc", url: string): boolean {
+  if (typeof url !== "string" || url.length > 2048) return false;
+  const pattern = protocol === "mqtt"
+    ? /^mqtts?:\/\/([a-zA-Z0-9.-]+):([0-9]{1,5})$/
+    : /^jdbc:postgresql:\/\/([a-zA-Z0-9.-]+):([0-9]{1,5})\/[a-zA-Z0-9_][a-zA-Z0-9_-]{0,62}$/;
+  const match = url.match(pattern);
+  if (!match) return false;
+  const [, host, port] = match;
+  if (Number(port) < 1 || Number(port) > 65535 || host.length > 253) return false;
+  const parts = host.split(".");
+  if (/^[0-9.]+$/.test(host)) return parts.length === 4 && parts.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+  return parts.every(part => /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/.test(part));
+}
+
+export const twinCredentialRefValid = (value: unknown): value is string =>
+  typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(value);
+export const twinMqttTopicValid = (value: unknown): value is string =>
+  typeof value === "string" && value.trim().length > 0 && value.length <= 200 && !value.startsWith("$share/") && !/[+#\u0000-\u001f\u007f-\u009f]/.test(value);
+export const twinJdbcViewValid = (value: unknown): value is string =>
+  typeof value === "string" && /^[a-zA-Z_][a-zA-Z0-9_]{0,62}\.[a-zA-Z_][a-zA-Z0-9_]{0,62}$/.test(value);
+
+function webSourceErrors(connection: TwinApiConnection, allowEmpty: boolean): string[] {
   const errors: string[] = [];
-  if (!["rest", "websocket"].includes(connection.protocol)) errors.push("请选择 REST 轮询或 WebSocket 订阅");
-  if (!twinSourcePathValid(connection.timestampPath)) errors.push("采样时间字段无效，例如 timestamp");
-  if (!Number.isInteger(connection.intervalMs) || connection.intervalMs < 200 || connection.intervalMs > 60000) errors.push("采集间隔须为 200–60000 毫秒");
-  if (!Number.isInteger(connection.timeoutMs) || connection.timeoutMs < 500 || connection.timeoutMs > 30000) errors.push("接口超时须为 500–30000 毫秒");
   const internal = connection.protocol === "rest" ? "/api/v1/test-business/handling-cell/state" : "/api/v1/test-business/handling-cell/live";
-  if (connection.redacted !== undefined && typeof connection.redacted !== "boolean") errors.push("接口地址可见状态无效");
-  if (connection.redacted && (connection.url !== "" || connection.subscribeMessage !== undefined)) errors.push("只读接口配置不能暴露私有地址或订阅消息");
-  if (!(connection.redacted && connection.url === "") && !(allowEmpty && connection.url === "") && connection.url !== internal) {
+  if (!(allowEmpty && connection.url === "") && connection.url !== internal) {
     try {
       const url = new URL(connection.url);
       const protocols = connection.protocol === "rest" ? ["http:", "https:"] : ["ws:", "wss:"];
-      if (!protocols.includes(url.protocol) || !url.hostname || url.username || url.password || url.hash || connection.url.length > 2048 || [...url.searchParams.keys()].some(key => /(?:token|secret|password|credential|api[-_]?key|authorization)/i.test(key))) errors.push("接口地址无效；协议须匹配，凭据不能放在地址中");
+      if (!protocols.includes(url.protocol) || !url.hostname || url.username || url.password || url.hash || connection.url.length > 2048 || [...url.searchParams.keys()].some(key => /(?:token|secret|password|credential|api[-_]?key|authorization)/i.test(key))) errors.push("接口地址无效，协议须匹配，凭据不能放在地址中");
     } catch { errors.push("请填写完整接口地址，或选择内置测试接口"); }
   }
   if (connection.subscribeMessage !== undefined) {
-    if (connection.protocol !== "websocket" || connection.subscribeMessage.length > 8192) errors.push("订阅消息仅用于 WebSocket，不能超过 8192 字符");
-    try { const parsed: unknown = JSON.parse(connection.subscribeMessage); if (!parsed || typeof parsed !== "object") errors.push("订阅消息须为 JSON 对象或数组"); } catch { errors.push("订阅消息不是有效 JSON"); }
+    if (connection.protocol !== "websocket" || typeof connection.subscribeMessage !== "string" || connection.subscribeMessage.length > 8192) errors.push("订阅消息仅用于 WebSocket，不能超过 8192 字符");
+    else try { const parsed: unknown = JSON.parse(connection.subscribeMessage); if (!parsed || typeof parsed !== "object") errors.push("订阅消息须为 JSON 对象或数组"); } catch { errors.push("订阅消息不是有效 JSON"); }
   }
+  return errors;
+}
+
+export function twinApiConnectionErrors(connection: TwinApiConnection, allowEmpty = false): string[] {
+  const errors: string[] = [];
+  const { protocol, url, credentialRef, topic, view, subscribeMessage } = connection;
+  if (!Object.hasOwn(TWIN_SOURCE_LABELS, protocol)) errors.push("请选择支持的接入方式");
+  if (!twinSourcePathValid(connection.timestampPath)) errors.push("采样时间字段无效，例如 timestamp");
+  if (!Number.isInteger(connection.intervalMs) || connection.intervalMs < 200 || connection.intervalMs > 60000) errors.push("采集间隔须为 200–60000 毫秒");
+  if (!Number.isInteger(connection.timeoutMs) || connection.timeoutMs < 500 || connection.timeoutMs > 30000) errors.push("接口超时须为 500–30000 毫秒");
+  if (connection.redacted !== undefined && typeof connection.redacted !== "boolean") errors.push("接口地址可见状态无效");
+  if (connection.redacted) {
+    if (url !== "" || [credentialRef, topic, view, subscribeMessage].some(value => value !== undefined)) errors.push("只读接口配置不能暴露地址、授权名或订阅详情");
+    return errors;
+  }
+  if (protocol === "mqtt" || protocol === "jdbc") {
+    if (!twinSourceEndpointValid(protocol, url)) errors.push(protocol === "mqtt" ? "请填写 MQTT 主机和端口，例如 mqtts://broker.example:8883" : "请填写 PostgreSQL 主机、端口和数据库，例如 jdbc:postgresql://db.example:5432/factory");
+    if (!twinCredentialRefValid(credentialRef)) errors.push("连接授权名须以字母或数字开头，仅含英文字母、数字、下划线和短横线，最多 64 个字符");
+    if (subscribeMessage !== undefined) errors.push("订阅消息仅用于 WebSocket");
+    if (protocol === "mqtt" && !twinMqttTopicValid(topic)) errors.push("请填写不超过 200 字符的精确主题，不支持共享订阅、+、# 或控制字符");
+    if (protocol === "jdbc" && !twinJdbcViewValid(view)) errors.push("请填写模式名和视图名，例如 public.line_status，每段最多 63 个字符");
+  } else {
+    if (credentialRef !== undefined) errors.push("连接授权名仅用于 MQTT 或 JDBC");
+    errors.push(...webSourceErrors(connection, allowEmpty));
+  }
+  if (topic !== undefined && protocol !== "mqtt") errors.push("订阅主题仅用于 MQTT");
+  if (view !== undefined && protocol !== "jdbc") errors.push("数据库视图仅用于 JDBC");
   return errors;
 }
 

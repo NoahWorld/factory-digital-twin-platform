@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; connect-src blob: data:; img-src data: blob:; style-src 'unsafe-inline'; font-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>SMT-01　精密贴装线　离线仿真</title>
+<!--THREE-->
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header>
+ <svg width="36" height="36" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round" aria-hidden="true"><path d="m20 3 16 9-16 9-16-9zM4 19l16 9 16-9M4 26l16 9 16-9M20 21v14"/><path d="m14 12 6-3 6 3-6 3z" fill="currentColor"/></svg>
+ <h1>SMT-01 <span>精密贴装线</span></h1>
+ <span class="tag">离线模拟</span>
+ <div class="right"><i id="lamp"></i><span id="mode">正在加载</span><span id="build"></span></div>
+</header>
+<main>
+ <div class="stage">
+   <div id="viewport"></div><div id="status" role="status">正在载入本地模型…</div>
+   <div class="tools bar"><button id="home">全线</button><button id="top">俯视</button><button id="cut">内部结构</button><button id="split">贴片机拆解</button></div>
+   <button id="clean" class="bar">纯净视图</button>
+   <div id="legend"></div><div id="flag" hidden></div>
+ </div>
+ <aside>
+   <nav><button data-tab="overview">工位</button><button data-tab="control">控制</button><button data-tab="study">推演</button><button data-tab="trace">追溯</button></nav>
+   <div class="panel" id="overview">
+     <div class="eyebrow" id="number"></div><h2 id="name"></h2><p id="intro"></p>
+     <div id="specs"></div>
+     <button class="primary" id="detail">查看贴装头</button>
+     <div id="parts"></div>
+   </div>
+   <div class="panel" id="control" hidden>
+     <div class="eyebrow">SMT-01 / 虚拟控制器</div><h2>整线联锁</h2>
+     <div id="signals"></div>
+     <div class="pair"><button data-cmd="start" class="primary">启动整线</button><button data-cmd="stop">停止整线</button><button data-cmd="open">开启防护门</button><button data-cmd="close">关门复位</button></div>
+     <p>模拟开启贴片机防护门，整线停机。关门复位后，需重新启动。</p>
+     <h3>指令回执</h3><div id="events" aria-live="polite"></div>
+     <button id="download">导出模拟记录</button>
+   </div>
+   <div class="panel" id="study" hidden>
+     <div class="eyebrow">WHAT-IF / 8 小时班次</div><h2>工艺推演</h2>
+     <div id="plans" class="pair"></div><div id="ranges"></div>
+     <button class="primary" id="recalc">按参数重算</button>
+     <div id="result"></div><p>重算从空线开始。安排停检时，视图将跳至停检时段。产量仅为仿真值。</p>
+   </div>
+   <div class="panel" id="trace" hidden>
+     <div class="eyebrow">PCB / 逐板事件</div><h2>单板追溯</h2>
+     <form id="search"><input aria-label="板号" id="serial" type="number" value="43" min="1" required><button class="primary">定位</button></form>
+     <p id="span"></p><div id="route"></div><button id="follow">跟随板件</button>
+   </div>
+ </aside>
+ <div class="bottom">
+   <div id="stations"></div>
+   <div class="transport">
+    <button id="play" aria-label="暂停回放">Ⅱ</button><button id="zero">归零</button>
+    <output id="time"></output><input id="scrub" aria-label="班次时间" type="range" min="0" max="28800" step=".1" value="1208"><span class="end">08:00:00</span>
+    <select id="speed" aria-label="播放倍速"><option value=".25">0.25×</option><option value="1" selected>1×</option><option value="4">4×</option><option value="16">16×</option><option value="60">60×</option></select>
+   </div>
+ </div>
+</main>
+<script type="application/json" id="meta">/*DATA*/</script>
+<script type="application/octet-stream" id="glb">/*GLB*/</script>
+<script>/*JS*/</script>
+</body>
+</html>

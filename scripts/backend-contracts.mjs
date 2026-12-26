@@ -13,7 +13,7 @@ import {backendDirectory} from './backend-target.mjs';
 const root=fileURLToPath(new URL('..',import.meta.url)).replaceAll('\\','/');
 const require=createRequire(new URL('../apps/web/package.json',import.meta.url));
 const ts=require('typescript');
-const files=['apps/api/src/canvas.ts','apps/api/src/standalone-scenes.ts','apps/api/src/assets.ts','apps/api/src/data-sources.ts','apps/api/src/asset-data-bindings.ts','shared/canvas-ornaments.ts','shared/twin-drive.ts'];
+const files=['apps/api/src/canvas.ts','apps/api/src/standalone-scenes.ts','apps/api/src/assets.ts','apps/web/src/data-sources.ts','apps/api/src/asset-data-bindings.ts','shared/canvas-ornaments.ts','shared/twin-drive.ts'];
 const program=ts.createProgram(files.map(f=>join(root,f)),{strict:true,target:ts.ScriptTarget.ES2022,skipLibCheck:true,moduleResolution:ts.ModuleResolutionKind.Node10});
 const checker=program.getTypeChecker();
 const aliases=new Map();
@@ -46,8 +46,10 @@ function schema(t,inline=false){
   if(!Object.keys(properties).length)throw new Error('Unsupported contract type: '+checker.typeToString(t));
   return {type:'object',properties,required,additionalProperties:false};
 }
-const exports=['CanvasPatch','StandaloneScenePatch','AssetCreateInput','DataSourceCreateInput','AssetDataBindingCreateInput','TwinDrivePatch','TwinDriveCommand'];
+const exports=['CanvasPatch','StandaloneScenePatch','AssetCreateInput','AssetDataBindingCreateInput','TwinDrivePatch','TwinDriveCommand'];
 for(const name of exports)schema(aliases.get(name));
+// Java supports protocols beyond the legacy Worker's REST/WS type.
+definitions.DataSourceCreateInput=schema(aliases.get('DataSourceInput'),true);
 // Data-driven motion uses one generated structural/range contract in both repositories.
 const twinField=(type,key,limits)=>Object.assign(definitions[type].properties[key],limits);
 for(const [field,maxItems] of Object.entries({points:128,bindings:128,colliders:64,collisionRules:128,procedures:16}))twinField('TwinDriveConfig',field,{maxItems});
@@ -69,6 +71,11 @@ twinField('TwinApiConnection','timestampPath',{minLength:1,maxLength:256});
 twinField('TwinApiConnection','intervalMs',{type:'integer',minimum:200,maximum:60000});
 twinField('TwinApiConnection','timeoutMs',{type:'integer',minimum:500,maximum:30000});
 twinField('TwinApiConnection','subscribeMessage',{minLength:2,maxLength:8192});
+for (const type of ['TwinApiConnection','MqttConfig','JdbcConfig']) {
+ twinField(type,'credentialRef',{minLength:1,maxLength:64,pattern:'^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$'});
+ if (type!=='JdbcConfig') twinField(type,'topic',{minLength:1,maxLength:200});
+ if (type!=='MqttConfig') twinField(type,'view',{minLength:3,maxLength:127,pattern:'^[A-Za-z_][A-Za-z0-9_]{0,62}[.][A-Za-z_][A-Za-z0-9_]{0,62}$'});
+}
 twinField('TwinPoint','unit',{maxLength:32});
 twinField('TwinPoint','topic',{minLength:1,maxLength:200,pattern:'^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$'});
 twinField('TwinSimulation','procedureId',{maxLength:120});

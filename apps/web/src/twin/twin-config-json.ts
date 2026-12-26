@@ -1,4 +1,4 @@
-import { TWIN_DRIVE_LIMITS, twinDriveErrors, type TwinDriveConfig } from "../../../../shared/twin-drive";
+import { TWIN_SOURCE_LABELS, TWIN_DRIVE_LIMITS, twinDriveErrors, type TwinDriveConfig } from "../../../../shared/twin-drive";
 
 type Check = (value: unknown, path: string) => void;
 const fail = (path: string, expected: string): never => { throw new Error(`${path}：${expected}`); };
@@ -36,7 +36,7 @@ const rule = object({ ...identity, first: text, second: text, severity: oneOf("w
 const step = object({ ...identity, targets: list(object({ pointId: text, value: number }), TWIN_DRIVE_LIMITS.points), tolerance: number, timeoutMs: number });
 const procedure = object({ ...identity, steps: list(step, TWIN_DRIVE_LIMITS.steps) });
 const configuration = object({ version: oneOf(1), enabled: boolean, source: oneOf("simulator", "api"), points: list(point, TWIN_DRIVE_LIMITS.points), bindings: list(binding, TWIN_DRIVE_LIMITS.bindings), colliders: list(collider, TWIN_DRIVE_LIMITS.colliders), collisionRules: list(rule, TWIN_DRIVE_LIMITS.collisionRules), procedures: list(procedure, TWIN_DRIVE_LIMITS.procedures) }, {
-  connection: object({ protocol: oneOf("rest", "websocket"), url: text, timestampPath: text, intervalMs: number, timeoutMs: number }, { subscribeMessage: text, redacted: boolean }),
+  connection: object({ protocol: oneOf(...Object.keys(TWIN_SOURCE_LABELS)), url: text, timestampPath: text, intervalMs: number, timeoutMs: number }, { subscribeMessage: text, credentialRef: text, topic: text, view: text }),
   description: (value, path) => { text(value, path); if ((value as string).length > 4000) fail(path, "最多 4000 字符"); },
   simulation: object({ enabled: boolean, procedureId: text, repeat: boolean }),
 });

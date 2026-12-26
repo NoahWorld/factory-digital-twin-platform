@@ -26,7 +26,7 @@ export const decorationLibraryItems: { kind: DecorationKind; name: string; categ
 ];
 
 export const modelAssetCategory = (asset: ModelAsset): ModelLibraryCategory =>
-  asset.source === "system" ? "industrial" : asset.source === "scene-background" ? "background" : "uploaded";
+  asset.source === "system" || asset.source === "online" ? "industrial" : asset.source === "scene-background" ? "background" : "uploaded";
 
 export const fluidLibraryItems: { kind: FluidKind; name: string; description: string; icon: string }[] = [
   { kind: "gas", name: "气体", description: "沿路径流动的烟雾与气流", icon: "☁" },

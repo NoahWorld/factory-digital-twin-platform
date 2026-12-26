@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { command, step, startState, study, readback } from './simulation.mjs';
+test('guard opening freezes at the observed instant until a separate restart', () => {
+  const s = startState();
+  const lock = command(s, 'open');
+  assert.equal(lock.mode, 'INTERLOCK');
+  assert.equal(step(lock, 3).t, s.t);
+  const rejected = command(lock, 'start');
+  assert.equal(rejected.mode, 'INTERLOCK');
+  assert.equal(rejected.events.at(-1).ok, false);
+  const reset = command(rejected, 'close');
+  assert.equal(reset.mode,'STOP');
+  const run = command(reset, 'start');
+  assert.equal(step(run, 0.5).t, s.t+0.5);
+  assert.equal(readback(run).doorOpen, false);
+  assert.equal(step(command(run,'stop'), 1).t, s.t);
+  assert.throws(()=>command(run,'other'));
+});
+test('each simulation run has independent events, proposals and quantities', () => {
+  const a=startState();
+  const b=study(a,{placer:15,aoi:20,stop:0,capacity:5});
+  assert.equal(a.run.total,954);
+  assert.equal(b.run.total,1432);
+  const held=command(a,'open');
+  assert.equal(study(held,b.run.settings).mode,'INTERLOCK');
+  assert.equal(a.events.length,0);
+  assert.equal(readback(study(a,{...a.run.settings,stop:10})).state.aoi,'stopped');
+  assert.throws(()=>study(a,{...a.run.settings,placer:0}));
+  const f=readback(b);
+  assert.equal(f.inLine+f.out,f.loaded);
+  assert.equal(Object.values(f.count).reduce((a,b)=>a+b),f.inLine);
+});

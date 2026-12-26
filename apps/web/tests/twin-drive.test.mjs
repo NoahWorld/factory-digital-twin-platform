@@ -4,6 +4,7 @@ import { TwinDriveRuntime } from '../src/scene/twin-drive-runtime';
 import { emptyTwinDriveConfig, twinDriveErrors, twinApiConnectionErrors, twinSourcePathValid } from '../../../shared/twin-drive';
 import { readTwinSnapshot } from '../src/twin/point-stream';
 import './twin-binding-remap.test.mjs';
+import './twin-source.test.mjs';
 
 const time = Date.parse('2026-09-21T08:00:00Z');
 const target = nodeName => ({ instanceId: 'instance', modelAssetId: 'asset', nodeName });

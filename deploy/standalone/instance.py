@@ -56,7 +56,8 @@ def configure(origin, local_port=None):
             raise SystemExit("Existing instance uses a different URL or port. Review .env before changing the public endpoint.")
         return
     values = {"PUBLIC_ORIGIN": canonical, "PUBLIC_BASE_PATH": base_path, "HTTP_PORT": port, "BIND_ADDRESS": bind,
-              "SECURE_COOKIE": str(url.scheme == "https").lower(), "RUNTIME_ALLOWED_ORIGINS": ""}
+              "SECURE_COOKIE": str(url.scheme == "https").lower(), "RUNTIME_ALLOWED_ORIGINS": "",
+              "TWIN_SOURCE_PROFILES": ""}
     for key in ("DATABASE_PASSWORD", "VALKEY_PASSWORD", "S3_ACCESS_KEY", "S3_SECRET_KEY", "BOOTSTRAP_TOKEN"):
         values[key] = secrets.token_hex(24)
     write_new(path, "".join(f"{key}={value}\n" for key, value in values.items()))

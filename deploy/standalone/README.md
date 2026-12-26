@@ -37,7 +37,7 @@ docker compose --env-file .env --env-file release.env logs --tail 100 api
 curl -fsS http://127.0.0.1:19080/health
 ```
 
-Docker 服务设为开机启动时，七个容器按 `unless-stopped` 策略恢复。外部只需访问 Web 端口。用户、项目和权限保存在 PostgreSQL，上传的模型和媒体保存在此实例的 S3 兼容存储。Compose 项目名固定为 `kingdom-dtwin`，独立命名卷为 `postgres-data`、`valkey-data`、`object-data`，均带项目前缀。备份时将数据库、对象、状态卷与实例 `.env` 配套保存。管理员凭据文件单独保管。需要接入外部采集源时，在 `.env` 中按业务设置 `RUNTIME_ALLOWED_ORIGINS`。
+Docker 服务设为开机启动时，七个容器按 `unless-stopped` 策略恢复。外部只需访问 Web 端口。用户、项目和权限保存在 PostgreSQL，上传的模型和媒体保存在此实例的 S3 兼容存储。Compose 项目名固定为 `kingdom-dtwin`，独立命名卷为 `postgres-data`、`valkey-data`、`object-data`，均带项目前缀。备份时将数据库、对象、状态卷与实例 `.env` 配套保存。管理员凭据文件单独保管。外部 REST/WS 来源在 `.env` 中按业务设置 `RUNTIME_ALLOWED_ORIGINS`。MQTT 和 PostgreSQL 视图需要单独配置 `TWIN_SOURCE_PROFILES`，租户为 `dtwin`，按安装包随附的 `industrial-sources.md` 配置并重新创建 api、collector 容器。
 
 升级前备份数据并保留上一份发行包。将新版发行文件覆盖到同一目录，保留 `.env`、`private/` 和命名卷，再运行原安装命令。数据库结构已升级时，回退要使用与旧版匹配的备份。
 

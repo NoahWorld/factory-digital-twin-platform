@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { errorMessage, request } from "../api";
 import {
   dataSourcesPath,
+  sourceTypeLabel,
   type DataSourceListResponse,
   type ProjectDataSource,
 } from "../data-sources";
@@ -55,11 +56,6 @@ const draftFromBinding = (
   unit: binding.unit ?? "",
   staleAfterSeconds: String(binding.staleAfterSeconds),
 });
-
-const sourceTypeLabel = (
-  source: ProjectDataSource,
-): string =>
-  source.sourceType === "rest_polling" ? "REST" : "WebSocket";
 
 const valueTypeLabels: Record<MetricValueType, string> = {
   number: "数值",
@@ -263,7 +259,7 @@ export function AssetDataBindingSection({
 
           {dataSources.length === 0 ? (
             <div className="model-inspection-warning">
-              项目还没有数据源。请先返回画布，在“数据源”中创建 REST 或 WebSocket 连接配置。
+              项目还没有数据源。请先返回画布，在“数据源”中创建连接并测试字段。
             </div>
           ) : (
             <form className="asset-data-binding-form" onSubmit={(event) => void save(event)}>
@@ -285,7 +281,7 @@ export function AssetDataBindingSection({
                   <option value="">请选择数据源</option>
                   {dataSources.map((source) => (
                     <option key={source.id} value={source.id}>
-                      {source.name} · {sourceTypeLabel(source)}
+                      {source.name} · {sourceTypeLabel[source.sourceType]}
                     </option>
                   ))}
                 </Select>
@@ -300,7 +296,7 @@ export function AssetDataBindingSection({
                     ...current,
                     metricKey: event.target.value,
                   }))}
-                  pattern="[A-Za-z][A-Za-z0-9._:-]*"
+                  pattern={"[A-Za-z][A-Za-z0-9._:\\-]*"}
                   placeholder="例如：temperature"
                   required
                   value={draft.metricKey}

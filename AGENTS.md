@@ -10,6 +10,7 @@
 
 - SMT 集成开发按用户指定在 `integrated_Plant` 分支进行。入口为平台首页「SMT 仿真」和 `#/plant-demo`。仅使用自制模型。本地计算、Plant 仿真输出、现场采集必须明确区分。
 - 工位与计时口径以 `apps/web/src/plant/line.ts` 为准。模型使用带内容哈希的自包含 GLB，平台复用原有模型加载器。设备 ID、生成方式、验证命令和 Windows 阶段交接见 [SMT 产线演示](docs/plant-demo.md)。
+- [SMT-U2 离线折返线](scripts/plant-demo/local-c1/u2/README.md) 单独生成到仓库外，横移接驳与返程计时见同目录 `line.mjs`。保留原有直线案例，离线包不连接桥接服务或真实设备。
 - Windows 中文 Plant 2606 的建模源码和集成回归脚本在同级私有仓库 `factory-digital-twin-simulation/scripts/plant-demo/plant/`。前端单元测试保留在本仓库。只在交接包 `work/` 下生成和复跑独立演示模型，保留客户原件和已有工作副本。模型、测试数据、运行导出和截图留在产品仓库外。
 - 新启动优先选用 `work/SMT-Workshop/SMT_Demo.spp`，缺失时沿用原版。切换已验收模型需要同步核对 Worker 的固定摘要、同批基准和采集构图。保留正在使用的会话和模型。
 - 浏览器和 Node 24 的班次报告共用 `study.ts` 与 `studyReport.ts`。完整实时班次自动生成同目录的 `SMT-Validation.html`。按模型摘要、版本、CSV 和整点核对离线基准，缺少可靠对照时仅报告本班。不得将浏览器推演用于补全 Plant 结果。
@@ -66,7 +67,7 @@
 - GLB/GLTF 模型导入、校验、浏览、对象选中/高亮、区域分组和镜头定位。
 - 新建项目时显式选择 2D 或 3D：2D 继续使用原有画布与模板；3D 使用独立场景、模型积木、资产绑定、预览与后续发布工作区。
 - 预制工厂模板：总览、产线、设备详情、能耗、告警。
-- REST 轮询与 WebSocket 数据接入，以及 2D/3D 基于同一资产的联动。
+- REST、WebSocket、MQTT 与 PostgreSQL JDBC 数据接入，以及 2D/3D 基于同一资产的联动。
 
 首期明确不做：
 
@@ -102,7 +103,8 @@
 - 浏览器只能访问项目配置和经过标准化、授权后的数据；客户 API 密钥、Cookie、令牌、内网地址不得下发到浏览器或提交到 Git。
 - 统一数据事件至少包含 `assetId`、`timestamp` 与 `values`。字段定义必须有类型、单位、枚举/阈值和数据陈旧时间。
 - REST 必须配置超时、频率限制、失败上下文和陈旧数据标记；WebSocket 必须有连接状态、心跳、订阅恢复和有界退避重连。
-- 项目级数据源保存经过校验的 REST 轮询或 WebSocket 连接元数据；REST 可保存源数据时间戳的 JSON 路径，用于识别 HTTP 正常但数据停止更新。URL 禁止内嵌用户名、密码或常见敏感查询参数，认证只能保存服务端 `credentialRef`。既有 Worker 仅有用于 P1 本地竖切验证的按资产 REST 即时采集端点；它必须由 `RUNTIME_POLLING_ENABLED=true` 显式开启，并且只允许访问 `RUNTIME_ALLOWED_HOSTS` 白名单中的主机。Worker 的 WebSocket 执行、凭据解析、生产级调度、限流和集中状态缓存尚未实现。新增 Java 实现有独立 REST collector、Valkey 最新态/短期增量流和浏览器 WebSocket，采集使用 `RUNTIME_ALLOWED_ORIGINS` 明确允许的来源；上游 WebSocket 与凭据解析仍未实现。现有前端尚未改为项目级 WS 订阅，界面不得把待实现能力宣称为可用。
+- 项目级数据源保存经过校验的 REST、WebSocket、MQTT 或 PostgreSQL JDBC 连接元数据；REST 可保存源数据时间戳的 JSON 路径，用于识别 HTTP 正常但数据停止更新。URL 禁止内嵌用户名、密码或常见敏感查询参数，认证只能保存服务端 `credentialRef`。既有 Worker 仅有用于 P1 本地竖切验证的按资产 REST 即时采集端点；它必须由 `RUNTIME_POLLING_ENABLED=true` 显式开启，并且只允许访问 `RUNTIME_ALLOWED_HOSTS` 白名单中的主机。Worker 的 WebSocket 执行、凭据解析、生产级调度、限流和集中状态缓存尚未实现。Java collector 支持 REST、MQTT、PostgreSQL JDBC 和 Valkey 最新态/短期增量流。REST 的来源使用 `RUNTIME_ALLOWED_ORIGINS`。项目数据源的上游 WebSocket 尚未实现。现有前端尚未改为项目级 WS 订阅，界面不得把待实现能力宣称为可用。
+- 工业数据源仅通过独立 Java 服务访问。项目数据源以 `apps/web/src/data-sources.ts` 的 DataSourceInput 为契约源，模型动作以 `shared/twin-drive.ts` 为准，变更后执行 `pnpm backend:contracts` 和 `pnpm backend:contracts:check`。MQTT 精确主题和 JDBC 单行 PostgreSQL 只读视图均需 `TWIN_SOURCE_PROFILES` 精确匹配租户、项目、授权名、URL 及资源。只读用户隐藏连接详情，账号口令仅在服务端。二维按周期取样，三维 MQTT 保持订阅，详见 [工业数据源](docs/industrial-sources.md)。
 - 本地 REST 竖切对每次请求执行超时、拒绝重定向、256 KiB 响应体上限和严格 JSON 字段/类型校验；配置源时间戳路径后，以同一数据源映射中最短的 `staleAfterSeconds` 判定陈旧，超过 5 分钟的未来时间戳视为上游时钟错误。已保存 REST 数据源的连接测试仅允许项目编辑者执行，必须复用相同的运行开关、主机白名单、超时、重定向与响应体限制；字段发现只返回最多 200 个标量路径，递归深度最多 8 层、每个数组最多检查前 10 项，禁止把整份上游 JSON 持久化或写入画布。采集和测试的成功与失败必须记录 `requestId`、项目、耗时及错误码；按资产采集还必须记录资产上下文。运行态仅保留最后一次成功快照用于诊断，请求失败必须立即标记“失联”，时间戳过期必须标记“数据陈旧”，并明确说明旧值不是当前实时值。
 - 真实数据错误、字段映射失败和设备失联必须被明确展示和记录；不得用假数据、空数据或“正常状态”掩盖。
 - Mock/Excel 数据只用于演示和联调，运行界面必须明确标为模拟数据。
@@ -160,6 +162,8 @@
 - Java 后端的发布版本由 Flyway `V4__meshopt_publications.sql` 建立不可变快照，覆盖已保存的 2D/3D 文档、关联项目、资产与资源引用；创建前核对草稿哈希和资源内容，激活及回滚使用当前指针修订版并记录审计。固定版本运行页必须读取对应快照，不得回读最新草稿；资源被发布引用后不可删除。实时指标按快照中的数据源与映射配置采集，仍是实时数据，不属于静态快照内容。此版本快照与 `V7__project_publications.sql` 的公开分享链接是独立功能，后者读取项目当前已保存内容。
 
 ## 模型与性能规则
+
+- 本地 Java API 可用 [线上模型配置](./deploy/local/online-models/README.md) 只读接入 MinIO。启用后，资源库、独立 3D 模型库和 2D 模型组件用 `modelCatalog` 统一筛选 `source=online` 的模型。保留完整元数据供旧场景解析。线上为空或不可用时不得切换到本地候选。回归运行 `node --test apps/web/tests/model-catalog.test.mjs` 和线上模型目录的 Python 单元测试。
 
 - Java 模型资源可生成独立的 Meshopt GLB 版本，源模型保留且不能在派生版本存在时删除。压缩产物必须保留 glTF 解码兼容性和来源 SHA-256，失败显式返回错误；Worker 源码位于 `apps/backend/meshopt/src`，提交的 `worker.mjs` 用该目录内的 `npm ci && npm run build` 再生成。容器必须携带 Node 与该 Worker，压缩端点不能静默降级为原始模型。
 - 内置公开样例使用 `shared/builtin-models.ts` 的固定 ID 白名单，包括 `builtin:aqua-helix-hd-v1` 及 `shared/workshop-models.ts` 中的 21 类当前车间模型（地坪 v3，其余 v2）、`shared/workshop-models-v1.ts` 保留的 13 类初版模型，以及 `shared/workshop-models-legacy.ts` 保留的 v2 地坪。模型保存在 `apps/web/public/models/`，GLB 文件名含内容哈希；画布仍只保存 ID，API 在项目授权后认可该白名单。未知内置 ID 必须报错，禁止将任意 URL 当作内置模型。此静态分发仅适用于项目自带的公开演示资产；用户上传继续使用原有项目归属、权限、大小检查和 R2 流程。样例源文件和生成说明见 `demo-assets/aqua-helix-hd/README.md` 与 `demo-assets/workshop-kit/README.md`。

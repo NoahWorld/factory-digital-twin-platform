@@ -147,6 +147,7 @@ services:
     environment:
       <<: *app-env
       TWIN_MODE: worker
+      TWIN_SOURCE_PROFILES: ""
       PORT: 21082
       JAVA_TOOL_OPTIONS: '-Xmx384m -XX:+ExitOnOutOfMemoryError'
 

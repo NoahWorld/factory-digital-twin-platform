@@ -1,3 +1,5 @@
+import type { DataSourceType } from "../data-sources";
+
 export type MetricValueType = "number" | "string" | "boolean" | "timestamp";
 
 export type AssetDataBinding = {
@@ -5,7 +7,7 @@ export type AssetDataBinding = {
   assetRecordId: string;
   dataSourceId: string;
   dataSourceName: string;
-  dataSourceType: "rest_polling" | "websocket";
+  dataSourceType: DataSourceType;
   metricKey: string;
   sourcePath: string;
   valueType: MetricValueType;

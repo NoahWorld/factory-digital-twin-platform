@@ -1,17 +1,19 @@
 import { useNotifications } from "./components/NotificationProvider";
 import { Select } from "./components/Select";
-import { useEffect, useState, type FormEvent } from "react";
-import { errorMessage, request, UserFacingError } from "./api";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { errorMessage, request } from "./api";
+import { draftFromSource, draftPayload, emptyDraft, type DataSourceDraft } from "./data-source-draft";
+import { checkedProbe, startDataSourceProbe } from "./data-source-probe";
 import {
   dataSourceProbePath,
   dataSourcePath,
   dataSourcesPath,
+  sourceTypeLabel,
   type DataSourceListResponse,
   type DataSourceResponse,
   type DataSourceType,
   type ProjectDataSource,
-  type RestDataSourceProbe,
-  type RestDataSourceProbeResponse,
+  type DataSourceProbe,
 } from "./data-sources";
 
 type DataSourcePanelProps = {
@@ -20,66 +22,11 @@ type DataSourcePanelProps = {
   projectId: string;
 };
 
-type DataSourceDraft = {
-  id: string | null;
-  sourceType: DataSourceType;
-  name: string;
-  url: string;
-  intervalSeconds: string;
-  timeoutMs: string;
-  timestampPath: string;
-  heartbeatSeconds: string;
-  reconnectMaxSeconds: string;
-  credentialRef: string;
-};
-
-const emptyDraft = (): DataSourceDraft => ({
-  id: null,
-  sourceType: "rest_polling",
-  name: "",
-  url: "",
-  intervalSeconds: "10",
-  timeoutMs: "5000",
-  timestampPath: "",
-  heartbeatSeconds: "30",
-  reconnectMaxSeconds: "60",
-  credentialRef: "",
-});
-
-const draftFromSource = (source: ProjectDataSource): DataSourceDraft => ({
-  id: source.id,
-  sourceType: source.sourceType,
-  name: source.name,
-  url: source.config.url,
-  intervalSeconds: source.sourceType === "rest_polling"
-    ? String(source.config.intervalSeconds)
-    : "10",
-  timeoutMs: source.sourceType === "rest_polling"
-    ? String(source.config.timeoutMs)
-    : "5000",
-  timestampPath: source.sourceType === "rest_polling"
-    ? source.config.timestampPath ?? ""
-    : "",
-  heartbeatSeconds: source.sourceType === "websocket"
-    ? String(source.config.heartbeatSeconds)
-    : "30",
-  reconnectMaxSeconds: source.sourceType === "websocket"
-    ? String(source.config.reconnectMaxSeconds)
-    : "60",
-  credentialRef: source.config.credentialRef ?? "",
-});
-
-const sourceTypeLabel: Record<DataSourceType, string> = {
-  rest_polling: "REST 轮询",
-  websocket: "WebSocket",
-};
-
-const requiredInteger = (value: string, label: string): number => {
-  const parsed = Number(value);
-  if (!Number.isInteger(parsed)) {
-    throw new UserFacingError(`${label}必须是整数。`);
-  }
-  return parsed;
+const sourceAddresses: Record<DataSourceType, { label: string; example: string }> = {
+  rest_polling: { label: "HTTP(S) 地址", example: "https://gateway.local/api/equipment/state" },
+  websocket: { label: "WS(S) 地址", example: "ws://gateway.local/realtime" },
+  mqtt: { label: "MQTT 地址", example: "mqtts://gateway.example:8883" },
+  jdbc: { label: "JDBC 地址", example: "jdbc:postgresql://db.example:5432/factory" },
 };
 
 const draftsMatch = (left: DataSourceDraft, right: DataSourceDraft): boolean =>
@@ -105,13 +52,18 @@ export function DataSourcePanel({
   const [loadError, setLoadError] = useState<string | null>(null);
   const notify = useNotifications();
   const [saving, setSaving] = useState(false);
-  const [probing, setProbing] = useState(false);
-  const [probeResult, setProbeResult] = useState<RestDataSourceProbe | null>(null);
-  const [draft, setDraft] = useState<DataSourceDraft>(emptyDraft);
+  const [probeMode, setProbeMode] = useState<"test" | "preview" | null>(null);
+  const [probeResult, setProbeResult] = useState<DataSourceProbe | null>(null);
+  const [probeError, setProbeError] = useState<string | null>(null);
+  const [draft, updateDraft] = useState<DataSourceDraft>(emptyDraft);
+  const formHeading = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  const setDraft: typeof updateDraft = (next) => {
+    setProbeMode(null);
     setProbeResult(null);
-  }, [draft]);
+    setProbeError(null);
+    updateDraft(next);
+  };
 
   useEffect(() => {
     let active = true;
@@ -140,57 +92,19 @@ export function DataSourcePanel({
     setDraft(emptyDraft());
   };
 
-  const probeSource = async () => {
-    if (!draft.id || draft.sourceType !== "rest_polling" || probing) return;
-    setProbing(true);
-    setProbeResult(null);
-    try {
-      const result = await request<RestDataSourceProbeResponse>(
-        dataSourceProbePath(projectId, draft.id),
-        { method: "POST" },
-      );
-      setProbeResult(result.probe);
-    } catch (reason) {
-      notify.error(reason);
-    } finally {
-      setProbing(false);
-    }
-  };
-
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!editable || saving || loading || loadError) return;
+    if (!editable || saving || loading || loadError || probeMode) return;
 
     setSaving(true);
     try {
-      const config = draft.sourceType === "rest_polling"
-        ? {
-            url: draft.url,
-            intervalSeconds: requiredInteger(draft.intervalSeconds, "轮询周期"),
-            timeoutMs: requiredInteger(draft.timeoutMs, "请求超时"),
-            timestampPath: draft.timestampPath || null,
-            credentialRef: draft.credentialRef || null,
-          }
-        : {
-            url: draft.url,
-            heartbeatSeconds: requiredInteger(draft.heartbeatSeconds, "心跳周期"),
-            reconnectMaxSeconds: requiredInteger(
-              draft.reconnectMaxSeconds,
-              "最大重连间隔",
-            ),
-            credentialRef: draft.credentialRef || null,
-          };
       const result = await request<DataSourceResponse>(
         draft.id
           ? dataSourcePath(projectId, draft.id)
           : dataSourcesPath(projectId),
         {
           method: draft.id ? "PATCH" : "POST",
-          body: JSON.stringify({
-            sourceType: draft.sourceType,
-            name: draft.name,
-            config,
-          }),
+          body: JSON.stringify(draftPayload(draft)),
         },
       );
       setDataSources((current) => [
@@ -213,14 +127,46 @@ export function DataSourcePanel({
   const hasUnsavedChanges = selectedSource
     ? !draftsMatch(draft, draftFromSource(selectedSource))
     : false;
-  const probeDisabled = formDisabled
-    || probing
-    || draft.sourceType !== "rest_polling"
-    || !draft.id
-    || hasUnsavedChanges;
+  const authorizedSource = draft.sourceType === "mqtt" || draft.sourceType === "jdbc";
+  const previewing = probeMode === "preview";
+  const probeDisabled = formDisabled || probeMode !== null || !selectedSource
+    || selectedSource.sourceType === "websocket" || hasUnsavedChanges;
+
+  useEffect(() => {
+    if (selectedSource) formHeading.current?.scrollIntoView({ block: "nearest" });
+  }, [selectedSource]);
+
+  const probeSource = (mode: "test" | "preview") => {
+    setProbeResult(null);
+    setProbeError(null);
+    setProbeMode(mode);
+  };
+
+  useEffect(() => {
+    if (!probeMode || !selectedSource || selectedSource.sourceType === "websocket") return;
+    if (!editable) {
+      setProbeMode(null);
+      setProbeResult(null);
+      return;
+    }
+    const path = dataSourceProbePath(projectId, selectedSource.id);
+    return startDataSourceProbe({
+      intervalSeconds: probeMode === "preview" ? selectedSource.config.intervalSeconds : undefined,
+      load: async (signal) => checkedProbe(await request<unknown>(path, { method: "POST", signal }), selectedSource),
+      onResult: (probe) => {
+        setProbeResult(probe);
+        if (probeMode === "test") setProbeMode(null);
+      },
+      onError: (reason) => {
+        setProbeMode(null);
+        setProbeResult(null);
+        setProbeError(errorMessage(reason));
+      },
+    });
+  }, [editable, probeMode, projectId, selectedSource]);
 
   return (
-    <div aria-modal="true" className="data-source-panel-backdrop" role="dialog">
+    <div aria-label="项目数据源" aria-modal="true" className="data-source-panel-backdrop" role="dialog">
       <section className="data-source-panel">
         <header className="data-source-panel-header">
           <div>
@@ -279,25 +225,93 @@ export function DataSourcePanel({
           </aside>
 
           <form className="data-source-form" onSubmit={(event) => void save(event)}>
-            <div className="data-source-form-heading">
+            <div className="data-source-form-heading" ref={formHeading}>
               <div>
                 <span>{draft.id ? "Edit connection" : "New connection"}</span>
                 <h3>{draft.id ? "编辑数据源" : "新建数据源"}</h3>
               </div>
               <div className="data-source-test-actions">
-                <button
-                  className="secondary-button"
-                  disabled={probeDisabled}
-                  onClick={() => void probeSource()}
-                  type="button"
-                >
-                  {probing ? "测试中…" : "测试连接并发现字段"}
-                </button>
-                {draft.id && hasUnsavedChanges ? <small>请先保存修改</small> : null}
-                {draft.sourceType === "websocket" ? <small>WebSocket 执行尚未开放</small> : null}
+                {draft.sourceType === "websocket" ? <small>WebSocket 执行尚未开放</small> : (
+                  <>
+                    <div className="data-source-probe-buttons">
+                      <button
+                        className="secondary-button"
+                        disabled={probeDisabled}
+                        onClick={() => probeSource("test")}
+                        type="button"
+                      >
+                        {probeMode === "test" ? "测试中…" : "测试连接并发现字段"}
+                      </button>
+                      <button
+                        className="secondary-button"
+                        disabled={!previewing && probeDisabled}
+                        onClick={() => previewing ? setProbeMode(null) : probeSource("preview")}
+                        type="button"
+                      >
+                        {previewing ? "停止预览" : "持续预览"}
+                      </button>
+                    </div>
+                    {editable && (!draft.id || hasUnsavedChanges) ? <small>保存后可测试连接和预览</small> : null}
+                    {previewing && !probeResult ? <small role="status">正在采集数据…</small> : null}
+                  </>
+                )}
               </div>
             </div>
 
+            {probeError ? (
+              <div className="data-source-probe-error" role="alert">
+                <strong>数据采集失败</strong>
+                <p>{probeError}</p>
+              </div>
+            ) : null}
+            {probeResult ? (
+              <section className="data-source-probe-result" aria-label="数据源测试结果">
+                <header>
+                  <div>
+                    <span>{previewing ? "Live preview" : "Connection verified"}</span>
+                    <strong>采集成功，已发现 {probeResult.fields.length} 个标量字段</strong>
+                  </div>
+                  <em>{previewing ? `采集间隔 ${draft.intervalSeconds} 秒` : "最近一次采样"}</em>
+                </header>
+                <dl>
+                  <div><dt>请求耗时</dt><dd>{probeResult.durationMs} ms</dd></div>
+                  <div><dt>响应大小</dt><dd>{formatBytes(probeResult.responseBytes)}</dd></div>
+                  <div><dt>采集时间</dt><dd>{new Date(probeResult.collectedAt).toLocaleTimeString("zh-CN", { hour12: false })}</dd></div>
+                  <div>
+                    <dt>源数据时间</dt>
+                    <dd>
+                      {probeResult.sourceTimestamp
+                        ? new Date(probeResult.sourceTimestamp).toLocaleString("zh-CN", { hour12: false })
+                          + (probeResult.sourceAgeSeconds === null ? "" : probeResult.sourceAgeSeconds < 0
+                            ? `（超前 ${-probeResult.sourceAgeSeconds} 秒）` : `（采集时已过 ${probeResult.sourceAgeSeconds} 秒）`)
+                        : "未配置时间戳路径"}
+                    </dd>
+                  </div>
+                </dl>
+                <div className="data-source-discovered-heading">
+                  <strong>可映射字段</strong>
+                  <span>复制下列 JSON 路径到资产指标映射</span>
+                </div>
+                {probeResult.fields.length > 0 ? (
+                  <div className="data-source-discovered-fields">
+                    {probeResult.fields.map((field) => (
+                      <div key={field.path}>
+                        <code title={field.path}>{field.path}</code>
+                        <span>{field.valueType}</span>
+                        <strong title={formatSample(field.sample)}>{formatSample(field.sample)}</strong>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="data-source-discovered-empty">响应中没有可映射的标量字段。</p>
+                )}
+                {probeResult.fieldsTruncated ? (
+                  <p className="data-source-discovered-warning">
+                    响应字段过多或嵌套过深，仅展示前 {probeResult.fields.length} 个可安全映射的字段。
+                  </p>
+                ) : null}
+              </section>
+            ) : null}
             <div className="data-source-form-grid">
               <label>
                 <span>数据源名称</span>
@@ -318,39 +332,65 @@ export function DataSourcePanel({
                 <Select
                   disabled={formDisabled}
                   onValueChange={(value) => setDraft((current) => ({
-                    ...current,
+                    ...emptyDraft(),
+                    id: current.id,
+                    name: current.name,
                     sourceType: value as DataSourceType,
-                    url: "",
                   }))}
                   value={draft.sourceType}
                 >
-                  <option value="rest_polling">REST 轮询</option>
-                  <option value="websocket">WebSocket</option>
+                  {Object.entries(sourceTypeLabel).map(([type, label]) => (
+                    <option key={type} value={type}>{label}</option>
+                  ))}
                 </Select>
               </label>
               <label className="is-wide">
-                <span>{draft.sourceType === "rest_polling" ? "HTTP(S) 地址" : "WS(S) 地址"}</span>
+                <span>{sourceAddresses[draft.sourceType].label}</span>
                 <input
                   disabled={formDisabled}
+                  autoComplete="off"
                   maxLength={2048}
                   onChange={(event) => setDraft((current) => ({
                     ...current,
                     url: event.target.value,
                   }))}
-                  placeholder={
-                    draft.sourceType === "rest_polling"
-                      ? "http://gateway.local/api/equipment/state"
-                      : "ws://gateway.local/realtime"
-                  }
+                  placeholder={sourceAddresses[draft.sourceType].example}
                   required
                   type="url"
                   value={draft.url}
                 />
               </label>
-              {draft.sourceType === "rest_polling" ? (
+              {draft.sourceType === "mqtt" ? (
+                <label className="is-wide">
+                  <span>MQTT 主题</span>
+                  <input
+                    disabled={formDisabled}
+                    maxLength={200}
+                    onChange={(event) => setDraft((current) => ({ ...current, topic: event.target.value }))}
+                    placeholder="factory/line01/status"
+                    required
+                    value={draft.topic}
+                  />
+                  <small>仅支持单个精确主题，不支持共享订阅及 +、# 通配符。</small>
+                </label>
+              ) : null}
+              {draft.sourceType === "jdbc" ? (
+                <label className="is-wide">
+                  <span>只读视图（模式名.视图名）</span>
+                  <input
+                    disabled={formDisabled}
+                    maxLength={127}
+                    onChange={(event) => setDraft((current) => ({ ...current, view: event.target.value }))}
+                    placeholder="public.station_state"
+                    required
+                    value={draft.view}
+                  />
+                </label>
+              ) : null}
+              {draft.sourceType !== "websocket" ? (
                 <>
                   <label>
-                    <span>轮询周期（秒）</span>
+                    <span>采集周期（秒）</span>
                     <input
                       disabled={formDisabled}
                       max={3600}
@@ -368,14 +408,14 @@ export function DataSourcePanel({
                     <span>请求超时（毫秒）</span>
                     <input
                       disabled={formDisabled}
-                      max={30000}
+                      max={authorizedSource ? 15000 : 30000}
                       min={500}
                       onChange={(event) => setDraft((current) => ({
                         ...current,
                         timeoutMs: event.target.value,
                       }))}
                       required
-                      step={100}
+                      step={authorizedSource ? 1 : 100}
                       type="number"
                       value={draft.timeoutMs}
                     />
@@ -392,7 +432,7 @@ export function DataSourcePanel({
                       placeholder="例如：$.timestamp"
                       value={draft.timestampPath}
                     />
-                    <small>用于识别接口仍返回 200、但现场数据已停止更新的情况。</small>
+                    <small>填写源数据的时间戳路径，可识别采集成功但数据已停止更新的情况。</small>
                   </label>
                 </>
               ) : (
@@ -430,80 +470,35 @@ export function DataSourcePanel({
                 </>
               )}
               <label className="is-wide">
-                <span>服务端凭据引用（可选）</span>
+                <span>{authorizedSource ? "服务端连接授权名" : "服务端凭据引用（可选）"}</span>
                 <input
                   autoComplete="off"
                   disabled={formDisabled}
-                  maxLength={120}
+                  maxLength={authorizedSource ? 64 : 120}
                   onChange={(event) => setDraft((current) => ({
                     ...current,
                     credentialRef: event.target.value,
                   }))}
-                  pattern="[A-Za-z0-9][A-Za-z0-9._:-]*"
-                  placeholder="例如：factory-a-api"
+                  pattern={authorizedSource ? undefined : "[A-Za-z0-9][A-Za-z0-9._:\\-]*"}
+                  required={authorizedSource}
+                  placeholder={authorizedSource ? "例如：factory-line01" : "例如：factory-a-api"}
                   value={draft.credentialRef}
                 />
               </label>
             </div>
 
             <div className="data-source-security-note">
-              <strong>凭据不会保存在这里</strong>
-              <p>
-                账号、Token 与 API Key 必须由服务端密钥存储按引用提供，不能写进 URL、前端配置或 Git。
-              </p>
+              <strong>{authorizedSource ? "使用服务端已授权的连接" : "凭据由服务端管理"}</strong>
+              <p>{authorizedSource
+                ? "请向管理员获取与该地址匹配的连接授权名。地址中不能包含账号、密码或查询参数。"
+                : "请使用服务端凭据引用，不要在地址中填写账号、密码、Token 或 API Key。"}</p>
             </div>
 
-            {probeResult ? (
-              <section className="data-source-probe-result" aria-label="数据源测试结果">
-                <header>
-                  <div>
-                    <span>Connection verified</span>
-                    <strong>连接成功，已发现 {probeResult.fields.length} 个标量字段</strong>
-                  </div>
-                  <em>● 可访问</em>
-                </header>
-                <dl>
-                  <div><dt>请求耗时</dt><dd>{probeResult.durationMs} ms</dd></div>
-                  <div><dt>响应大小</dt><dd>{formatBytes(probeResult.responseBytes)}</dd></div>
-                  <div><dt>采集时间</dt><dd>{new Date(probeResult.collectedAt).toLocaleTimeString("zh-CN", { hour12: false })}</dd></div>
-                  <div>
-                    <dt>源数据时间</dt>
-                    <dd>
-                      {probeResult.sourceTimestamp
-                        ? `${new Date(probeResult.sourceTimestamp).toLocaleString("zh-CN", { hour12: false })}（${probeResult.sourceAgeSeconds ?? 0} 秒前）`
-                        : "未配置时间戳路径"}
-                    </dd>
-                  </div>
-                </dl>
-                <div className="data-source-discovered-heading">
-                  <strong>可映射字段</strong>
-                  <span>复制下列 JSON 路径到资产指标映射</span>
-                </div>
-                {probeResult.fields.length > 0 ? (
-                  <div className="data-source-discovered-fields">
-                    {probeResult.fields.map((field) => (
-                      <div key={field.path}>
-                        <code>{field.path}</code>
-                        <span>{field.valueType}</span>
-                        <strong title={formatSample(field.sample)}>{formatSample(field.sample)}</strong>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="data-source-discovered-empty">响应中没有可映射的标量字段。</p>
-                )}
-                {probeResult.fieldsTruncated ? (
-                  <p className="data-source-discovered-warning">
-                    响应字段过多或嵌套过深，仅展示前 {probeResult.fields.length} 个可安全映射的字段。
-                  </p>
-                ) : null}
-              </section>
-            ) : null}
             {!editable ? <p className="data-source-readonly">当前项目只有查看权限。</p> : null}
             <footer>
               <button
                 className="primary-button"
-                disabled={formDisabled}
+                disabled={formDisabled || probeMode !== null}
                 type="submit"
               >
                 {saving ? "保存中…" : draft.id ? "保存修改" : "创建数据源"}

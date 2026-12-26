@@ -2,13 +2,13 @@
 
 ## 当前数据路径
 
-`业务 REST / WebSocket → Java 后端采集 → 授权项目快照 → 模型部件动作`。
+`REST / WebSocket / MQTT / JDBC → Java 后端采集 → 授权项目快照 → 模型部件动作`。
 
-“模拟业务”指测试接口没有实际生产业务指向。接口由 Java 后端真实生成并通过 HTTP / WebSocket 输出；模型使用接口中的观测值。浏览器仅对已收到的有效观测终点做显示补间，不生成观测值、不预测后续运动。旧“平台模拟数据”执行器、初值/速度控制、Topic 和模拟工序不再作为新配置入口。
+“模拟业务”指测试接口没有实际生产业务指向。接口由 Java 后端真实生成并通过 HTTP / WebSocket 输出；模型使用接口中的观测值。浏览器仅对已收到的有效观测终点做显示补间，不生成观测值、不预测后续运动。旧“平台模拟数据”执行器、初值/速度控制、模拟主题和模拟工序不再作为新配置入口。
 
 配置只需三步：
 
-1. **连接接口**：选择 REST 轮询或 WebSocket 订阅，填写地址，检查接口并读取字段。
+1. **连接接口**：选择 REST、WebSocket、MQTT 或 PostgreSQL JDBC，填写地址并读取字段。后两种需先完成 [服务端授权](industrial-sources.md)。
 2. **绑定动作**：选择返回字段、场景中的模型部件、移动/转动/显隐/姿态和方向。旋转中心、单位换算等放在高级设置。
 3. **检查效果**：启用并保存，订阅已保存版本，查看当前值和模型变化。草稿不会驱动模型。
 
@@ -44,14 +44,14 @@
 
 两个测试接口只提供无租户、无敏感信息的合成数据。配置可使用上述固定相对路径；后台映射至自己的固定 loopback 地址并发起实际 HTTP / WebSocket 请求，不能从请求 Host 推导采集地址。
 
-接入真实业务时，替换接口地址和字段路径即可保留模型动作。外部服务必须在管理员设置的 `RUNTIME_ALLOWED_ORIGINS` 精确来源白名单中；现有白名单不自动扩大。WebSocket 的 `ws/wss` 使用对应 `http/https` 来源校验。需要鉴权头、复杂协议或 PLC 的业务源仍需服务端专用适配器，不能把密钥塞入地址或订阅 JSON。
+接入真实业务时，替换接口地址和字段路径即可保留模型动作。外部 HTTP 或 WebSocket 服务必须在管理员设置的 `RUNTIME_ALLOWED_ORIGINS` 精确来源白名单中；现有白名单不自动扩大。WebSocket 的 `ws/wss` 使用对应 `http/https` 来源校验。需要鉴权头、复杂协议或 PLC 的业务源仍需服务端专用适配器，不能把密钥塞入地址或订阅 JSON。
 
 ## 接口和数据契约
 
 - 单一配置契约为 `shared/twin-drive.ts`，由 `pnpm backend:contracts` 生成 Java JSON Schema。
 - `GET /api/v1/projects/{id}/twin-drive` 返回独立配置 revision；`PUT` 使用 `{expectedRevision, config}`，与场景 revision 分开。
 - `POST /api/v1/projects/{id}/twin-drive/test-source` 使用 `{connection}`，需要项目编辑权限；实际读取接口并返回 `{timestamp,fields:[{path,type,value}]}`，不保存整份响应。
-- 新配置为 `source:"api"`，连接字段为 `protocol,url,timestampPath,intervalMs,timeoutMs`；WebSocket 可选 `subscribeMessage`。REST 间隔 200–60000 ms，超时 500–30000 ms。
+- 新配置为 `source:"api"`，连接字段为 `protocol,url,timestampPath,intervalMs,timeoutMs`；WebSocket 可选 `subscribeMessage`。MQTT 必填 `credentialRef`、`topic`，JDBC 必填 `credentialRef`、`view`。REST 间隔 200–60000 ms，超时 500–30000 ms。
 - 数据字段 `sourcePath` 支持 `agv.positionM`、`items[0].value` 或 `$.agv.positionM`；禁止表达式、原型路径与超出 8 层的路径。动作字段只接受有限数值或布尔值（false/true 为 0/1）；缺失字段、类型不符或越量程明确报错。
 - 点位可选 `valueLabels:[{value,label}]` 为离散业务状态提供中文名称，1–64 项，值为量程内唯一整数、名称为 1–120 个可读字符。预览仅显示后端实际反馈对应名称；未映射值显示未知状态，缺失、过期和断线分别提示，不生成或推进业务阶段。
 - 接口采样时间必须来自配置的时间字段，是 ISO-8601 字符串；不使用收包时间冒充源时间。超出未来五分钟的源时间拒绝，过期值不驱动模型。

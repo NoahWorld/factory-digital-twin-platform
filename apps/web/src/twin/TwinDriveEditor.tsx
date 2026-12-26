@@ -14,6 +14,7 @@ import { TwinBindingRemap } from "./TwinBindingRemap";
 import { TwinPoseFields } from "./TwinPoseFields";
 import { TwinModelTargetPicker, type TwinTargetPickerChange } from "./TwinModelTargetPicker";
 import { twinTargetLabel, twinTargetSearch } from "./twin-target-label";
+import { twinSourceLabel } from "./twin-source-preview";
 import "./twin-drive.css";
 
 const id = (prefix: string) => `${prefix}-${createUuid().slice(0, 8)}`;
@@ -91,7 +92,7 @@ function validateConfig(config: TwinDriveConfig, scene: StandaloneSceneDocument,
 }
 
 const primarySteps = [
-  { id: "source", label: "连接接口", hint: "填写 REST 或 WebSocket 地址" },
+  { id: "source", label: "连接接口", hint: "选择接入方式，读取接口字段" },
   { id: "bindings", label: "绑定动作", hint: "数据字段对应模型部件" },
   { id: "test", label: "检查效果", hint: "查看实际数据与模型动作" },
 ] as const;
@@ -118,7 +119,8 @@ export function TwinDriveEditor({ document, scene, catalog, projectName, onSaved
   const [tab, setTab] = useState<EditorTab>("source");
   const [bindingId, setBindingId] = useState(config.bindings[0]?.id ?? "");
   const [colliderId, setColliderId] = useState(config.colliders[0]?.id ?? "");
-  const [sourceFields, setSourceFields] = useState<TwinApiSourceTest["fields"]>([]);
+  const [sourceSample, setSourceSample] = useState<TwinApiSourceTest | null>(null);
+  const sourceFields = sourceSample?.fields ?? [];
   const connectionKey = JSON.stringify(config.connection);
   const selectableFields = sourceFields.filter(field => field.type === "number" || field.type === "boolean");
   const [saving, setSaving] = useState(false);
@@ -171,7 +173,7 @@ export function TwinDriveEditor({ document, scene, catalog, projectName, onSaved
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
-  useEffect(() => { setSourceFields([]); }, [connectionKey]);
+  useEffect(() => { setSourceSample(null); }, [document.projectId, connectionKey]);
   const save = async () => {
     if (saving || config.source !== "api" || errors.length || conflict || nativeConflict || jsonDirty || !document.editable) return;
     setSaving(true);
@@ -196,13 +198,14 @@ export function TwinDriveEditor({ document, scene, catalog, projectName, onSaved
       <div className="twin-section-heading"><span>{stepIndex >= 0 ? `步骤 ${stepIndex + 1} / ${primarySteps.length}` : "更多配置"}</span><h2>{section.label}</h2><p>{section.hint}</p></div>
       {tab === "test" ? <section className="twin-connection-test"><p className={dirty || conflict ? "twin-error" : "twin-readonly"}>{dirty || conflict ? "当前有未保存的修改。这里只测试已保存的配置。" : "正在检查已保存的接口与动作。修改配置后请保存，再检查效果。"}</p>{connectionTest}</section> : null}
       <fieldset className="twin-editor-body" disabled={!document.editable || saving}>
-        {tab === "source" ? <TwinSourceStep projectId={document.projectId} config={config} onChange={setConfig} onContinue={() => changeTab("bindings")} onInspect={result => setSourceFields(result?.fields ?? [])} /> : null}
+        {tab === "source" ? <TwinSourceStep projectId={document.projectId} config={config} onChange={setConfig} onContinue={() => changeTab("bindings")} onInspect={setSourceSample} /> : null}
         {tab === "bindings" && config.source === "api" ? <>
           <div className="twin-row"><label><span>选择动作</span><Select value={bindingId} onValueChange={setBindingId}><option value="">请选择动作</option>{config.bindings.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</Select></label><button className="secondary-button compact-button" type="button" disabled={config.points.length >= TWIN_DRIVE_LIMITS.points || config.bindings.length >= TWIN_DRIVE_LIMITS.bindings} onClick={() => {
             const nextPoint = id("point"); const nextId = id("motion");
             setConfig({ ...config, points: [...config.points, { id: nextPoint, label: "新动作数据", assetId: "", metricKey: nextPoint, sourcePath: "", unit: "m", min: 0, max: 10, initialValue: 0, maxSpeed: 1, staleAfterMs: 3000 }], bindings: [...config.bindings, { id: nextId, label: "新部件动作", pointId: nextPoint, target: emptyTarget(), parentBindingId: null, useNodeRestPose: true, kind: "translation", axis: [1, 0, 0], pivot: [0, 0, 0], valueScale: 1, valueOffset: 0, poses: [] }] }); setBindingId(nextId);
           }}>＋ 添加动作</button></div>
           {binding ? <section className="twin-card"><TextField label="动作名称" value={binding.label} placeholder="例如：小车沿轨道移动" onChange={(label) => patchBinding({ label })} />
+            {sourceSample ? <p className="twin-help">{twinSourceLabel(config.connection)} · 字段值来自上次检查，采样时间 {new Date(sourceSample.timestamp).toLocaleString()}</p> : null}
             {point ? <div className="twin-action-data"><div className="twin-fields">
               {selectableFields.length ? <>
                 <label className="twin-wide"><span>数据字段</span><Select value={point.sourcePath ?? ""} onValueChange={(sourcePath) => patchPoint({ sourcePath })}><option value="">请选择字段</option>{point.sourcePath && !selectableFields.some(field => field.path === point.sourcePath) ? <option value={point.sourcePath}>{point.sourcePath}（手动填写）</option> : null}{selectableFields.map(field => <option key={field.path} value={field.path}>{field.path} · {String(field.value)}</option>)}</Select></label>

@@ -1,0 +1,7 @@
+# Optional local API override. Leaves storage, authentication and project data untouched.
+services:
+  api:
+    image: factory-twin-backend:integrated-plant-online
+    environment:
+      TWIN_ONLINE_MODELS_TENANT: local
+      TWIN_ONLINE_MODELS_TOKEN: ${TWIN_ONLINE_MODELS_TOKEN:?Set the local read bridge token}

@@ -1,4 +1,6 @@
 import { useCanDelete } from "../auth/DeletionPermission";
+import { modelCatalog } from "../canvas/model-catalog";
+import { ModelFolderSelect } from "../canvas/ModelFolderSelect";
 import { ModelAssetThumbnail } from "../canvas/ModelAssetThumbnail";
 import { Select } from "../components/Select";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
@@ -71,17 +73,19 @@ type ResourceItem =
   | { kind: "image"; asset: ImageAsset }
   | { kind: "video" | "audio"; asset: MediaAsset };
 
-const readResourceItems = async (projectId: string): Promise<ResourceItem[]> => {
+const readResourceItems = async (projectId: string) => {
   const [models, images, media] = await Promise.all([
     request<ModelAssetListResponse>(modelAssetsPath(projectId)),
     request<ImageAssetListResponse>(imageAssetsPath(projectId)),
     request<MediaAssetListResponse>(mediaAssetsPath(projectId)),
   ]);
-  return [
-    ...models.modelAssets.map((asset): ResourceItem => ({ kind: "model", asset })),
-    ...images.imageAssets.map((asset): ResourceItem => ({ kind: "image", asset })),
-    ...media.mediaAssets.map((asset): ResourceItem => ({ kind: asset.mediaType, asset })),
-  ];
+  return {
+    models,
+    otherItems: [
+      ...images.imageAssets.map((asset): ResourceItem => ({ kind: "image", asset })),
+      ...media.mediaAssets.map((asset): ResourceItem => ({ kind: asset.mediaType, asset })),
+    ],
+  };
 };
 
 const filterLabels: Array<{ id: ResourceKind; label: string }> = [
@@ -266,7 +270,13 @@ export function ResourcesPage({
   const canDelete = useCanDelete();
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [filter, setFilter] = useState<ResourceKind>("model");
-  const [items, setItems] = useState<ResourceItem[]>([]);
+  const [resources, setResources] = useState<Awaited<ReturnType<typeof readResourceItems>> | null>(null);
+  const [folder, setFolder] = useState("");
+  const catalog = modelCatalog(resources?.models ?? { modelAssets: [] }, folder);
+  const items = [
+    ...catalog.choices.map((asset): ResourceItem => ({ kind: "model", asset })),
+    ...(resources?.otherItems ?? []),
+  ];
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [previewItem, setPreviewItem] = useState<ResourceItem | null>(null);
@@ -297,7 +307,7 @@ export function ResourcesPage({
 
   useEffect(() => {
     if (!selectedProjectId) {
-      setItems([]);
+      setResources(null);
       return;
     }
     let active = true;
@@ -306,7 +316,7 @@ export function ResourcesPage({
     setLoadError(null);
     void readResourceItems(selectedProjectId).then((resources) => {
       if (!active || loadId !== resourceLoadId.current) return;
-      setItems(resources);
+      setResources(resources);
     }).catch((reason) => {
       if (active && loadId === resourceLoadId.current) {
         setLoadError(errorMessage(reason));
@@ -356,7 +366,7 @@ export function ResourcesPage({
     try {
       const resources = await readResourceItems(selectedProjectId);
       if (isCurrentLoad()) {
-        setItems(resources);
+        setResources(resources);
         setLoadError(null);
       }
       notify[tone](message);
@@ -572,6 +582,8 @@ export function ResourcesPage({
             <span>资源所属项目</span>
             <Select value={selectedProjectId} onValueChange={(value) => {
               setSelectedProjectId(value);
+              setFolder("");
+              setResources(null);
               setPreviewItem(null);
               setDeleteItem(null);
               setBackgroundWizardOpen(false);
@@ -581,6 +593,12 @@ export function ResourcesPage({
               {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
             </Select>
           </label>
+          {filter === "model" && catalog.folders.length > 0 ? (
+            <label className="resource-project-select">
+              <span>线上模型目录</span>
+              <ModelFolderSelect catalog={catalog} onChange={setFolder} />
+            </label>
+          ) : null}
         </div>
       ) : null}
 
@@ -602,7 +620,7 @@ export function ResourcesPage({
                   type="button"
                 >
                   {option.label}
-                  <span>{items.filter((item) => item.kind === option.id).length}</span>
+                  <span>{option.id === "model" ? catalog.total : items.filter((item) => item.kind === option.id).length}</span>
                 </button>
               ))}
             </div>
@@ -612,7 +630,7 @@ export function ResourcesPage({
                 ["image", "上传图片", ".png,.jpg,.jpeg,.webp"],
                 ["video", "上传视频", ".mp4,.webm"],
                 ["audio", "上传音频", ".mp3,.wav,.ogg,.m4a,.aac"],
-              ] as const).map(([kind, label, accept]) => (
+              ] as const).filter(([kind]) => kind !== "model" || (resources && !catalog.online)).map(([kind, label, accept]) => (
                 <label className={`secondary-button ${!canEdit || uploadingKind !== null ? "is-disabled" : ""}`} key={kind}>
                   <span>{uploadingKind === kind ? "上传中…" : label}</span>
                   <input
@@ -630,14 +648,19 @@ export function ResourcesPage({
           {loadError ? <section className="state-card error-state"><h2>资源加载失败</h2><p>{loadError}</p></section> : null}
           {loading ? <section className="state-card"><p className="eyebrow">Loading</p><h2>正在加载资源…</h2></section> : null}
 
-          {!loading && !loadError && filteredItems.length === 0 ? (
+          {resources && !loading && !loadError && filteredItems.length === 0 && (filter === "model" && catalog.online ? (
+            catalog.error ? <section className="state-card error-state" role="alert"><h2>{catalog.error}</h2>
+              <button className="secondary-button" type="button" onClick={() => setReloadVersion((value) => value + 1)}>重新加载</button>
+            </section> : <section className="resource-empty"><h2>线上模型目录为空</h2></section>
+          ) : (
             <section className="resource-empty"><span aria-hidden="true">＋</span><h2>当前分类还没有资源</h2><p>{canEdit ? "可从右上角上传本地文件。" : "当前项目尚未提供此类资源。"}</p></section>
-          ) : null}
+          ))}
 
-          {!loading && filteredItems.length > 0 ? (
+          {!loading && !loadError && filteredItems.length > 0 ? (
             <div aria-label="资源列表" className="resource-grid">
               {filteredItems.map((item) => {
                 const systemResource = item.asset.source === "system";
+                const onlineModel = item.kind === "model" && item.asset.source === "online";
                 return (
                   <article className="resource-card" key={`${item.kind}:${item.asset.id}`}>
                     {item.kind === "model" ? <ResourceVisual item={item} projectId={selectedProjectId} onPreview={() => setPreviewItem(item)} /> : <button className="resource-card-preview" onClick={() => setPreviewItem(item)} type="button">
@@ -647,7 +670,9 @@ export function ResourcesPage({
                     <div className="resource-card-body">
                       <div className="resource-card-tags">
                         <span>{kindLabels[item.kind]}</span>
-                        {systemResource
+                        {onlineModel
+                          ? <span className="is-system">{item.asset.onlineFolder || "线上模型"}</span>
+                          : systemResource
                           ? <span className="is-system">系统内置</span>
                           : item.kind === "model" && item.asset.source === "scene-background"
                             ? <span className="is-generated">场景生成</span>
@@ -665,7 +690,7 @@ export function ResourcesPage({
                       </dl>
                       <footer>
                         <button className="secondary-button" onClick={() => setPreviewItem(item)} type="button">预览</button>
-                        {item.kind === "model" && canEdit && !systemResource && !item.asset.compression ? (
+                        {item.kind === "model" && canEdit && !systemResource && !onlineModel && !item.asset.compression ? (
                           <button className="secondary-button" disabled={compressingModelAssetId !== null}
                             onClick={() => void generateMeshopt(item.asset)} type="button">
                             {compressingModelAssetId === item.asset.id ? "压缩中…" : "生成 Meshopt 版本"}
@@ -681,7 +706,7 @@ export function ResourcesPage({
                             {generatingImageAssetId === item.asset.id ? "生成中…" : "生成背景"}
                           </button>
                         ) : null}
-                        <button
+                        {!onlineModel ? <button
                           className="resource-delete-button"
                           disabled={systemResource || !canEdit || !canDelete}
                           onClick={() => setDeleteItem(item)}
@@ -689,7 +714,7 @@ export function ResourcesPage({
                           type="button"
                         >
                           {systemResource ? "系统资源不可删除" : "删除"}
-                        </button>
+                        </button> : null}
                       </footer>
                     </div>
                   </article>

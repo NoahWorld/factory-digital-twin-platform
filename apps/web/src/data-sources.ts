@@ -1,5 +1,3 @@
-export type DataSourceType = "rest_polling" | "websocket";
-
 export type RestPollingConfig = {
   url: string;
   intervalSeconds: number;
@@ -15,23 +13,32 @@ export type WebSocketConfig = {
   credentialRef: string | null;
 };
 
-type ProjectDataSourceBase = {
+type AuthorizedPollingConfig = Omit<RestPollingConfig, "credentialRef"> & { credentialRef: string };
+export type MqttConfig = AuthorizedPollingConfig & { topic: string };
+export type JdbcConfig = AuthorizedPollingConfig & { view: string };
+
+export type MqttDataSourceInput = { name: string; sourceType: "mqtt"; config: MqttConfig };
+export type JdbcDataSourceInput = { name: string; sourceType: "jdbc"; config: JdbcConfig };
+export type DataSourceInput =
+  | { name: string; sourceType: "rest_polling"; config: RestPollingConfig }
+  | { name: string; sourceType: "websocket"; config: WebSocketConfig }
+  | MqttDataSourceInput
+  | JdbcDataSourceInput;
+
+export type DataSourceType = DataSourceInput["sourceType"];
+export const sourceTypeLabel: Record<DataSourceType, string> = {
+  rest_polling: "REST 轮询",
+  websocket: "WebSocket",
+  mqtt: "MQTT",
+  jdbc: "JDBC（PostgreSQL）",
+};
+
+export type ProjectDataSource = DataSourceInput & {
   id: string;
   projectId: string;
-  name: string;
   createdAt: string;
   updatedAt: string;
 };
-
-export type ProjectDataSource =
-  | ProjectDataSourceBase & {
-      sourceType: "rest_polling";
-      config: RestPollingConfig;
-    }
-  | ProjectDataSourceBase & {
-      sourceType: "websocket";
-      config: WebSocketConfig;
-    };
 
 export type DataSourceListResponse = {
   dataSources: ProjectDataSource[];
@@ -43,7 +50,7 @@ export type DataSourceResponse = {
   requestId: string;
 };
 
-export type RestDataSourceProbe = {
+export type DataSourceProbe = {
   dataSource: Pick<ProjectDataSource, "id" | "name" | "sourceType">;
   collectedAt: string;
   sourceTimestamp: string | null;
@@ -58,8 +65,8 @@ export type RestDataSourceProbe = {
   fieldsTruncated: boolean;
 };
 
-export type RestDataSourceProbeResponse = {
-  probe: RestDataSourceProbe;
+export type DataSourceProbeResponse = {
+  probe: DataSourceProbe;
   requestId: string;
 };
 
