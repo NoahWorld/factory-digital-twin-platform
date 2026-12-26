@@ -36,8 +36,7 @@ function Projects({ isAdmin, canCreate }: Props) {
   const queued = data?.projects.filter(item => item.status === "queued").at(-1);
   return <>
     <div className="pl-bar">
-      <div className="pl-heading"><h2>仿真项目 {data && <small>{data.projects.length}</small>}</h2>
-        <p>导入 Plant Simulation 工程，调整设备参数并对比仿真结果。</p></div>
+      <div className="pl-heading"><h2>仿真项目 {data && <small>{data.projects.length}</small>}</h2></div>
       <div className="pl-spacer" />
       <input type="search" value={query} placeholder="搜索项目或文件名" aria-label="搜索项目或文件名" onChange={e => setQuery(e.target.value)} />
       <button className="secondary-button" onClick={reload}>刷新</button>
@@ -53,14 +52,17 @@ function Projects({ isAdmin, canCreate }: Props) {
         <a href={open(project)} className="pl-entry">
           <div className="pl-actions"><span className="pl-file-icon">SPP</span><small>V{project.version}</small>
             <div className="pl-spacer" /><Status job={project} /></div>
-          <h3>{project.name}</h3><small>{project.fileName}</small>
+          <h3 title={project.fileName}>{project.name}</h3>
+          {project.fileName !== project.name + ".spp" && <small>{project.fileName}</small>}
         </a>
         <footer>
-          <time dateTime={project.createdAt}>更新于 {dateLabel(project)}</time>
+          <time dateTime={project.createdAt} title={dateLabel(project)}>{dateLabel(project).split(" ")[0]}</time>
           <div className="pl-spacer" />
           {canDelete && (isAdmin || project.projectRole === "owner") &&
             <button className="pl-remove" disabled={!!error} aria-label={"删除 " + project.name}
-              onClick={() => setAction({ type: "delete", project })}>删除</button>}
+              title="删除项目" onClick={() => setAction({ type: "delete", project })}>
+              <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true"><path d="M3 5h14M8 5V2.5h4V5M5 5l.8 12h8.4L15 5M8.5 8v6m3-6v6"/></svg>
+            </button>}
           <a href={open(project)}>{project.status === "ready" ? "进入仿真" : "查看详情"} →</a>
         </footer>
       </article>)}
@@ -108,7 +110,7 @@ function Details({ id, isAdmin, route }: Props & { id: string }) {
       else await document.documentElement.requestFullscreen();
     } catch { notify.error("浏览器未允许全屏显示。"); }
   }
-  const tabs = { twin: "数字孪生", sim: "仿真推演", compare: "方案对比", orders: "订单管理" };
+  const tabs = { twin: "数字孪生", monitor: "运行监控", sim: "仿真推演", compare: "方案对比", orders: "订单管理" };
   return <main className="pl-shell spp-screen" aria-label="SMT 产线">
     <header className="spp-header">
       <a className="spp-brand" href="#/plant-lines" aria-label="返回仿真项目列表">
@@ -121,14 +123,14 @@ function Details({ id, isAdmin, route }: Props & { id: string }) {
       <nav aria-label="仿真项目导航">
         {(Object.keys(tabs) as Screen[]).map(tab => <button key={tab} aria-pressed={screen === tab}
           disabled={project?.status !== "ready"} onClick={() => setScreen(tab)}>
-          <Icon name={tab} size={19} />{tabs[tab]}
+          <Icon name={tab === "monitor" ? "trend" : tab} size={19} />{tabs[tab]}
         </button>)}
       </nav>
       <div className="spp-actions">
-        <span className="spp-source" title="参数和仿真结果来自 Plant Simulation"><i />Plant 仿真</span>
+        <span className="spp-source" title={screen === "monitor" ? "数据源见监控栏" : "参数和仿真结果来自 Plant Simulation"}><i />{screen === "monitor" ? "点位监控" : "Plant 仿真"}</span>
         {project && data && <Select value={project.version} aria-label="模型版本" title={project.fileName}
           className="spp-version" onValueChange={v => { window.location.hash = open(project, +v); }}>
-          {data.versions.map(v => <option key={v.version} value={v.version}>V{v.version} · {v.fileName}</option>)}
+          {data.versions.map(v => <option key={v.version} value={v.version}>V{v.version}</option>)}
         </Select>}
         {editable && project && latest && <button title="上传新版本" aria-label="上传新版本"
           disabled={!!error || pending(latest) || retrying} onClick={() => setAction({ type: "version", project })}>
@@ -154,7 +156,7 @@ function Details({ id, isAdmin, route }: Props & { id: string }) {
       {pending(project) && <p>页面会自动更新。离开后可在项目列表查看进度。</p>}
       {project.status === "failed" && editable && project.version === latest?.version &&
         <button className="primary-button" disabled={!!error || retrying} onClick={() => void retry()}>{retrying ? "正在提交…" : "重新解析"}</button>}
-      <small>任务 · {project.id} / V{project.version}</small>
+      <details><summary>任务信息</summary><small>{project.id} / V{project.version}</small></details>
     </div>}
     {project && latest && project.version === latest.version && needsRecognition(project) &&
       <div className="pl-warning pl-actions pl-upgrade">
@@ -163,7 +165,7 @@ function Details({ id, isAdmin, route }: Props & { id: string }) {
         {editable ? <button className="primary-button" disabled={!!error || retrying} onClick={() => void retry()}>
           {retrying ? "正在提交…" : "重新识别设备"}</button> : <span>请联系项目负责人处理。</span>}
       </div>}
-    {project?.status === "ready" && <Simulation key={project.version} project={project} route={route} editable={!!editable && !error}
+    {project?.status === "ready" && <Simulation key={project.id + "-" + project.version} project={project} route={route} editable={!!editable && !error}
       screen={screen} setScreen={setScreen} retrying={retrying}
       scanOrders={project.acceptsOrders && project.orderSourcesScanned===false && project.version===latest?.version &&
         editable && !error ? () => void retry() : undefined}

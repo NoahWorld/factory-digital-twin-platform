@@ -1,3 +1,4 @@
+import { isOfflineRuntime } from "../offline/resources";
 import { memo, useCallback, useEffect, useMemo, useState, type ComponentProps } from "react";
 import { errorMessage, request } from "../api";
 import type { TwinAction } from "../../../../shared/twin-actions";
@@ -176,7 +177,8 @@ export const EmbeddedSceneNode = memo(function EmbeddedSceneNode({
 
   return (
     <div className="embedded-scene-node" data-cover-state="ready">
-      {!editable && interactive ? <EmbeddedLiveScene key={sceneProjectId} projectId={sceneProjectId} scene={response.scene} rendererProps={rendererProps} />
+      {isOfflineRuntime() ? <RoomAlarmSceneNode scene={response.scene} rendererProps={rendererProps} />
+        : !editable && interactive ? <EmbeddedLiveScene key={sceneProjectId} projectId={sceneProjectId} scene={response.scene} rendererProps={rendererProps} />
         : <Model3DNode {...rendererProps} />}
       {editable ? <div className="embedded-scene-reference">引用场景 · {response.project.name}</div> : null}
     </div>

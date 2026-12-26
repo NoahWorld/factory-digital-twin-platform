@@ -16,7 +16,7 @@ import {
 import { CanvasPage } from "./pages/CanvasPage";
 import { ModelAssetCoverSession } from "./canvas/model-asset-covers";
 import { ResourcesPage } from "./pages/ResourcesPage";
-import { PublicationRunPage } from "./publications";
+import { OfflineRunPage, PublicationRunPage } from "./publications";
 import { TemplatesPage } from "./pages/TemplatesPage";
 import { UsersPage } from "./pages/UsersPage";
 import { PRODUCT_NAME } from "./product-config";
@@ -29,6 +29,7 @@ import type { CoverProject } from "./covers/ProjectCoverQueue";
 import { BUSINESS_API_EXAMPLE_ID } from "./twin/business-api-example";
 import { populateBusinessApiExample, prepareBusinessApiExample } from "./twin/create-business-example";
 
+const EquipmentLibraryPage = lazy(() => import("./equipment/EquipmentLibraryPage"));
 const ProjectCoverQueue = lazy(() => import("./covers/ProjectCoverQueue"));
 
 const Model3DEditorPage = lazy(() => import("./pages/Model3DEditorPage"));
@@ -746,6 +747,7 @@ function AccessDenied({ module }: { module: string }) {
 }
 
 type WorkspaceRoute =
+  | { kind: "products" | "panels" }
   | { kind: "projects"; projectType?: ProjectType }
   | { kind: "templates" }
   | { kind: "plant-lines"; params: PlantRoute }
@@ -758,6 +760,8 @@ type WorkspaceRoute =
   | { kind: "invalid"; message: string };
 
 const currentWorkspaceRoute = (): WorkspaceRoute => {
+  if (window.location.hash === "#/products") return { kind: "products" };
+  if (window.location.hash === "#/panels") return { kind: "panels" };
   const plant = readPlantRoute(window.location.hash);
   if (plant) return { kind: "plant-lines", params: plant };
   if (window.location.hash.startsWith("#/plant-lines")) return { kind: "invalid", message: "产线地址无效。" };
@@ -861,7 +865,7 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
   }, [route, user.modules]);
 
   useEffect(() => {
-    if (route.kind !== "projects" && route.kind !== "resources") return;
+    if (route.kind !== "projects" && route.kind !== "resources" && route.kind !== "products" && route.kind !== "panels") return;
     let active = true;
     let inFlight = false;
     const controller = new AbortController();
@@ -1073,6 +1077,10 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
             <a aria-current={route.kind === "projects" ? "page" : undefined} href={projectListRoutePath(preferredProjectType)}>项目</a>
             {user.modules.length > 0 ? <a aria-current={route.kind === "templates" ? "page" : undefined} href="#/templates">模板</a> : null}
             {user.modules.length > 0 ? <a aria-current={route.kind === "resources" && !route.tool ? "page" : undefined} href="#/resources">资源库</a> : null}
+            {user.modules.length > 0 && <>
+              <a aria-current={route.kind === "products" ? "page" : undefined} href="#/products">产品管理</a>
+              <a aria-current={route.kind === "panels" ? "page" : undefined} href="#/panels">面板库</a>
+            </>}
             {user.modules.includes("3d") ? <a aria-current={route.kind === "plant-lines" ? "page" : undefined} href="#/plant-lines">SMT 产线</a> : null}
             {user.modules.length > 0 ? <a aria-current={route.kind === "resources" && route.tool === "scene-foundation" ? "page" : undefined} className="scene-foundation-nav-link" href="#/resources?tool=scene-foundation"><span aria-hidden="true">✦</span>AI 场景底座</a> : null}
           </nav>
@@ -1110,6 +1118,12 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
             />
           </Suspense>
         ) : <AccessDenied module="SMT 产线" />
+      ) : route.kind === "products" || route.kind === "panels" ? (
+        user.modules.length > 0 ? (
+          <Suspense fallback={<div className="workspace-content">正在打开设备库…</div>}>
+            <EquipmentLibraryPage key={route.kind} mode={route.kind} projects={projects} admin={isPlatformAdmin} />
+          </Suspense>
+        ) : <AccessDenied module="设备库" />
       ) : route.kind === "templates" && user.modules.length === 0 ? (
         <AccessDenied module="项目模板" />
       ) : route.kind === "resources" && user.modules.length === 0 ? (
@@ -1427,6 +1441,7 @@ function PublicProject({ token }: { token: string }) {
 }
 
 export function App() {
+  const [offline, setOffline] = useState(() => window.location.hash === "#/offline");
   const [showPlantDemo, setShowPlantDemo] = useState(() => window.location.hash === "#/plant-demo");
   const [showProductLanding, setShowProductLanding] = useState(isProductLandingRoute);
   const [shareToken, setShareToken] = useState(publicShareToken);
@@ -1437,6 +1452,7 @@ export function App() {
 
   useEffect(() => {
     const updatePublicRoute = () => {
+      setOffline(window.location.hash === "#/offline");
       setShowPlantDemo(window.location.hash === "#/plant-demo");
       setShowProductLanding(isProductLandingRoute());
       setShareToken(publicShareToken());
@@ -1447,7 +1463,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (showPlantDemo || showProductLanding || shareToken) {
+    if (offline || showPlantDemo || showProductLanding || shareToken) {
       return;
     }
 
@@ -1492,7 +1508,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [showPlantDemo, showProductLanding, shareToken]);
+  }, [offline, showPlantDemo, showProductLanding, shareToken]);
 
   const authenticated = (nextUser: CurrentUser) => {
     setSetupRequired(false);
@@ -1504,6 +1520,7 @@ export function App() {
     setUser(null);
   };
 
+  if (offline) return <OfflineRunPage />;
   if (showPlantDemo) {
     return (
       <Suspense fallback={<main className="loading-shell"><h1>正在打开 SMT 产线…</h1></main>}>

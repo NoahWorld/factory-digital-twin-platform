@@ -27,6 +27,11 @@ export class UserFacingError extends Error {
 
 // Codes are the API contract. Never infer a cause from arbitrary server messages.
 const userMessages: Readonly<Record<string, string>> = {
+  asset_has_no_bindings: "这台设备尚未配置数据绑定。",
+  equipment_binding_invalid: "面板与产品的指标标识或类型不一致，请刷新并核对。",
+  monitor_ingest_forbidden: "当前账号没有现场采集权限。",
+  equipment_conflict: "保存冲突，请检查重名、已有引用或其他人提交的修改，再刷新页面。",
+  sample_conflict: "此时刻已存在其他采集数据，未覆盖原记录。",
   site_capture_unavailable: "GPU 重建服务尚未就绪。素材已保留，服务就绪后可开始生成。",
   site_capture_not_found: "写实漫游任务不存在，请重新读取任务列表。",
   site_capture_state_conflict: "任务状态已变化，请重新读取后再操作。",

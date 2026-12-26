@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { reportError } from "../api";
 import { mountPreview, type PreviewControls, type PreviewProps } from "./preview-scene";
 import { deviceLabel, type Dynamics, type Replay } from "./model";
-import { dynamicText } from "./dynamics";
+import { dynamicText, equipmentAt, uniqueStates, type Reading } from "./dynamics";
 import { sceneReadings, stateLight } from "./dynamic-scene";
 import { indexReplay } from "./replay-scene";
 import { mountMap } from "./preview-map";
@@ -11,6 +11,8 @@ import "./preview.css";
 type Status = "loading" | "ready" | "failed";
 type Props = PreviewProps & {
   upgrade?: { available: boolean; busy: boolean; run?: () => void; hasDrafts: boolean };
+  equipment?: Reading[];
+  showSelection?: boolean;
   replay?: Replay[];
   dynamics?: Dynamics[];
   replayTime?: number;
@@ -40,6 +42,7 @@ export function ModelPreview(props: Props) {
   const [hint, note] = useState("");
   const [mapHint, mapNote] = useState("");
   const [lines, setLines] = useState(false);
+  const [help, toggleHelp] = useState(false);
   const [ground, setGround] = useState({ enabled: false, estimated: false });
   const { path, selected, frame, projectId, upgrade } = props;
   const hasModel = !!path && frame.hasModel;
@@ -48,7 +51,9 @@ export function ModelPreview(props: Props) {
   const hasNodes = !!frame.topology?.nodes.length;
   const interactive = flat ? hasNodes : status === "ready";
   const view = flat ? map : scene;
-  const { replay, replayTime, dynamics } = props;
+  const { replay, replayTime, dynamics, equipment } = props;
+  const states = useMemo(()=>uniqueStates(equipment ?? []),[equipment]);
+  const counts = replayTime === undefined || !states.length ? undefined : equipmentAt(states,replayTime);
   const sample = useMemo(() => dynamics?.length ? sceneReadings(frame, dynamics) : undefined, [frame, dynamics]);
   const readings = replayTime === undefined ? undefined : sample?.(replayTime);
   const current = selected && readings?.get(selected.id);
@@ -98,7 +103,12 @@ export function ModelPreview(props: Props) {
     if (interactive) view.current?.playback(pose, readings);
   }, [pose, readings, interactive, view, frame, path]);
 
-  return <section className="spp-preview" aria-label="产线展示">
+  const tips = flat ? "拖动平移，滚轮缩放，点击选择设备" : "左键旋转，右键平移，滚轮缩放，点击选择设备";
+  const locateHint = flat ? mapHint : hint;
+  const positionOnly = locateHint === "按 Plant 坐标定位 · 无独立网格";
+  const missingLines = flat && hasNodes && !frame.topology?.edges.length;
+  return <section className="spp-preview" aria-label="产线展示" data-mode={flat ? "2d" : "3d"}
+    data-ready={interactive} onKeyDown={e=>{ if (e.key === "Escape") toggleHelp(false); }}>
     <div hidden={flat}>
       <div ref={host} className="spp-preview-surface" />
       <div ref={pin} className="spp-preview-pin" aria-hidden="true"><span>{selected && deviceLabel(selected)}</span></div>
@@ -125,7 +135,17 @@ export function ModelPreview(props: Props) {
         onClick={() => view.current?.select(selected, true)}><Icon name="target" /></button>}
       <button type="button" aria-label="重置视角，显示全部" title="重置视角，显示全部" disabled={!interactive}
         onClick={() => view.current?.reset()}><Icon name="reset" /></button>
+      <button className="spp-help-toggle" type="button" aria-label="操作说明" title={tips}
+        aria-expanded={help} onClick={()=>toggleHelp(!help)}>
+        <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.5" fill="none" aria-hidden="true">
+          <circle cx="10" cy="10" r="8"/><path d="M7.7 7.6a2.35 2.35 0 1 1 3.65 1.9C10 10.3 10 10.55 10 11.4M10 14h.01" strokeLinecap="round"/>
+        </svg>
+      </button>
     </div>
+    {help && <div className="spp-tips" role="note">{tips}
+      {positionOnly && <div>{locateHint}</div>}
+      {!!replay?.length && <div>绿色标记表示工件采样，数量仅包含当前框架。</div>}
+    </div>}
     {!flat && status === "loading" && <div className="spp-preview-message" role="status">正在加载模型…</div>}
     {flat && !hasNodes && <div className="spp-preview-message spp-no-lines" role="status">
       {frame.topology ? <strong>当前框架没有可显示的物料流节点</strong> : <>
@@ -140,8 +160,11 @@ export function ModelPreview(props: Props) {
           </> : <span>请由项目编辑者在最新版本重新解析线路。</span>}
       </>}
     </div>}
-    <div className="spp-preview-help" role="status">
-      {interactive && current && (current.state || current.display !== undefined || current.count !== undefined ||
+    <div className="spp-preview-help">
+      {counts && counts.total > 0 && <div className="spp-working-count" title={counts.total + " 个对象有状态读数"}>
+        作业中 <strong>{counts.working}</strong> 台
+      </div>}
+      {props.showSelection && interactive && current && (current.state || current.display !== undefined || current.count !== undefined ||
         current.visible === false) && <div className="spp-object-reading" aria-live="off">
         <span>{deviceLabel(selected!)}</span>
         {current.state && <b style={{ color: stateLight(current.state) }}>{dynamicText("state", current.state)}</b>}
@@ -149,17 +172,16 @@ export function ModelPreview(props: Props) {
         {current.display !== undefined && <b>{current.display}</b>}
         {current.visible === false && <span>已隐藏</span>}
       </div>}
-      {interactive && replayTime !== undefined && !!replay?.length && <div className="spp-replay-info" aria-live="off">
-        {!pose ? "本框架无工件轨迹" : !pose.pieces.length ? "当前时刻未采样到工件" :
-          <>工件示意 · 本框架 {pose.pieces.length} 件{selected && <> · 所选设备 {pose.counts.get(selected.id) ?? 0} 件</>}</>}
+      {interactive && replayTime !== undefined && !!replay?.length && <div className="spp-replay-info" title={pose && selected ? "所选设备上采样到 " + (pose.counts.get(selected.id) ?? 0) + " 件" : undefined}>
+        {!pose ? "暂无工件轨迹" : <>工件采样 <b>{pose.pieces.length}</b> 件</>}
       </div>}
       {!failed && frame.warning && (!hasModel || !flat) &&
         <div className="spp-preview-origin" title={frame.warning}>{frame.warning}</div>}
       {failed && <div>三维加载失败，请检查网络或 WebGL
         <button type="button" onClick={() => { setLines(false); setRetry(n => n + 1); }}>重试</button></div>}
-      {interactive && (flat ? mapHint || (frame.topology?.edges.length ?
-        "拖动平移 · 滚轮缩放 · 点选设备" : "此框架未读取到连接关系，仅显示二维节点") :
-        hint || "左键旋转 · 右键平移 · 滚轮缩放 · 点击设备查看参数")}
+      {interactive && (missingLines || (locateHint && !positionOnly)) && <span className="spp-preview-origin" role="status">
+        {missingLines ? "未读取到连线，仅显示节点" : locateHint}
+      </span>}
     </div>
   </section>;
 }

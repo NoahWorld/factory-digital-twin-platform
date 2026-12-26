@@ -42,7 +42,8 @@ export function sceneReadings(frame: Frame, scopes: Dynamics[]) {
       switch (channel.kind) {
         case "position": if (Array.isArray(v) && v.length === 3) record.position = v; break;
         case "rotation": {
-          const initial = channel.points[0][1];
+          // External rotations are offsets from the imported pose. Plant runs use their first quaternion as the baseline.
+          const initial: (typeof channel.points)[number][1] = channel.relativeRotation ? [0,0,0,1] : channel.points[0][1];
           if (Array.isArray(v) && v.length === 4 && Array.isArray(initial) && initial.length === 4) {
             record.rotation = v;
             record.initialRotation = initial;

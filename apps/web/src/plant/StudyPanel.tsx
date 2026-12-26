@@ -1,3 +1,4 @@
+import { Select } from "../components/Select";
 import { useState } from "react";
 import { atTime, SHIFT, type Run } from "./line";
 import { consistent, count, evaluateTrial, nameOf, standardFor, trial, type Origin, type ShiftResult } from "./study";
@@ -34,12 +35,12 @@ export function StudyPanel({current,choices,reference,origin}:Props) {
         <strong>{run.name}　{count(run.out)} 块</strong>
         {live && <small>{run.runId}{run.reportSaved && " · 已留档"}</small>}</div>
       <label>对照班次
-        <select aria-label="对照班次" value={base?.runId ?? ""} onChange={e=>select(e.target.value)}>
+        <Select aria-label="对照班次" value={base?.runId ?? ""} onValueChange={select}>
           <option value="">仅验证本班</option>
           {options.map(r=><option key={r.runId} value={r.runId}>
             {nameOf(r)} · {count(r.out)} 块{live?" · "+(r===reference?"模型基准":r.runId):""}
           </option>)}
-        </select>
+        </Select>
       </label>
       <label>班次产量目标（块）
         <input aria-label="班次产量目标" inputMode="numeric" maxLength={9} value={value}

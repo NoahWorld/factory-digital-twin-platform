@@ -45,6 +45,7 @@ export type Replay = {
 export type DynamicKind = "display" | "variable" | "chart" | "state" | "count" | "position" | "rotation" | "visible";
 export type DynamicValue = number | string | boolean | [number, number, number] | [number, number, number, number];
 export type DynamicChannel = {
+  relativeRotation?: boolean;
   binding?: import("./bindings").Binding;
   frameId: string;
   objectId: string;

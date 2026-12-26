@@ -119,6 +119,17 @@
   font-size: 12px;
   text-shadow: 0 1px 4px #081321, 0 0 10px #081321;
   pointer-events: none;
+  display:flex; flex-wrap:wrap; gap:5px; align-items:center;
+}
+.spp-preview-help > div { margin:0; }
+.spp-preview .spp-replay-info { pointer-events:auto; cursor:help; border-color:#9ac4e13b; background:#0b1d2edd; color:#bcd2e8; }
+.spp-replay-info b { font-weight:600; color:#edf6ff; }
+.spp-preview .spp-preview-tools > button.spp-help-toggle { padding:3px; min-width:36px; }
+.spp-tips {
+  position:absolute; top:58px; right:14px; max-width:calc(100% - 28px);
+  border-radius:8px; background:#0b1b30f5; border:1px solid var(--edge);
+  padding:10px 14px; color:var(--ui-text); font-size:12px; line-height:1.9;
+  box-shadow:0 8px 20px #030d2066;
 }
 .spp-preview-origin {
   width: fit-content;
@@ -204,6 +215,8 @@
   .spp-preview-tools { inset: 8px 8px auto 8px; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
   .spp-preview .spp-preview-tools > div button { padding: 4px 7px; }
   .spp-preview-help { font-size: 11px; left: 9px; }
+  .spp-preview .spp-preview-tools > button {min-width:31px; padding-inline:5px;}
+  .spp-preview .spp-preview-tools svg { width:15px; }
 }
 
 .spp-preview .spp-diagram {

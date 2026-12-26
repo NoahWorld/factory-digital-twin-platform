@@ -1,3 +1,4 @@
+import { Select } from "../components/Select";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { mountLine, type Playback } from "./viewport";
 import { importRecording } from "./recording";
@@ -276,9 +277,9 @@ export default function PlantDemoPage() {
         {online ? <LiveBar live={live} compare={()=>navigate("compare")}/> : <div className="smt-play">
           <button className="smt-toggle" onClick={toggle} title={playing?"暂停":"播放"}><Icon name={playing?"pause":"play"} size={20}/></button>
           <button title={trace?"从上板开始":"从零开始"} onClick={()=>update({t:minTime})}><Icon name="reset" size={17}/></button>
-          <select aria-label="回放速度" value={rate} onChange={e=>update({rate:Number(e.target.value)})}>
+          <Select aria-label="回放速度" value={rate} onValueChange={value=>update({rate:Number(value)})}>
             {[.5,1,2,4,8,30,120,600].map(n=><option value={n} key={n}>{n}×</option>)}
-          </select>
+          </Select>
           <time>{clock(t)}</time>
           <div className="smt-track">
             <input type="range" aria-label="仿真时间" aria-valuetext={clock(t)} min={minTime} max={maxTime} value={Math.floor(t)}

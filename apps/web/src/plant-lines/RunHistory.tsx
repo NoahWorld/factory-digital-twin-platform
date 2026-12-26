@@ -1,9 +1,16 @@
-import { useState } from "react";
+import { filterRuns, isClipValid, type Clip } from "./monitor";
+import { useMemo, useState } from "react";
+import { Icon } from "../plant/LineIcon";
+import { outletTotal } from "./dynamics";
+import "./history.css";
 import { Select } from "../components/Select";
-import { comparable, compareOutput, deviceTitle, durationClock, parameterLabel, pending, type Frame, type Run } from "./model";
+import { comparable, compareOutput, deviceLabel, deviceTitle, durationClock, parameterLabel, pending, runSummary, type Frame, type Result, type Run } from "./model";
 import { dateLabel, QueueHint, Status, useResource } from "./Jobs";
 
 type Props = {
+  version: number;
+  projectId: string;
+  play: (clip: Clip) => void;
   frames: Frame[];
   runs?: Run[];
   error?: string;
@@ -22,90 +29,200 @@ function runDuration(seconds: number) {
   if (!Number.isInteger(seconds) || seconds <= 0) return seconds + " 秒";
   return durationClock(seconds) + "（" + seconds + " 秒）";
 }
+function planName(run: Run, frames: Frame[]) {
+  if (!run.changes.length) return "基线方案";
+  if (run.changes.length > 1) return "修改 " + run.changes.length + " 项参数";
+  const change = run.changes[0];
+  const device = frames.find(f => f.id === change.frameId)?.objects.find(o => o.id === change.objectId);
+  const unit = device?.parameters.find(p => p.key === change.key)?.unit;
+  return (device ? deviceLabel(device) : change.objectId) + " · " + parameterLabel(change.key) + " " + change.value + (unit ?? "");
+}
 function objectLabel(frames: Frame[], frameId: string, id: string) {
   const device = frames.find(f => f.id === frameId)?.objects.find(o => o.id === id);
   return device ? deviceTitle(device) : id;
 }
 
-export function RunHistory({ runs, path, error, reload, selectedId, selectRun, frames, configure }: Props) {
-  const id = selectedId ?? runs?.[0]?.id;
+export function RunHistory({ runs, path, error, reload, selectedId, selectRun, frames, configure, projectId, version, play }: Props) {
+  const [query, search] = useState("");
+  const [status, setStatus] = useState("");
+  const [scope, setScope] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const list = useMemo(() => filterRuns(runs ?? [], query, status, scope, from, to),
+    [runs, query, status, scope, from, to]);
+  const filtered = !!(query || status || scope || from || to);
+  const id = filtered && !list.some(r=>r.id===selectedId) ? list[0]?.id : selectedId ?? list[0]?.id;
   const current = useResource(id ? path + "/" + encodeURIComponent(id) : undefined, pollRun);
-  const run = current.data?.run;
-  return <>
-    <div className="pl-bar">
-      <span className="pl-note">当前版本最近 100 条计算记录 · 可对比相同范围和时长的记录。</span>
-      <div className="pl-spacer" />
-      <button className="secondary-button" onClick={() => { reload(); current.reload(); }}>刷新记录</button>
-    </div>
+  const candidate = current.data?.run;
+  const run = candidate && candidate.id === id && candidate.projectId === projectId && candidate.version === version
+    ? candidate : undefined;
+  return <div className="ph-view">
     {(error || current.error) && <p className="pl-error" role="alert">{error || current.error} 请刷新记录。</p>}
     {runs && !runs.length && !selectedId ? <div className="pl-empty">
-      <h3>当前版本还没有计算记录</h3>
-      <p>先按源文件运行一次基线方案，再调整参数对比结果。</p>
+      <h3>暂无计算记录</h3>
       <button className="secondary-button" onClick={configure}>返回参数配置</button>
+      <button className="pl-link" onClick={reload}>刷新记录</button>
     </div> : <div className="pl-history">
-      <aside className="pl-panel pl-list" aria-label="计算记录列表">
-        {runs?.map(r => <button key={r.id} aria-pressed={id === r.id} onClick={() => selectRun(r.id)}>
-          <div className="pl-actions"><strong>{r.changes.length ? "修改 " + r.changes.length + " 项" : "基线方案"}</strong>
-            <div className="pl-spacer" /><Status job={r} run /></div>
-          <span>{frameLabel(frames, r.frameId)} · {durationClock(r.seconds)}</span>
-          <small>{dateLabel(r)} · {r.id.slice(-6)}</small>
-        </button>)}
+      <aside className="pl-panel ph-records" aria-label="计算记录列表">
+        <div className="ph-bar">
+          <h3>计算记录</h3>
+          <small title="仅显示当前版本最近 100 条记录">V{version} · {runs ? list.length + " 条" : "加载中"}</small>
+          <button className="pl-link" title="刷新记录" aria-label="刷新记录" onClick={() => { reload(); current.reload(); }}>
+            <Icon name="reset" size={16} />
+          </button>
+        </div>
+        <div className="pm-filters">
+          <input type="search" aria-label="搜索计算记录" placeholder="搜索任务编号、对象 ID 或参数" value={query} onChange={e=>search(e.target.value)} />
+          <Select aria-label="计算状态" value={status} onValueChange={setStatus}>
+            <option value="">全部状态</option><option value="ready">已完成</option><option value="processing">计算中</option>
+            <option value="queued">排队中</option><option value="failed">计算失败</option>
+          </Select>
+          <Select aria-label="计算范围" value={scope} onValueChange={setScope}>
+            <option value="">全部范围</option>{[...new Set(runs?.map(r=>r.frameId))].map(key=>
+              <option key={key} value={key}>{frameLabel(frames,key)}</option>)}
+          </Select>
+          <details className="ph-dates">
+            <summary>{from || to ? (from || "不限") + " 至 " + (to || "不限") : "提交日期"}</summary>
+            <div>
+              <label>提交起日<input aria-label="提交起日" type="date" max={to} value={from} onChange={e=>setFrom(e.target.value)} /></label>
+              <label>提交止日<input aria-label="提交止日" type="date" min={from} value={to} onChange={e=>setTo(e.target.value)} /></label>
+            </div>
+          </details>
+          {filtered && <button className="pl-link" type="button" onClick={()=>{search("");setStatus("");setScope("");setFrom("");setTo("");}}>清除筛选</button>}
+        </div>
+        <div className="pl-list">
+          {list.map(r => {
+            const name = planName(r, frames);
+            const location = frameLabel(frames, r.frameId);
+            return <button key={r.id} aria-pressed={id === r.id} onClick={() => selectRun(r.id)}>
+              <span className="ph-line"><strong title={name}>{name}</strong><Status job={r} run /></span>
+              <span className="ph-line"><span title={location}>{location}</span>{durationClock(r.seconds)}</span>
+              <small className="ph-line"><time>{dateLabel(r)}</time><span>{r.id.slice(-6)}</span></small>
+            </button>;
+          })}
+        </div>
       </aside>
-      <section className="pl-panel pl-result">
-        {!current.error && !run && <p role="status">正在读取计算记录…</p>}
+      <section key={id} className="pl-panel pl-result" aria-label="计算结果">
+        {!current.error && !run && <p role="status">{candidate ? "记录与当前项目或版本不符，已停止加载。" : filtered && !id ? "没有符合条件的记录。" : "正在读取计算记录…"}</p>}
         {run && <>
-          <div className="pl-actions">
-            <h3>{frameLabel(frames, run.frameId)}</h3><Status job={run} run />
-            <div className="pl-spacer" /><small>计划时长 {runDuration(run.seconds)} · {dateLabel(run)}</small>
+          <div className="ph-header">
+            <div className="pl-actions"><h3>{planName(run, frames)}</h3><Status job={run} run /></div>
+            <div className="ph-meta">
+              <span>{frameLabel(frames, run.frameId)}</span>
+              <span title={runDuration(run.seconds)}>计划时长 {durationClock(run.seconds)}</span>
+              <time>{dateLabel(run)}</time>
+              <details><summary>编号 {run.id.slice(-6)}</summary><span>任务编号 {run.id}</span></details>
+            </div>
           </div>
-          <small>任务编号 {run.id}</small>
           {run.status === "queued" && <QueueHint job={run} />}
           {pending(run) && <div className="pl-track" aria-hidden="true"><span /></div>}
-          {run.message && <p className={run.status === "failed" ? "pl-error" : "pl-note"} role="status">{run.message}</p>}
+          {run.message && run.status !== "ready" && <p className={run.status === "failed" ? "pl-error" : "pl-note"} role="status">{run.message}</p>}
           {run.status === "ready" && (run.result ?
-            <Comparison key={run.id} path={path} frames={frames} run={run} candidates={(runs ?? []).filter(r => comparable(run, r))} />
+            <Comparison path={path} frames={frames} run={run} candidates={(runs ?? []).filter(r => comparable(run, r))} play={play} />
             : <p className="pl-warning">服务端未返回计算结果，请刷新记录。</p>)}
-          <Changes run={run} frames={frames} />
+          {!!run.changes.length && <Changes run={run} frames={frames} />}
         </>}
       </section>
     </div>}
-  </>;
+  </div>;
 }
 
-function Comparison({ run, candidates, path, frames }: { run: Run; candidates: Run[]; path: string; frames: Frame[] }) {
+function ClipPicker({run,play}: { run: Run; play: Props["play"] }) {
+  const [start,setStart] = useState("0");
+  const [end,setEnd] = useState(String(run.seconds));
+  const summary = runSummary(run);
+  if (!summary?.complete) return <p className="pl-warning">本次仿真提前结束，无法回放完整记录。</p>;
+  if (!summary.replay.length && !summary.dynamics.length) return <p className="pl-note">该记录未采集轨迹或运行数据，仅可查阅结果。</p>;
+  const valid = !!start && !!end && isClipValid(run,+start,+end);
+  return <div className="pm-line pm-picker">
+    <b><Icon name="clock" size={16}/> 回放区间</b>
+    <label>起始秒<input type="number" value={start} step="any" min="0" max={run.seconds} onChange={e=>setStart(e.target.value)} /></label>
+    <label>结束秒<input type="number" value={end} step="any" min="0" max={run.seconds} onChange={e=>setEnd(e.target.value)} /></label>
+    <button type="button" className="pm-main" title="回放时保留当前配置草稿" disabled={!valid} onClick={()=>play({run,start:+start,end:+end})}><Icon name="play" size={15}/>回放此记录</button>
+    {!valid && <small role="alert">请在仿真时长内选择有效起止时间</small>}
+  </div>;
+}
+
+type Scope = Result["scopes"][number];
+
+// Aggregate only within one controller. Comparing totals also requires identical outlet sets.
+function Score({ scope, base }: { scope: Scope; base?: Result }) {
+  const other = base?.scopes.find(s => s.frameId === scope.frameId && s.seconds === scope.seconds);
+  const match = base && other && other.outputs.length === scope.outputs.length &&
+    scope.outputs.every(o => compareOutput(base, scope, o));
+  const current = outletTotal(scope.outputs);
+  const reference = match && other ? outletTotal(other.outputs) : undefined;
+  const diff = reference === undefined ? undefined : current - reference;
+  const percent = diff !== undefined && reference ? Number(diff) / Number(reference) : undefined;
+  return <div className="ph-score">
+    <div>
+      <small>{scope.outputs.length > 1 ? "出口合计" : "本次产出"}</small>
+      <b>{current.toLocaleString("zh-CN")}</b>
+      {scope.outputs.length > 1 && <small>{scope.outputs.length} 处 · 未去重</small>}
+    </div>
+    {base && <>
+      <div><small>{scope.outputs.length > 1 ? "对照合计" : "对照产出"}</small><b>{reference?.toLocaleString("zh-CN") ?? "—"}</b></div>
+      <div>
+        <small>{scope.outputs.length > 1 ? "合计变化" : "产出变化"}</small>
+        <b className={diff && diff > 0 ? "ph-up" : diff && diff < 0 ? "ph-down" : undefined}>
+          {diff === undefined ? "—" : (diff > 0 ? "+" : "") + diff.toLocaleString("zh-CN")}
+        </b>
+        {percent !== undefined && <span>{percent.toLocaleString("zh-CN", { style:"percent", maximumFractionDigits:1,signDisplay:"exceptZero" })}</span>}
+        {diff === undefined && <small>出口或时长不匹配</small>}
+      </div>
+    </>}
+  </div>;
+}
+
+function Comparison({ run, candidates, path, frames, play }: {
+  run: Run; candidates: Run[]; path: string; frames: Frame[]; play: Props["play"];
+}) {
   const [baseId, setBase] = useState(candidates.find(r => !r.changes.length)?.id ?? "");
   const record = useResource(baseId ? path + "/" + encodeURIComponent(baseId) : undefined, pollRun);
   const baseRun = record.data?.run;
-  const base = baseRun && comparable(run, baseRun) ? baseRun.result : undefined;
+  const base = baseRun && baseRun.id === baseId && comparable(run, baseRun) ? baseRun.result : undefined;
   if (!run.result) return null;
+  const { scopes, warnings } = run.result;
+  const single = scopes.length === 1 && scopes[0].seconds === run.seconds && scopes[0].outputs.length > 0;
+  const notes = [...new Set([...warnings, ...(base?.warnings ?? [])])];
   return <>
-    <div className="pl-compare"><strong>结果对比</strong>
+    <div className="pl-compare">
+      <strong>对照方案</strong>
       {candidates.length ? <Select value={baseId} aria-label="对照记录" onValueChange={setBase}>
         <option value="">仅查看本次</option>
         {candidates.map(r => <option key={r.id} value={r.id}>{label(r)}</option>)}
-      </Select> : <small>暂无可对照的记录。</small>}
+      </Select> : <small>暂无相同范围和时长的记录</small>}
     </div>
     {record.error && <p className="pl-error">{record.error} <button className="pl-link" onClick={record.reload}>重试</button></p>}
     {baseId && !record.error && !base && <p className="pl-note">{baseRun ? "对照记录缺少可比结果。" : "正在读取对照记录…"}</p>}
-    {run.result.warnings.map((w, i) => <p className="pl-warning" key={i}>{w}</p>)}
-    {base?.warnings.map((w, i) => <p className="pl-warning" key={i}>对照记录 · {w}</p>)}
-    {!run.result.scopes.length && <p className="pl-note">没有返回可展示的计算范围。</p>}
-    {run.result.scopes.map(scope => <section key={scope.frameId}>
-      <div className="pl-actions"><strong>{frameLabel(frames, scope.frameId)}</strong><small>实际运行 {runDuration(scope.seconds)}</small></div>
+    {single && <Score scope={scopes[0]} base={base} />}
+    <ClipPicker run={run} play={play} />
+    {(!!notes.length || (run.message && run.message !== "仿真完成")) && <details className="ph-notices">
+      <summary>{notes.length ? "运行提示 · " + notes.length : "运行信息"}</summary>
+      {run.message && <p>{run.message}</p>}
+      {notes.map(note => <p key={note}>{base && (warnings.includes(note) ?
+        (base.warnings.includes(note) ? "两次运行" : "本次") : "对照记录") + " · "}{note}</p>)}
+    </details>}
+    {!scopes.length && <p className="pl-note">没有返回可展示的计算范围。</p>}
+    {scopes.map(scope => <section key={scope.frameId}>
+      <div className="pl-actions"><strong>{frameLabel(frames, scope.frameId)}</strong>
+        <small title={runDuration(scope.seconds)}>实际运行 {Number.isInteger(scope.seconds) ? durationClock(scope.seconds) : runDuration(scope.seconds)}</small>
+      </div>
+      {!single && scope.outputs.length > 1 && scope.seconds === run.seconds && <Score scope={scope} base={base} />}
       {scope.outputs.length ? <div className="pl-table-wrap">
         <table><thead><tr><th>出口计数点</th><th>本次计数</th>{base && <><th>对照计数</th><th>变化</th></>}</tr></thead>
           <tbody>{scope.outputs.map(o => {
             const diff = base && compareOutput(base, scope, o);
             return <tr key={JSON.stringify([o.frameId, o.objectId])}>
-              <th>{objectLabel(frames, o.frameId, o.objectId)}<small>{frameLabel(frames, o.frameId)}</small></th>
+              <th>{objectLabel(frames, o.frameId, o.objectId)}{scope.frameId !== o.frameId && <small>{frameLabel(frames, o.frameId)}</small>}</th>
               <td><b>{o.count}</b></td>
-              {base && <><td>{diff?.original ?? "—"}</td><td>{diff ? (diff.delta > 0 ? "+" : "") + diff.delta : "—"}</td></>}
+              {base && <><td>{diff?.original ?? "—"}</td><td className={diff && diff.delta > 0 ? "ph-up" : diff && diff.delta < 0 ? "ph-down" : undefined}>
+                {diff ? (diff.delta > 0 ? "+" : "") + diff.delta : "—"}</td></>}
             </tr>;
           })}</tbody>
         </table>
       </div> : <p className="pl-note">该范围未返回出口计数点，无法确定产出数量。</p>}
     </section>)}
-    {base && <small>仅对比实际运行时长、控制器和出口均相同的计数。缺少可比数据时显示「—」。</small>}
     {base && baseRun && <details><summary>对照记录的参数</summary><Changes run={baseRun} frames={frames} /></details>}
   </>;
 }

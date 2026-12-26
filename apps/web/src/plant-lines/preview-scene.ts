@@ -4,6 +4,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { acceleratedRaycast } from "three-mesh-bvh";
 import { apiUrl } from "../api";
 import { createSceneModelLoader, disposeModelResources } from "../scene/model-loader";
+import { batchStaticParts } from "./static-parts";
 import { groundLayout } from "./ground";
 import { toWorld, type Device, type Frame } from "./model";
 import { addWorkpieces } from "./replay-mesh";
@@ -161,6 +162,7 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
   const byId = new Map(frame.objects.map(o => [o.id, o]));
   const boxes = new Map<string, T.Box3>();
   const nodes = new Map<string, T.Object3D[]>();
+  let batches: ReturnType<typeof batchStaticParts>;
   let graphics: ReturnType<typeof addDynamicGraphics> | undefined;
   let readings: SceneReadings | undefined;
   let selected: Device | undefined;
@@ -193,6 +195,13 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
       raf = 0;
       graphics?.faceCamera(readings);
       try { renderer.render(scene, camera); } catch (error) { fail(error); return; }
+      // Optional local benchmark. Rendering is on demand, so browser rAF alone
+      // cannot tell whether a loaded scene actually submitted any draws.
+      if (document.documentElement.hasAttribute("data-plant-measure")) {
+        const { calls, triangles } = renderer.info.render;
+        canvas.dispatchEvent(new CustomEvent("plant:draw", { bubbles:true,
+          detail:{ projectId, frameId:frame.id, mode:"3d", calls, triangles } }));
+      }
       pin.hidden = !anchor;
       if (anchor) {
         point.copy(anchor).project(camera);
@@ -309,6 +318,7 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
       boxes.set(device.id, box);
     });
     const layout = groundLayout(model.userData.plantGround, bounds.min, bounds.max);
+    if (!gltf.animations.length) batches = batchStaticParts(scene, model, ray);
     lighting = studio(scene, renderer, bounds, span, layout);
     framing = bounds;
     resize();
@@ -337,7 +347,10 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
       if (readings !== next) {
         readings = next;
         graphics ??= addDynamicGraphics(scene, camera, frame, nodes, boxes, span);
-        if (graphics.update(readings)) renderer.shadowMap.needsUpdate = true;
+        if (graphics.update(readings)) {
+          batches?.sync();
+          renderer.shadowMap.needsUpdate = true;
+        }
         locate();
       }
       if (pose || carriers) {
@@ -376,6 +389,7 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
       orbit.removeEventListener("start", manual);
       orbit.dispose();
       graphics?.dispose();
+      batches?.dispose();
       carriers?.dispose();
       lighting?.dispose();
       disposeModelResources(scene);

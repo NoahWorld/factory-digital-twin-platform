@@ -1,3 +1,4 @@
+import { loadModelRuntimeModules } from "../scene/model-runtime-modules";
 import { errorMessage, reportError } from "../api";
 import {
   memo,
@@ -310,17 +311,7 @@ const SingleModel3DNode = memo(function SingleModel3DNode({
     onSceneChange?.(node.id, null);
     setLoadState({ status: "loading" });
 
-    void Promise.all([
-      import("three"),
-      import("../scene/model-loader"),
-      import("three/examples/jsm/controls/OrbitControls.js"),
-      import("three/examples/jsm/environments/RoomEnvironment.js"),
-      import("three/examples/jsm/postprocessing/EffectComposer.js"),
-      import("three/examples/jsm/postprocessing/RenderPass.js"),
-      import("three/examples/jsm/postprocessing/UnrealBloomPass.js"),
-      import("three/examples/jsm/postprocessing/OutputPass.js"),
-      import("../scene/runtime-selection-outline"),
-    ]).then(([THREE, { createModelLoader }, { OrbitControls }, { RoomEnvironment }, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }, { RuntimeSelectionOutline }]) => {
+    void loadModelRuntimeModules().then(([THREE, { createModelLoader }, { OrbitControls }, { RoomEnvironment }, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }, { RuntimeSelectionOutline }]) => {
       if (cancelled) return;
 
       const scene = new THREE.Scene();

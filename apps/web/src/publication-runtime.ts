@@ -1,3 +1,4 @@
+import { offlineResourceUrl } from "./offline/resources";
 import { createContext, useContext } from "react";
 import { apiUrl } from "./api";
 import type { CanvasDocument } from "./canvas/types";
@@ -16,6 +17,8 @@ export const currentPublication = (): { rootProjectId: string; versionId: string
 };
 
 export const publicationResourceUrl = (resourceId: string): string | null => {
+  const offline = offlineResourceUrl(resourceId);
+  if (offline) return offline;
   const current = currentPublication();
   return current ? apiUrl(`${publicationsPath(current.rootProjectId)}/${encodeURIComponent(current.versionId)}/resources/${encodeURIComponent(resourceId)}/content`) : null;
 };
@@ -30,7 +33,7 @@ export type PublicationSnapshot = {
   schemaVersion: number;
   rootProjectId: string;
   projects: Record<string, SnapshotProject>;
-  resources: Array<{ id: string; projectId: string; kind: string; byteSize: number; sha256: string }>;
+  resources: Array<{ id: string; projectId: string; projectIds?: string[]; source?: string; kind: string; byteSize: number; sha256: string }>;
 };
 
 export const PublicationContext = createContext<PublicationSnapshot | null>(null);

@@ -1,3 +1,4 @@
+import { Select } from "../components/Select";
 import { useEffect, useRef, useState } from "react";
 import { clock, fmt, Icon, identify, pad, RecipeFields } from "./controls";
 import { sameSettings, SHIFT, stations, type Run, type Settings, type Trace } from "./line";
@@ -83,10 +84,10 @@ export function LiveBar({live,compare}:{live:Live;compare:()=>void}) {
     </button>
     <button disabled={disabled || (!active && !paused)} title="结束本批次并保留数据" onClick={()=>void send("stop")}><Icon name="stop" size={15}/>停止</button>
     <button disabled={disabled} title="从空线创建新批次" onClick={()=>void send("reset")}><Icon name="reset" size={16}/>复位</button>
-    <select aria-label="Plant 仿真倍速" disabled={disabled || terminal} value={s?.speed ?? 3}
-      onChange={event=>void send("speed",{speed:Number(event.target.value)})}>
+    <Select aria-label="Plant 仿真倍速" disabled={disabled || terminal} value={s?.speed ?? 3}
+      onValueChange={value=>void send("speed",{speed:Number(value)})}>
       {speeds.map(n=><option key={n} value={n}>{n}×</option>)}
-    </select>
+    </Select>
     <LiveTimeline key={s?.session} live={live}/>
     {state==="completed"
       ? <button onClick={compare}><Icon name="finish"/>查看报告</button>

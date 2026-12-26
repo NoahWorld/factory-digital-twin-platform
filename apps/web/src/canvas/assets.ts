@@ -1,4 +1,6 @@
 export type ProjectAsset = {
+  productId?: string;
+  equipment?: import("../equipment/schema").Equipment;
   id: string;
   projectId: string;
   assetId: string;

@@ -64,3 +64,30 @@ export function valueAt(channel: DynamicChannel, time: number, step = 1): Dynami
   const k = blend(1 - f), l = (dot < 0 ? -1 : 1) * blend(f);
   return [k * a[0] + l * b[0], k * a[1] + l * b[1], k * a[2] + l * b[2], k * a[3] + l * b[3]];
 }
+
+
+// Counts are based on the source channels, before a binding fans out to
+// multiple target meshes. IDs in different frames remain distinct.
+export function uniqueStates(readings: Reading[]) {
+  const states = new Map<string, Reading>();
+  for (const item of readings) if (item.channel.kind === "state") states.set(item.id, item);
+  return Array.from(states.values());
+}
+
+export function equipmentAt(states: Reading[], seconds: number) {
+  let total=0, working=0, blocked=0, failed=0;
+  for (const {channel,step} of states) {
+    const value=valueAt(channel,seconds,step);
+    if (value===undefined) continue;
+    total++;
+    if (value==="working") working++;
+    if (value==="blocked") blocked++;
+    if (value==="failed") failed++;
+  }
+  return {total,working,blocked,failed};
+}
+
+// Each count is a safe integer, but their sum need not be one.
+export function outletTotal(outputs: {count:number}[]) {
+  return outputs.reduce((n,output)=>n+BigInt(output.count),BigInt(0));
+}

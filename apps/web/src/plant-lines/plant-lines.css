@@ -61,18 +61,22 @@
 .pl-heading h2 small { margin-left: 4px; font-size: 15px; font-weight: 500; }
 .pl-heading p { margin-top: 4px; color: var(--ui-text-muted); }
 .pl-cards { display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
-.pl-card { display: flex; flex-direction: column; min-height: 228px; min-width: 0; }
+.pl-card { display: flex; flex-direction: column; min-height: 192px; min-width: 0; }
 .pl-card:not(:disabled):hover { border-color: var(--ui-accent-border); box-shadow: 0 8px 24px rgba(var(--ui-shadow-rgb), .09); }
 .pl-new { justify-content: center; align-items: center; gap: 9px; border: 1px dashed var(--ui-accent-border); color: var(--ui-accent); background: linear-gradient(var(--ui-accent-soft), var(--ui-accent-soft)), var(--ui-surface); }
 .pl-new:not(:disabled):hover { border-color: var(--ui-accent); }
 .pl-new strong { font-size: 16px; font-weight: 600; }
 .pl-new svg { background: var(--ui-surface); border-radius: 14px; padding: 7px; border: 1px solid var(--ui-accent-border); }
-.pl-entry { min-width: 0; padding: 22px; flex: 1; background: linear-gradient(115deg, var(--ui-surface), var(--ui-surface-muted)); }
+.pl-entry { min-width: 0; padding: 18px 20px; flex: 1; background: linear-gradient(115deg, var(--ui-surface), var(--ui-surface-muted)); }
 .pl-entry h3 { margin: 20px 0 5px; font-size: 17px; }
 .pl-entry:hover h3 { color: var(--ui-accent); }
 .pl-shell .pl-entry:focus-visible { outline-offset: -4px; }
 .pl-card footer { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; padding: 10px 18px; min-height: 58px; border-top: 1px solid var(--ui-border); }
 .pl-card time { font-size: 12px; }
+.pl-card footer button.pl-remove { display:grid; place-items:center; width:30px; height:30px; margin-right:8px; color:var(--ui-text-muted); border-radius:6px; }
+.pl-card footer button.pl-remove:hover { color:var(--ui-danger); background:var(--ui-danger-soft); }
+.pl-card footer a { white-space:nowrap; }
+.pl-card .pl-entry h3 { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .pl-link, .pl-card footer a { font-size: 13px; font-weight: 600; background: transparent; border: none; padding: 5px 0; color: var(--ui-accent); }
 .pl-link:hover, .pl-card footer a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .pl-compare { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }

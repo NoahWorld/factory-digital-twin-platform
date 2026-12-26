@@ -1,7 +1,10 @@
 import { SceneAwakening } from "./scene/SceneAwakening";
 import { useNotifications } from "./components/NotificationProvider";
 import { createUuid } from "./uuid";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { createOfflinePackage, downloadPackage } from "./offline/package";
+import { PackageError, type OfflineVersion } from "./offline/snapshot";
+import { OfflinePlayer } from "./offline/OfflinePlayer";
 import type { StandaloneSceneDocument } from "../../../shared/standalone-3d";
 import type { TwinAction } from "../../../shared/twin-actions";
 import { errorMessage, request, reportError } from "./api";
@@ -19,13 +22,7 @@ import { PublicationContext, publicationRunRoute, publicationsPath } from "./pub
 import type { PublicationSnapshot } from "./publication-runtime";
 const EMPTY_PUBLICATION_ASSETS: ProjectAsset[] = [];
 
-type PublicationVersion = {
-  id: string;
-  title: string;
-  documentRevision: number;
-  createdAt: string;
-  snapshot: PublicationSnapshot;
-};
+type PublicationVersion = OfflineVersion;
 
 type VersionResponse = { version: PublicationVersion; pointerRevision?: number };
 type PublicationList = {
@@ -43,6 +40,26 @@ export function PublicationPanel({ projectId, canEdit, disabled }: { projectId: 
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [progress, setProgress] = useState("");
+  const download = async (versionId: string) => {
+    setBusy(true);
+    setError(null);
+    setProgress("正在读取发布快照…");
+    try {
+      const { version } = await request<VersionResponse>(publicationsPath(projectId) + "/" + encodeURIComponent(versionId));
+      if (version.id !== versionId || version.snapshot.rootProjectId !== projectId)
+        throw new PackageError("所选发布版本与快照不符，请刷新后再试。");
+      const file = await createOfflinePackage(version, setProgress);
+      downloadPackage(file, version.snapshot.projects[projectId].project.name + " - " + version.title);
+      notify.success("工程包已生成。请在运行端的「离线运行」页面选择该文件。");
+    } catch (reason) {
+      setError(reason instanceof PackageError ? reason.message : "打包失败，请检查快照、资源下载权限与存储服务。");
+    } finally {
+      setProgress("");
+      setBusy(false);
+    }
+  };
 
   const refresh = async () => {
     const [nextDraft, nextList] = await Promise.all([
@@ -111,11 +128,14 @@ export function PublicationPanel({ projectId, canEdit, disabled }: { projectId: 
           <input aria-label="版本名称" disabled={busy || disabled || !draft} maxLength={100} onChange={(event) => setTitle(event.target.value)} placeholder="版本名称（可选）" value={title} />
           <button className="primary-button" disabled={busy || disabled || !draft} onClick={() => void create()} type="button">创建快照</button>
         </div> : null}
+        {canEdit ? <p>创建快照后可下载包含关联场景和资源的工程包。用本机部署的 <a href="#/offline" target="_blank" rel="noreferrer">离线运行端（#/offline）↗</a> 打开 .dtwin 文件。离线时停用实时连接与外部链接。</p> : null}
+        {progress && <p role="status">{progress}</p>}
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         <div className="publication-versions">
           {list?.versions.map((version) => <div className="publication-version" key={version.id}>
             <div><strong>{version.title}</strong><small>修订版 {version.documentRevision} · {new Date(version.createdAt).toLocaleString("zh-CN")}{list.activeVersionId === version.id ? " · 当前运行" : ""}</small></div>
             <a className="secondary-button" href={publicationRunRoute(projectId, version.id)} target="_blank" rel="noreferrer">查看固定版本</a>
+            {canEdit && <button className="secondary-button" disabled={busy} onClick={() => void download(version.id)} type="button">下载离线包</button>}
             {canEdit && list.activeVersionId !== version.id ? <button className="secondary-button" disabled={busy} onClick={() => void activate(version.id)} type="button">{list.activeVersionId ? "回滚到此版本" : "激活版本"}</button> : null}
           </div>)}
           {list && list.versions.length === 0 ? <p>尚无发布快照。</p> : null}
@@ -128,16 +148,30 @@ export function PublicationPanel({ projectId, canEdit, disabled }: { projectId: 
 
 const ignore = () => undefined;
 
-export function PublicationRunPage({ projectId, versionId }: { projectId: string; versionId?: string }) {
-  const [response, setResponse] = useState<VersionResponse | null>(null);
+export function OfflineRunPage() {
+  return <OfflinePlayer render={(version, projectId, toolbar) =>
+    <PublicationRunPage key={projectId} projectId={projectId} offline={{ version, toolbar }} />} />;
+}
+
+export function PublicationRunPage({ projectId, versionId, offline }: {
+  projectId: string;
+  versionId?: string;
+  offline?: { version: OfflineVersion; toolbar: ReactNode };
+}) {
+  const [response, setResponse] = useState<VersionResponse | null>(offline ? { version: offline.version } : null);
   const [error, setError] = useState<string | null>(null);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
   const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ projectId: string; instanceId: string; requestId: string } | null>(null);
   const [embeddedSelection, setEmbeddedSelection] = useState<import("./canvas/EmbeddedSceneNode").EmbeddedSceneRuntimeSelection | null>(null);
   const [embeddedActionError, setEmbeddedActionError] = useState<string | null>(null);
+  const selectEmbedded = useMemo(() => (selection: typeof embeddedSelection) => {
+    setFocus(null);
+    setEmbeddedSelection(selection);
+  }, []);
 
   useEffect(() => {
+    if (offline) return;
     let active = true;
     setResponse(null);
     setError(null);
@@ -151,7 +185,7 @@ export function PublicationRunPage({ projectId, versionId }: { projectId: string
         setResponse(result);
       }).catch((reason) => { if (active) setError(errorMessage(reason)); });
     return () => { active = false; };
-  }, [projectId, versionId]);
+  }, [projectId, versionId, offline]);
 
   const snapshot = response?.version.snapshot ?? null;
   const root = snapshot?.projects[projectId] ?? null;
@@ -161,7 +195,7 @@ export function PublicationRunPage({ projectId, versionId }: { projectId: string
   const assets = useMemo(() => root ? (isCanvas ? root.assets : snapshot?.projects[canvas?.projectId ?? ""]?.assets ?? EMPTY_PUBLICATION_ASSETS) : EMPTY_PUBLICATION_ASSETS, [root, isCanvas, snapshot, canvas?.projectId]);
   const runtimeProjectId = canvas?.projectId ?? null;
   const runtimeConnections = useAssetRuntimeConnections({
-    assets, enabled: Boolean(response), projectId: runtimeProjectId,
+    assets, enabled: !offline && Boolean(response), projectId: runtimeProjectId,
     publicationVersion: versionId ? { rootProjectId: projectId, versionId } : undefined,
   });
   const embeddedProjectId = embeddedSelection?.assetId ? embeddedSelection.linked2dProjectId : null;
@@ -172,7 +206,7 @@ export function PublicationRunPage({ projectId, versionId }: { projectId: string
   const embeddedRuntimeError = embeddedSelection?.assetId && !embeddedAsset
     ? `发布快照中没有业务设备 ${embeddedSelection.assetId}。` : null;
   const embeddedConnections = useAssetRuntimeConnections({
-    assets: embeddedRuntimeAssets, enabled: Boolean(response) && Boolean(embeddedAsset),
+    assets: embeddedRuntimeAssets, enabled: !offline && Boolean(response) && Boolean(embeddedAsset),
     blockedReason: embeddedRuntimeError, projectId: embeddedProjectId,
     publicationVersion: versionId ? { rootProjectId: projectId, versionId } : undefined,
   });
@@ -194,6 +228,10 @@ export function PublicationRunPage({ projectId, versionId }: { projectId: string
     },
   });
   const selectedAsset = assets.find((asset) => asset.id === selectedAssetId) ?? null;
+  const detailAsset = embeddedSelection?.assetId ? embeddedAsset : selectedAsset;
+  const detailConnection = embeddedSelection?.assetId
+    ? embeddedAsset ? embeddedConnections[embeddedAsset.id] : undefined
+    : selectedAsset ? runtimeConnections[selectedAsset.id] : undefined;
   const execute = (steps: readonly TwinAction[], source: string) => {
     setEmbeddedActionError(null);
     actions.execute(steps, source);
@@ -204,21 +242,21 @@ export function PublicationRunPage({ projectId, versionId }: { projectId: string
 
   if (error) return <main className="canvas-page-state error-state"><h1>发布版本加载失败</h1><p>{error}</p><a href="#/projects">返回项目</a></main>;
   if (!response || !root || !runVersionId) return <main className="canvas-page-state"><h1>正在加载发布版本…</h1></main>;
-  if (snapshot?.rootProjectId !== projectId || snapshot.schemaVersion !== 1)
+  if ((!offline && snapshot?.rootProjectId !== projectId) || snapshot?.schemaVersion !== 1)
     return <main className="canvas-page-state error-state"><h1>发布快照无效</h1></main>;
 
   return <PublicationContext.Provider value={snapshot}>
-    <main className={isCanvas ? "canvas-page publication-run" : "standalone-3d-preview publication-run"}>
-      <header className={isCanvas ? "canvas-toolbar" : undefined}>
+    <main className={(isCanvas ? "canvas-page" : "standalone-3d-preview") + " publication-run" + (offline ? " offline-view" : "")}>
+      {offline ? offline.toolbar : <header className={isCanvas ? "canvas-toolbar" : undefined}>
         <a className="secondary-button compact-button" href="#/projects">返回项目</a>
         <div><span>发布运行版本</span><strong>{root.project.name} · {response.version.title}</strong></div>
         <a className="secondary-button compact-button" href={isCanvas ? `#/projects/${encodeURIComponent(projectId)}/canvas` : `#/projects/${encodeURIComponent(projectId)}/scene`}>编辑草稿</a>
-      </header>
+      </header>}
       {isCanvas && canvas ? <CanvasSurface introProjectName={root.project.name}
-        document={canvas} editable={false} modelInteractionEnabled runtimeControlsEnabled
+        document={canvas} editable={false} presentation={offline ? "viewport" : "canvas"} modelInteractionEnabled runtimeControlsEnabled
         iotRuntimeNodes={iotRuntime.nodes}
         selectedNodeId={null} selectedModelSceneNodePath={null}
-        embeddedSceneSelection={embeddedSelection} onEmbeddedSceneSelectionChange={(selection) => { setFocus(null); setEmbeddedSelection(selection); }}
+        embeddedSceneSelection={embeddedSelection} onEmbeddedSceneSelectionChange={selectEmbedded}
         runtimeSelection={focus ?? (embeddedSelection ? { projectId: embeddedSelection.sceneProjectId, instanceId: embeddedSelection.instanceId } : null)}
         modelFocusRequest={focus} onEmbeddedSceneActions={(selection, steps) => {
           if (selection.linked2dProjectId && selection.linked2dProjectId !== projectId
@@ -230,10 +268,7 @@ export function PublicationRunPage({ projectId, versionId }: { projectId: string
         }}
         onNodeActions={(node: CanvasNode) => execute(node.interaction?.clickActions ?? [], `组件 ${node.id}`)}
         onCreateNode={ignore} onModelSceneNodeSelect={ignore} onNodeChange={ignore} onSelectNode={ignore}
-        runtimeAsset={embeddedSelection?.assetId ? embeddedAsset : selectedAsset}
-        runtimeAssetConnection={embeddedSelection?.assetId
-          ? embeddedAsset ? embeddedConnections[embeddedAsset.id] : undefined
-          : selectedAsset ? runtimeConnections[selectedAsset.id] : undefined}
+        runtimeAsset={detailAsset} runtimeAssetConnection={detailConnection}
         runtimeAssetError={embeddedRuntimeError}
         runtimeNodeVisibility={actions.nodeVisibility} runtimeTextOverrides={actions.textOverrides}
       /> : null}
@@ -262,9 +297,10 @@ export function PublicationRunPage({ projectId, versionId }: { projectId: string
           runtimeAsset={selectedAsset} runtimeAssetConnection={selectedAsset ? runtimeConnections[selectedAsset.id] : undefined}
           runtimeNodeVisibility={actions.nodeVisibility} runtimeTextOverrides={actions.textOverrides} /> : null}
       </section> : null}
-      {selectedAsset && !canvas?.nodes.some((node) => node.type === "asset-detail") ? <AssetRuntimeDetailPanel
-        asset={selectedAsset} connection={runtimeConnections[selectedAsset.id]}
-        onClose={() => setSelectedAssetId(null)} /> : null}
+      {detailAsset && !canvas?.nodes.some((node) => node.type === "asset-detail" &&
+        (actions.nodeVisibility[node.id] ?? !node.interaction?.hiddenInPreview)) ? <AssetRuntimeDetailPanel
+        asset={detailAsset} connection={detailConnection}
+        onClose={() => { setSelectedAssetId(null); setEmbeddedSelection(null); }} /> : null}
       <TwinActionFeedback messages={actions.messages} error={actions.error}
         onDismissMessage={actions.dismissMessage} onDismissError={actions.dismissError} />
       {embeddedActionError ? <div className="runtime-selection-message" role="alert">{embeddedActionError}</div> : null}

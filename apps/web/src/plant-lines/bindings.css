@@ -4,11 +4,11 @@
 .spp-bindings fieldset { min-width:0; border:0; margin:12px 0; padding:0; }
 .spp-bindings label,.spp-binding { display:grid; gap:6px; margin-top:10px; min-width:0; }
 .spp-binding { padding-top:12px; border-top:1px solid var(--edge); }
-.spp-bindings :is(input,select) {
+.spp-bindings :is(input,.ui-select-trigger) {
   width:100%; min-width:0; height:34px; font:inherit; color:var(--ui-text-strong);
   border-radius:7px; background:var(--ui-input-bg); border:1px solid var(--edge); padding:0 7px;
 }
-.spp-bindings :is(input,select):focus { outline:1px solid var(--cyan); }
+.spp-bindings :is(input,.ui-select-trigger):focus { outline:1px solid var(--cyan); }
 .spp-binding-labels { display:grid; grid-template-columns:2fr 1fr; gap:10px; }
 .spp-bindings output,.spp-bindings p[role=status] { display:block; color:var(--ui-success); margin-top:10px; }
 .spp-bindings p[role=alert] { color:var(--ui-warning); }

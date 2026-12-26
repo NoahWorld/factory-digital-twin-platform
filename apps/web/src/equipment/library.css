@@ -1,0 +1,44 @@
+.el-root { color:var(--ui-text-strong); font-size:.88rem; }
+.el-root :is(h1,h3,p) { margin:0; }
+.el-root h1 { font-size:1.86rem; line-height:1.45; letter-spacing:.02em; }
+.el-root h3 { font-size:1rem; }
+.el-root .el-head { display:flex; gap:18px; flex-wrap:wrap; align-items:center; justify-content:space-between; margin:4px 0 24px; }
+.el-head p:last-child,.el-root small,.el-toolbar span,.el-field>span { font-size:.8rem; line-height:1.7; color:var(--ui-text-muted); display:block; }
+.el-toolbar span { display:inline; }
+.el-root :is(button,a) { font:inherit; cursor:pointer; font-weight:600; }
+.el-root :is(.primary-button,.secondary-button,.danger-button) { font-size:.82rem; padding:9px 14px; line-height:1.5; }
+.el-root button:disabled { cursor:default; opacity:.55; }
+.el-actions,.el-row { display:flex; flex-wrap:wrap; gap:9px; align-items:center; }
+.el-row { justify-content:space-between; }
+.el-layout { display:grid; gap:22px; grid-template-columns:clamp(215px,17vw,320px) minmax(0,1fr); align-items:start; }
+.el-box,.el-toolbar { min-width:0; margin:0; background:var(--ui-surface); border:1px solid var(--ui-border); border-radius:15px; padding:20px; }
+.el-box,.el-stack,.el-work { display:flex; flex-direction:column; min-width:0; gap:17px; }
+.el-toolbar { padding:12px 20px; }
+.el-toolbar b { overflow-wrap:anywhere; font-size:1rem; }
+.el-studio { display:grid; align-items:start; grid-template-columns:minmax(464px,1.52fr) minmax(328px,1fr); gap:18px; }
+.el-list { max-height:calc(100vh - 260px); overflow:auto; gap:10px; padding:16px; }
+.el-list>button { display:grid; gap:4px; padding:13px 14px; border:1px solid transparent; text-align:left; background:none; border-radius:10px; color:inherit; overflow-wrap:anywhere; }
+.el-list>button:hover { background:var(--ui-hover); }
+.el-list>button[aria-current],.el-actions>button[aria-pressed=true],.el-badge { color:var(--ui-accent); background:color-mix(in srgb,var(--ui-accent) 9%,var(--ui-surface)); border-color:var(--ui-accent-border); }
+.el-badge { padding:4px 10px; border-radius:20px; font-weight:600; font-size:.76rem; }
+.el-root label { display:grid; min-width:0; gap:7px; font-size:.82rem; font-weight:600; color:var(--ui-text); }
+.el-root input:not([hidden],[type=checkbox]),.el-root .ui-select-trigger {
+  color:var(--ui-text-strong); height:40px; width:100%; min-width:0; padding:6px 10px; border:1px solid var(--ui-border);
+  border-radius:8px; background:var(--ui-input-bg,var(--ui-surface-muted)); font-size:.86rem; font-weight:400;
+}
+.el-root input:focus { outline:2px solid var(--ui-accent); outline-offset:1px; }
+.el-root .el-check { display:flex; gap:6px; align-items:center; }
+.el-root input[type=checkbox] { width:16px; height:16px; flex:0 0 16px; margin:0; accent-color:var(--ui-accent); }
+.el-pair,.el-bounds { display:grid; gap:14px; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+.el-bounds { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.el-root .el-link,.el-root .el-box a { background:none; border:none; color:var(--ui-accent); padding:3px; font-size:.82rem; }
+.el-root .el-remove,.el-root .el-warn { color:var(--ui-danger); }
+.el-fields { display:grid; gap:8px; }
+.el-field { display:grid; gap:8px; align-items:center; grid-template-columns:minmax(82px,1fr) minmax(82px,1fr) minmax(82px,.7fr) minmax(50px,.45fr) 20px; }
+.el-usage { max-height:350px; overflow:auto; }
+.el-usage .el-row { padding:12px 0; border-top:1px solid var(--ui-border); overflow-wrap:anywhere; }
+.el-model { width:100%; aspect-ratio:1.72; position:relative; overflow:hidden; border-radius:12px; background:#0b1b2e; }
+.el-model>div { width:100%; height:100%; }
+@media(max-width:1350px) { .el-layout,.el-studio { gap:12px; } .el-box { padding:15px; } .topbar-nav a { padding-inline:10px; } }
+@media(max-width:1150px) { .el-studio { grid-template-columns:minmax(0,1fr); } }
+@media(max-width:780px) { .el-layout { grid-template-columns:minmax(0,1fr); } .el-list { max-height:260px; } .el-fields { overflow:auto; } .el-field { min-width:410px; } .el-pair { grid-template-columns:1fr; } }

@@ -74,7 +74,8 @@ with sync_playwright() as p:
     snap(page,'overview')
     page.wait_for_timeout(450)
     assert time.inner_text() == before, 'pause did not hold'
-    page.locator('.smt-play select').select_option('4')
+    page.get_by_role('combobox', name='回放速度').click()
+    page.get_by_role('option', name='4×', exact=True).click()
     page.get_by_title('播放',exact=True).click()
     expect(time).not_to_have_text(before)
     page.get_by_title('暂停',exact=True).click()

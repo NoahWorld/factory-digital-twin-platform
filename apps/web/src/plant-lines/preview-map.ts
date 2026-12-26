@@ -74,7 +74,7 @@ function arrow(ctx: CanvasRenderingContext2D, a: Point, b: Point, radius: number
   ctx.fill();
 }
 
-export function mountMap(host: HTMLDivElement, { frame, onSelect }: PreviewProps,
+export function mountMap(host: HTMLDivElement, { projectId, frame, onSelect }: PreviewProps,
   note: (s: string) => void): PreviewControls | undefined {
   const { positions, nodes, edges } = lineGraph(frame);
   const canvas = document.createElement("canvas");
@@ -204,6 +204,10 @@ export function mountMap(host: HTMLDivElement, { frame, onSelect }: PreviewProps
         ctx.fillText(text, tx, ty, w);
         break;
       }
+    }
+    if (document.documentElement.hasAttribute("data-plant-measure")) {
+      canvas.dispatchEvent(new CustomEvent("plant:draw", { bubbles:true,
+        detail:{ projectId, frameId:frame.id, mode:"2d" } }));
     }
   }
   function draw() { if (!raf) raf = requestAnimationFrame(paint); }

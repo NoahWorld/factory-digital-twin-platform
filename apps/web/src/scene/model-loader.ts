@@ -1,3 +1,5 @@
+import { LoadingManager } from "three";
+import { offlineDecoderUrl } from "../offline/resources";
 import type { BufferGeometry, Material, Object3D, Texture, WebGLRenderer } from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
@@ -32,9 +34,11 @@ export const disposeModelResources = (root: Object3D) => {
 /** Decoder assets are bundled locally; private factory deployments never need a CDN. */
 export function createModelLoader(renderer: WebGLRenderer) {
   const root = `${import.meta.env.BASE_URL}decoders/`;
-  const ktx2 = new KTX2Loader().setTranscoderPath(`${root}basis/`).setWorkerLimit(2).detectSupport(renderer);
-  const draco = new DRACOLoader().setDecoderPath(`${root}draco/`).setWorkerLimit(2);
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2).setDRACOLoader(draco);
+  const decoderUrl = offlineDecoderUrl();
+  const manager = decoderUrl ? new LoadingManager().setURLModifier(decoderUrl) : undefined;
+  const ktx2 = new KTX2Loader(manager).setTranscoderPath(`${root}basis/`).setWorkerLimit(2).detectSupport(renderer);
+  const draco = new DRACOLoader(manager).setDecoderPath(`${root}draco/`).setWorkerLimit(2);
+  const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2).setDRACOLoader(draco);
   return { loader, dispose: () => { ktx2.dispose(); draco.dispose(); } };
 }
 

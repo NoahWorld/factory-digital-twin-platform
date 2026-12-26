@@ -1,0 +1,84 @@
+.offline-start {
+  display: grid;
+  min-height: 100dvh;
+  padding: 32px 18px;
+  place-items: center;
+  color: var(--ui-text-strong);
+  background: radial-gradient(circle at 50% 26%, #498aff22, transparent 58%), var(--ui-bg);
+}
+
+.offline-card {
+  width: min(100%, 570px);
+  min-width: 0;
+  padding: clamp(24px, 5vw, 44px);
+  border: 1px solid var(--ui-border);
+  border-radius: 20px;
+  background: var(--ui-surface);
+  box-shadow: 0 24px 72px #0f326012;
+}
+
+.offline-kicker {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ui-accent);
+}
+
+.offline-card h1 { margin: 18px 0 10px; font-size: clamp(24px, 5vw, 30px); }
+.offline-card p, .offline-card small, .offline-drop span { color: var(--ui-text-muted); line-height: 1.7; }
+.offline-card p { font-size: 15px; margin: 0 0 16px; }
+.offline-card p[role="alert"] { color: var(--ui-danger); }
+.offline-card a { display: inline-block; margin-top: 20px; font-size: 14px; }
+.offline-card small { display: block; }
+
+.offline-drop {
+  display: grid;
+  gap: 12px;
+  margin: 24px 0;
+  place-items: center;
+  text-align: center;
+  padding: 34px 12px;
+  font-size: 14px;
+  border: 1px dashed var(--ui-border);
+  background: #408aff09;
+  border-radius: 12px;
+}
+.offline-drop.is-dragging { border-color: var(--ui-accent); background: #408aff1a; }
+.offline-drop .primary-button { min-width: 140px; }
+
+.publication-run.offline-view {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100dvh;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.offline-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px clamp(14px, 2.5vw, 36px);
+  background: var(--ui-surface);
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.offline-info { min-width: 0; flex: 1; }
+.offline-info strong, .offline-info span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.offline-info strong { font-size: 16px; }
+.offline-info span { font-size: 13px; color: var(--ui-text-muted); margin-top: 4px; }
+.offline-switch { width: min(30vw, 320px); }
+.offline-switch > button { width: 100%; }
+
+@media (max-width: 620px) {
+  .offline-toolbar { flex-wrap: wrap; gap: 8px; }
+  .offline-switch { width: 100%; order: 3; }
+}

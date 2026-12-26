@@ -1,12 +1,14 @@
-import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useNotifications } from "../components/NotificationProvider";
+import { MonitorBar, PlaybackDock, useMonitor, useSnapshot } from "./MonitorPanel";
+import type { Clip } from "./monitor";
 import { OrderBoard } from "./OrderBoard";
 import type { Order } from "./orders";
 import { Icon } from "../plant/LineIcon";
 import { Select } from "../components/Select";
-import { Forecast, PlaybackPreview, ReplayTrack, usePlayer, useTrial } from "./Trial";
+import { Forecast, OutletReading, PlaybackPreview, ReplayTrack, usePlayer, useTrial } from "./Trial";
 import { canChange, collectChanges, controllerFor, deviceKey, deviceLabel, deviceTitle, displayFrame, durationClock, glbPath, lineHref, parameterError, parameterKey,
-  parameterLabel, pending, projectPath, restorePlan, runBody, scopeFrames, stripParameter,
+  parameterLabel, pending, projectPath, restorePlan, runSummary, runBody, scopeFrames, stripParameter,
   type Device, type Draft, type Frame, type Parameter, type PlantProject, type PlantRoute, type Run } from "./model";
 import { useResource } from "./Jobs";
 import { RunHistory } from "./RunHistory";
@@ -14,7 +16,7 @@ import { indexChannels } from "./dynamics";
 import { BindingPanel, useBindings } from "./BindingPanel";
 import { bindScene } from "./bindings";
 import { useLive } from "./useLive";
-import { DeviceReadings, Telemetry } from "./Telemetry";
+import { DeviceReadings, Telemetry, Workload } from "./Telemetry";
 
 const durationPresets = [
   { seconds: 600, label: "10 分" }, { seconds: 3600, label: "1 小时" },
@@ -22,7 +24,7 @@ const durationPresets = [
 ];
 const maxDuration = 86_400;
 const pollRuns = (data: { runs: Run[] }) => data.runs.some(pending);
-export type Screen = "twin" | "sim" | "compare" | "orders";
+export type Screen = "twin" | "sim" | "compare" | "orders" | "monitor";
 type Props = {
   project: PlantProject; route: PlantRoute; editable: boolean; screen: Screen;
   setScreen: (screen: Screen) => void; retrying: boolean; scanOrders?: () => void; reparse?: () => void;
@@ -43,6 +45,15 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [stripKeys, setStripKeys] = useState<Record<string, string>>({});
   const [seconds, setSeconds] = useState("3600");
+  const [selectedClip, pin] = useState<Clip>();
+  const clip = screen === "twin" ? selectedClip : undefined;
+  const monitoring = screen === "monitor";
+  const reviewing = monitoring || !!clip;
+  const monitor = useMonitor(project, monitoring, editable);
+  useEffect(() => {
+    if (screen !== "twin") pin(undefined);
+    if (reviewing) { setRight(true); showTelemetry(false); }
+  }, [screen, reviewing]);
   const orders = screen === "orders";
   const history = screen === "compare" || orders;
   const notify = useNotifications();
@@ -51,12 +62,12 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
   const runsPath = projectPath(project.id) + "/runs";
   const runs = useResource(runsPath + "?version=" + project.version, pollRuns);
   const frames = project.frames ?? [];
-  const frameId = route.frame ?? "all";
+  const frameId = clip?.run.frameId ?? route.frame ?? "all";
   const target = frames.find(f => f.id === frameId);
   const controller = controllerFor(frames, frameId);
   const linked = useMemo(() => frames.some(f => f.controller) ? scopeFrames(frames, "all") : [], [frames]);
   const templates = frames.filter(f => !linked.includes(f));
-  const active = useMemo(() => frameId === "all" && linked.length ? linked : scopeFrames(frames, frameId), [frames, frameId, linked]);
+  const active = useMemo(() => monitoring ? frames : frameId === "all" && linked.length ? linked : scopeFrames(frames, frameId), [frames, frameId, linked, monitoring]);
   const runnable = frameId === "all" ? !!linked.length : !!controller;
   const { changes, items, errors, valid } = collectChanges(Object.values(drafts), active);
   const hidden = Object.keys(drafts).length - changes.length;
@@ -67,13 +78,16 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
   const body = valid && validDuration && runnable
     ? runBody({ version: project.version, frameId, seconds: duration, changes }) : undefined;
   const initialBody = useRef(body);
-  const trial = useTrial(project.id, body);
-  const { sending, summary, run } = trial;
-  const ready = editable && runnable && !sending && !retrying;
+  const trial = useTrial(project.id, reviewing ? undefined : body);
+  const { sending, run } = trial;
+  const summary = useMemo(() => clip ? runSummary(clip.run) : trial.summary, [clip,trial.summary]);
+  const ready = !reviewing && editable && runnable && !sending && !retrying;
   const live = useLive(run);
-  const player = usePlayer(trial, history, live.scope?.seconds);
+  const player = usePlayer(trial, history, live.scope?.seconds, clip ?
+    { key: "run-" + clip.run.id, start: clip.start, end: clip.end, autoPlay: true } : monitor.segment);
+  const snapshot = useSnapshot(monitor,player);
   const replay = useMemo(() => live.scope?.replay ? [live.scope.replay] : summary?.replay, [live.scope, summary]);
-  const dynamics = useMemo(() => live.scope?.dynamics ? [live.scope.dynamics] : summary?.dynamics, [live.scope, summary]);
+  const dynamics = useMemo(() => monitoring ? snapshot.dynamics : live.scope?.dynamics ? [live.scope.dynamics] : summary?.dynamics, [monitoring, snapshot.dynamics, live.scope, summary]);
   const sceneData = useMemo(() => bindScene(dynamics, bindings.links), [dynamics, bindings.links]);
   const readings = useMemo(() => indexChannels(frames, dynamics ?? []), [frames, dynamics]);
   const results = () => {
@@ -116,7 +130,7 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
 
   const nodes = useMemo(() => active.flatMap(frame => frame.objects.map(device => ({ frame, device }))), [active]);
   const editableNodes = useMemo(() => runnable ? nodes.filter(n => stripParameter(n.device)) : [], [nodes, runnable]);
-  const all = showAll || !editableNodes.length;
+  const all = showAll || !editableNodes.length || reviewing;
   const matches = useMemo(() => {
     const query = search.trim().toLowerCase();
     const list = all ? nodes : editableNodes;
@@ -129,11 +143,12 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
   const frame = active.find(f => f.id === viewId) ?? initial;
   const selectedKey = chosen?.scope === frameId ? chosen.key : undefined;
   const selected = selectedKey ? nodes.find(n => deviceKey(n.frame, n.device) === selectedKey) : undefined;
-  const current = selected ?? matches.find(n => n.frame === frame) ?? (search.trim() ? matches[0] : undefined);
+  const current = selected ?? (reviewing ? matches.find(n => n.frame === frame && n.device.parameters.length > 0) : undefined)
+    ?? matches.find(n => n.frame === frame) ?? (search.trim() ? matches[0] : undefined);
   const displayed = current?.frame ?? frame;
   const frameReadings = useMemo(() => readings.filter(r => r.frame === displayed), [readings, displayed]);
   const selectedReadings = frameReadings.filter(r => r.device === current?.device &&
-    (r.channel.points.length > 1 || !["position","rotation","visible"].includes(r.channel.kind)));
+    (monitoring || r.channel.points.length > 1 || !["position","rotation","visible"].includes(r.channel.kind)));
   const modified = new Set(items.map(d => deviceKey(d.frame, d.device)));
   // The detail poll can finish before the next history-list refresh.
   const busy = runs.data?.runs.filter(item => pending(item.id === run?.id ? run : item)) ?? [];
@@ -146,11 +161,36 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
     if (screen === "sim") { setRight(true); showTelemetry(false); }
     if (screen !== "compare") setPrevious(screen);
   }, [screen]);
+  // Selecting a different device in review must not change the editor's focus or filter.
+  const editorFocus = useRef<{
+    scope?: string; key?: typeof chosen; view?: string; query: string; all: boolean; limit: number;
+  } | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (reviewing) {
+      editorFocus.current ??= { scope: route.frame, key: chosen, view: viewId, query: search, all: showAll, limit };
+    } else if (editorFocus.current) {
+      const previous = editorFocus.current;
+      editorFocus.current = undefined;
+      if (previous.scope === route.frame) {
+        choose(previous.key); setView(previous.view); setSearch(previous.query); setAll(previous.all); setLimit(previous.limit);
+      }
+    }
+  }, [reviewing, route.frame, chosen, viewId, search, showAll, limit]);
   const listRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const item = listRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    item?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [chosen, left, frameId, viewId]);
+  // Review includes non-editable objects, so the same selection may have
+  // moved past the current page even if its ID did not change.
+  const visibleLimit = Math.max(limit, selected ? matches.indexOf(selected) + 6 : 0);
+  useLayoutEffect(() => {
+    if (!left || history || !selected) return;
+    const list = listRef.current;
+    const item = list?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!list || !item) return;
+    const row = item.getBoundingClientRect(), box = list.getBoundingClientRect();
+    if (row.top < box.top || row.bottom > box.bottom) {
+      // Scroll only this panel, keeping room for the adjacent stations.
+      list.scrollTop += row.top - box.top - (box.height - row.height) / 2;
+    }
+  }, [selected, matches, left, history]);
   function pick(node: Node) {
     const key = deviceKey(node.frame, node.device);
     const index = matches.indexOf(node);
@@ -178,19 +218,28 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
       loadedOrder={loadedOrder} onOrderChange={(id,updated)=>setLoadedOrder(o=>o?.id===id ? updated : o)}
       configure={configureOrder} replaceDraft={!!Object.keys(drafts).length || seconds!=="3600"}
       scanOrders={scanOrders} retrying={retrying} />}
-    <div className="spp-summary" hidden={orders}>
-      <div className="spp-kpis">
-        <div className="spp-project"><small title={project.name}>{project.name}{!editable ? " · 只读" : ""}</small>
-          {scopes}</div>
-        <div><small>场景框架</small><strong>{active.length}<em>个</em></strong></div>
-        <div><small>可调设备</small><strong>{editableNodes.length}<em>台</em></strong></div>
-        <div><small>已改参数</small><strong>{items.length}<em>项</em></strong></div>
-        <div className="spp-planned"><small>仿真时长</small><strong>{clock}</strong></div>
-        <Forecast trial={trial} frames={frames} modified={body !== initialBody.current}
+    <div className="spp-summary" hidden={history}>
+      {monitoring ? <MonitorBar monitor={monitor} editable={editable} version={project.version} /> : clip ? <div className="pm-line">
+        <b title={clip.run.id}>仿真回放 · {clip.run.id.slice(-6)}</b>
+        <span>{frameId === "all" ? "全场景" : target?.path ?? frameId}</span>
+        <span>{clip.start} – {clip.end} 秒</span>
+        {!!summary?.outputs.length && <div className="spp-clip-output">
+          <span>全程出口计数</span><OutletReading frames={frames} outputs={summary.outputs}/>
+        </div>}
+        <button onClick={()=>setScreen("compare")}>返回记录</button>
+        <button onClick={()=>pin(undefined)}>返回配置草稿</button>
+      </div> : <div className="spp-kpis">
+        <div className="spp-project" title={project.name + " · " + active.length + " 个框架"}>
+          <strong>{project.name}{!editable && <em>只读</em>}</strong>
+          {scopes}
+        </div>
+        <Forecast trial={trial} liveOutputs={live.scope?.outputs} frames={frames} modified={body !== initialBody.current}
           valid={valid && validDuration} runnable={runnable} />
-      </div>
+        <Workload player={player} readings={readings} adjustable={editableNodes.length} />
+        <div className="spp-planned"><small>仿真时长</small><strong>{clock}</strong></div>
+      </div>}
       {!history && <div className="spp-tools">
-        {editable && <button className="spp-live" aria-label="实时仿真"
+        {editable && !reviewing && <button className="spp-live" aria-label="实时仿真"
           title="重新提交当前配置，跟随 Plant 加速仿真。完成后可拖动回放。"
           disabled={!ready || !body || trial.checking || trial.busy || !!trial.error}
           onClick={() => void submit(true)}>
@@ -199,8 +248,8 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
         <button onClick={() => setLeft(!left)} aria-pressed={left} aria-label="设备节点" title="显示或收起设备节点">
           <Icon name="panelLeft" /><span>设备节点</span>
         </button>
-        <button onClick={() => setRight(!right)} aria-pressed={right} aria-label="参数配置" title="显示或收起参数配置">
-          <Icon name="panelRight" /><span>参数配置</span>
+        <button onClick={() => setRight(!right)} aria-pressed={right} aria-label={reviewing?"运行数据":"参数配置"} title="显示或收起右侧面板">
+          <Icon name="panelRight" /><span>{reviewing?"运行数据":"参数配置"}</span>
         </button>
         <button aria-label="专注视图" aria-pressed={!left && !right} title={left || right ? "只看模型" : "展开两侧配置"}
           onClick={() => { const expand = !left && !right; setLeft(expand); setRight(expand); }}>
@@ -209,7 +258,8 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
       </div>}
     </div>
     {screen === "compare" ? <section className="spp-history" aria-label="方案对比">
-      <RunHistory frames={frames} runs={runs.data?.runs} error={runs.error} reload={runs.reload}
+      <RunHistory projectId={project.id} version={project.version}
+        play={next=>{ selectRun(next.run.id);pin(next);setScreen("twin"); }} frames={frames} runs={runs.data?.runs} error={runs.error} reload={runs.reload}
         path={runsPath} selectedId={runId} selectRun={selectRun} configure={() => setScreen(previousScreen)} />
     </section> : null}
     {/* Retain the loaded model and camera when switching to comparison. */}
@@ -221,36 +271,36 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
           <div className="spp-caption"><Icon name="layers" /><h2>设备节点</h2><span>{matches.length}</span></div>
           <div className="spp-filter">
             <label><Icon name="search" size={16} />
-              <input aria-label="搜索设备、参数或框架" type="search" placeholder="搜索设备、参数或框架"
+              <input aria-label="搜索设备、参数或框架" type="search" placeholder="搜索设备或参数"
                 value={search} onChange={e => { setSearch(e.target.value); setLimit(100); choose(undefined);
                   if (listRef.current) listRef.current.scrollTop = 0; }} />
             </label>
-            <div>{["可调节点", "全部对象"].map((label, i) => <button key={label} aria-pressed={all === Boolean(i)}
+            <div hidden={reviewing}>{["可调节点", "全部对象"].map((label, i) => <button key={label} aria-pressed={all === Boolean(i)}
               disabled={!i && !editableNodes.length} onClick={() => {
                 setAll(Boolean(i)); setLimit(100); choose(undefined);
                 if (listRef.current) listRef.current.scrollTop = 0;
               }}>{label}</button>)}</div>
           </div>
           <div className="spp-nodes" ref={listRef}>
-            {matches.slice(0,limit).map(n => {
+            {matches.slice(0,visibleLimit).map(n => {
               const key = deviceKey(n.frame,n.device);
-              return <button key={key} aria-pressed={key === selection} title={n.frame.path + " / " + deviceTitle(n.device)}
+              return <button key={key} aria-pressed={key === selection} title={deviceTitle(n.device) + " · " + n.device.type + " · " + n.frame.path}
                 onClick={() => pick(n)}>
                 <Icon name={n.device.type === "Frame" ? "layers" : "chip"} size={17} />
                 <span><b>{deviceLabel(n.device)}</b>
-                  <small>{deviceLabel(n.device) !== n.device.name && n.device.name + " · "}{n.device.type} · {n.frame.name}</small></span>
-                {modified.has(key) ? <em>已改</em> : <Icon name="next" size={13} />}
+                  {active.length > 1 && <small>{n.frame.name}</small>}</span>
+                {!reviewing && modified.has(key) ? <em>已改</em> : <Icon name="next" size={13} />}
               </button>;
             })}
             {!matches.length && <p>没有匹配的对象。</p>}
-            {matches.length > limit && <button className="spp-more" onClick={() => setLimit(limit+100)}>加载更多</button>}
+            {matches.length > visibleLimit && <button className="spp-more" onClick={() => setLimit(visibleLimit+100)}>加载更多</button>}
           </div>
         </aside>}
 
         <div className="spp-viewport">
           {displayed && <Suspense fallback={<span className="spp-prepare">正在准备模型…</span>}>
-            <PlaybackPreview player={player} live={!!live.scope} replay={replay} dynamics={sceneData} frame={displayed} projectId={project.id} path={displayed.hasModel ? glbPath(project,displayed) : ""}
-              upgrade={{ available: !!project.acceptsTopology, busy: retrying || sending,
+            <PlaybackPreview player={player} equipment={reviewing ? frameReadings : undefined} showSelection={reviewing || !right || !!telemetry} live={!!live.scope} replay={replay} dynamics={sceneData} frame={displayed} projectId={project.id} path={displayed.hasModel ? glbPath(project,displayed) : ""}
+              upgrade={{ available: !reviewing && !!project.acceptsTopology, busy: retrying || sending,
                 run: reparse, hasDrafts: Object.keys(drafts).length > 0 }}
               selected={current?.device} onSelect={item => {
                 const node = nodes.find(n => n.frame === displayed && n.device.id === item.id);
@@ -268,19 +318,36 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
           </div>}
         </div>
 
-        {right && <aside className="spp-panel spp-editor">
+        {right && reviewing && <aside className="spp-panel spp-editor">
+          <div className="spp-caption spp-editor-head"><Icon name="trend"/><h2>运行数据</h2>
+            <button className="spp-text" onClick={()=>showTelemetry(telemetry==="bindings"?false:"bindings")}>
+              {telemetry==="bindings"?"查看读数":"数据绑定"}</button>
+          </div>
+          <div className="spp-fields">
+            {telemetry==="bindings" && displayed ? <BindingPanel key={displayed.id} frame={displayed}
+              readings={frameReadings} player={player} store={bindings} editable={editable} selected={current?.device} /> : <>
+              {current && <div className="pm-owner">
+                <b>{deviceLabel(current.device)}</b>
+                <ObjectInfo node={current} />
+                <DeviceReadings player={player} readings={selectedReadings}/>
+              </div>}
+              <Telemetry player={player} readings={frameReadings} seconds={clip?.run.seconds ?? 0}
+                snapshot={monitoring ? snapshot.sample?.at ?? "等待数据" : undefined}/>
+            </>}
+          </div>
+        </aside>}
+        {right && !reviewing && <aside className="spp-panel spp-editor">
           <div className="spp-caption spp-editor-head"><Icon name="sim" /><h2>{telemetry === "bindings" ? "数据绑定" : telemetry ? "运行数据" : screen === "sim" ? "仿真方案" : "设备参数"}</h2>
             {telemetry && <button className="spp-text" onClick={() => showTelemetry(telemetry === "data" ? "bindings" : "data")}>
               {telemetry === "data" ? "数据绑定" : "运行数据"}</button>}
             <button className="spp-text" onClick={() => showTelemetry(telemetry ? false : "data")}>
               {telemetry ? "返回配置" : "运行数据"}</button>
             {!telemetry && items.length > 0 && <button className="spp-text" onClick={() => setScreen(screen==="sim"?"twin":"sim")}>
-              {screen==="sim"?"设备参数":"查看修改"}</button>}</div>
+              {screen==="sim"?"设备参数":"修改 " + items.length + " 项"}</button>}</div>
           <div className="spp-fields" key={telemetry || "parameters"}>
             {telemetry === "bindings" && displayed ? <BindingPanel key={displayed.id} frame={displayed}
               readings={frameReadings} player={player} store={bindings} editable={editable} selected={current?.device} />
             : telemetry ? <Telemetry player={player} readings={frameReadings} seconds={duration} /> : <>
-            <DeviceReadings player={player} readings={selectedReadings} />
             {screen === "sim" && loadedOrder && <div className="spp-changes">
               <button className="spp-text" onClick={()=>{ chooseOrder(loadedOrder.id); setScreen("orders"); }}>
                 {loadedOrder.number} · {body===runBody(loadedOrder) ? "查看订单" : "参数已调整，返回订单"}
@@ -289,7 +356,7 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
             {screen === "sim" && <div className="spp-changes">
               <div><b>本次修改 · {items.length}</b>{!!items.length &&
                 <button className="spp-text" disabled={sending} onClick={clearScope}>清空本次</button>}</div>
-              {!items.length && <p>未修改参数，将使用源文件运行基线。</p>}
+              {!items.length && <p>使用原始参数</p>}
               {items.map((d,i) => <div key={parameterKey(d.frame,d.device,d.parameter)}>
                 <button title={d.frame.path} className="spp-change" onClick={() => {
                   const n = nodes.find(n => n.frame.id===d.frame.id && n.device.id===d.device.id);
@@ -302,16 +369,16 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
                 <button aria-label={"撤销 "+deviceTitle(d.device)+" "+parameterLabel(d.parameter.key)}
                   className="spp-text" disabled={sending} onClick={() => change(d,d.parameter,"")}>撤销</button>
               </div>)}
-              <p>每次试算使用独立副本，原工程保持不变。</p>
             </div>}
             {current && selection ? <Inspector key={selection} node={current} drafts={drafts} ready={ready} change={change}
+              readings={<DeviceReadings player={player} readings={selectedReadings} />}
               preferred={stripKeys[selection]} showOnStrip={runnable ? key => setStripKeys(prev => ({ ...prev, [selection]: key })) : undefined} />
               : <p>选择设备查看参数。</p>}
             </>}
           </div>
         </aside>}
       </section>
-      {!history && (!runnable || (target && target.id !== controller?.id) || hidden > 0 || !valid || runs.error) &&
+      {!history && !reviewing && (!runnable || (target && target.id !== controller?.id) || hidden > 0 || !valid || runs.error) &&
         <div className="spp-notice" role="status">
           {!runnable ? "当前框架没有可用事件控制器，仅供查看。" :
             target && target.id !== controller?.id ? "该子线联动上级场景 " + controller?.name + "，仅统计所选范围内的出口。" : ""}
@@ -319,7 +386,13 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
           {!valid && <button onClick={() => {setRight(true);setScreen("sim");}}>{items.length>500?"单次最多修改 500 项":"部分修改无效，查看修改"}</button>}
           {runs.error}
         </div>}
-      {!history && <div className="spp-trial-note" role="status">
+      {monitoring && <div className="spp-trial-note" role="status">
+        {monitor.info}
+        {snapshot.ignored>0 && " · 已排除 "+snapshot.ignored+" 个质量异常点位"}
+        {monitor.truncated && <strong className="pm-amber"> 记录已截断，请缩小时间区间。当前仅展示已载入的快照。</strong>}
+      </div>}
+      {clip && !frameReadings.length && !replay?.length && <div className="spp-trial-note" role="status">当前框架没有可用读数，请切换画面。</div>}
+      {!history && !reviewing && <div className="spp-trial-note" role="status">
         {bindings.error && <><button onClick={() => { setRight(true); showTelemetry("bindings"); }}>检查数据绑定</button> · </>}
         {trial.error ? <>{trial.error} <button onClick={trial.retry}>重新查询</button></> :
           live.enabled ? <>{live.message} {live.scope && <>
@@ -334,6 +407,8 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
           null}
       </div>}
       <footer className="spp-bottom" hidden={history}>
+        {reviewing ? <PlaybackDock monitor={monitor} player={player} readings={readings} snapshot={snapshot}
+          clipEnd={clip?.end} runId={clip?.run.id} version={project.version}/> : <>
         <StationStrip items={matches} selected={selection} pick={pick} runnable={runnable} stripKeys={stripKeys} drafts={drafts} />
         <div className="spp-controls">
           <div className="spp-run-actions">
@@ -345,15 +420,15 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
                 <Icon name={player.playing ? "pause" : "play"} size={16} />
                 {player.playing ? "暂停动画" : "播放动画"}
               </button>
-              <select className="spp-speed" aria-label="回放倍速" value={player.speed}
-                onChange={e => player.setSpeed(Number(e.target.value))}>
+              <Select className="spp-speed" aria-label="回放倍速" value={player.speed}
+                onValueChange={speed => player.setSpeed(Number(speed))}>
                 {[1, 4, 16, 60, 240].map(speed => <option key={speed} value={speed}>{speed}×</option>)}
-              </select>
+              </Select>
             </> : <button className="spp-play" disabled={!ready || !body || trial.checking || trial.busy || !!trial.error}
               onClick={() => void submit()}><Icon name="play" size={16} />
               {sending ? "正在提交…" : trial.busy ? "后台计算中" : trial.checking ? "查询结果…" :
                 run ? "重新计算" : "提交仿真计算"}</button>}
-            <button className="spp-undo" disabled={!items.length || sending} onClick={clearScope} title="清空本次修改" aria-label="清空本次修改"><Icon name="reset" /></button>
+            {!!items.length && <button className="spp-undo" disabled={sending} onClick={clearScope} title="清空本次修改" aria-label="清空本次修改"><Icon name="reset" /></button>}
           </div>
           {player.enabled ? <ReplayTrack player={player} duration={duration} /> :
             <div className="spp-duration-track" role="group" aria-label="计划仿真区间">
@@ -387,12 +462,29 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
         {!validDuration && <p id="spp-duration-error" className="spp-invalid" role="alert">
           请输入 1 至 86,400 之间的整数（秒）。
         </p>}
+        </>}
       </footer>
     </>}
   </>;
 }
 
-function Inspector({ node, drafts, ready, change, preferred, showOnStrip }: {
+function ObjectInfo({node:{frame,device}}: { node: Node }) {
+  return <details className="spp-object-info">
+    <summary>对象信息</summary>
+    <dl>
+      <dt>对象名</dt><dd>{device.name}</dd>
+      <dt>类型</dt><dd>{device.type}</dd>
+      <dt>框架</dt><dd>{frame.path}</dd>
+      <dt>框架 ID</dt><dd>{frame.id}</dd>
+      <dt>对象 ID</dt><dd>{device.id}</dd>
+      {device.position && <><dt>坐标 (m)</dt><dd>{device.position.map((v,i)=>
+        <span key={i}>{"XYZ"[i]} {+v.toFixed(3)} </span>)}</dd></>}
+    </dl>
+  </details>;
+}
+
+function Inspector({ node, drafts, ready, change, preferred, showOnStrip, readings }: {
+  readings: React.ReactNode;
   preferred?: string; showOnStrip?: (key: string) => void;
   node: Node; drafts: Record<string, Draft>; ready: boolean;
   change: (node: Node, parameter: Parameter, text: string) => void;
@@ -406,7 +498,7 @@ function Inspector({ node, drafts, ready, change, preferred, showOnStrip }: {
       <div><h3>{deviceLabel(device)}</h3>
         <small>{deviceLabel(device) !== device.name && device.name + " · "}{device.type}</small></div>
     </div>
-    <small className="spp-location">{frame.path}</small>
+    {readings}
     {device.parameters.map(p => {
       const draft = drafts[parameterKey(frame,device,p)];
       const invalid = draft && parameterError(p.key,draft.text);
@@ -415,7 +507,10 @@ function Inspector({ node, drafts, ready, change, preferred, showOnStrip }: {
         <div><b title={p.key}>{parameterLabel(p.key)}</b>
           {multiple && adjustable && showOnStrip && <button type="button" className="spp-strip-choice"
             aria-label={"底部显示" + parameterLabel(p.key)} aria-pressed={active === p}
-            onClick={() => showOnStrip(p.key)}>底部显示</button>}
+            title={active === p ? "已在底部显示" : "在底部显示此参数"}
+            onClick={() => showOnStrip(p.key)}><svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+              <path d="M6 3h8l-1 6 3 3H4l3-3zM10 12v5" strokeLinejoin="round" strokeLinecap="round" fill={active === p ? "currentColor" : "none"} />
+            </svg></button>}
         </div>
         {ready && adjustable ? <>
           <label><input type="text" inputMode={p.key === "Number" ? "text" : "decimal"} maxLength={32}
@@ -423,19 +518,17 @@ function Inspector({ node, drafts, ready, change, preferred, showOnStrip }: {
             aria-invalid={!!invalid} onChange={e => change(node,p,e.target.value)} />
             <span>{p.unit}</span>
           </label>
-          <div>
-            <small className={invalid?"spp-invalid":""}>{invalid || ("原始值　"+p.value+" "+(p.unit??""))}
-              {p.key === "Number" && "（-1 表示不限）"}</small>
+          {(draft || p.key === "Number") && <div>
+            <small className={invalid ? "spp-invalid" : ""}>{invalid ||
+              (draft ? "原值 " + p.value + (p.unit ?? "") : "")}
+              {!invalid && p.key === "Number" && "  −1 表示不限"}</small>
             {draft && <button className="spp-text" onClick={() => change(node,p,"")} disabled={!ready}>还原</button>}
-          </div>
+          </div>}
         </> : <p>{p.value} {p.unit} <small>只读</small></p>}
       </div>;
     })}
     {!device.parameters.length && <p>此对象没有可配置参数。</p>}
-    {device.position && <div className="spp-coords">
-      <small>设备坐标（米）</small>
-      <div>{device.position.map((v,i)=><span key={i}><b>{"XYZ"[i]}</b> {+v.toFixed(3)}</span>)}</div>
-    </div>}
+    <ObjectInfo node={node} />
   </>;
 }
 

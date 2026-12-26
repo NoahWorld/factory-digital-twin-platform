@@ -1,3 +1,4 @@
+import { Select } from "../components/Select";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { ApiRequestError, request } from "../api";
 import { problem, useResource } from "./Jobs";
@@ -108,8 +109,8 @@ export function BindingPanel({ store, frame, selected, readings, editable, playe
       if (source && !duplicate && !full) void save(draft);
     }}>
       <fieldset disabled={store.saving || !!store.error}>
-        <label>数据源<select value={sourceKey(draft)} onChange={e => {
-          const r = sources.get(e.target.value);
+        <label>数据源<Select aria-label="数据源" value={sourceKey(draft)} onValueChange={id => {
+          const r = sources.get(id);
           if (!r) return;
           const targets = targetKinds(r.channel.kind);
           edit({ ...draft, sourceId: r.device.id, sourceKind: r.channel.kind,
@@ -117,15 +118,15 @@ export function BindingPanel({ store, frame, selected, readings, editable, playe
         }}>
           {!source && <option value={sourceKey(draft)}>当前未采集，请重新选择</option>}
           {readings.map(r => <option key={r.id} value={r.id}>{name(r.device.id)} · {dynamicLabels[r.channel.kind]}</option>)}
-        </select></label>
-        <label>目标对象<select value={draft.targetId} onChange={e => edit({ ...draft, targetId: e.target.value })}>
+        </Select></label>
+        <label>目标对象<Select aria-label="目标对象" value={draft.targetId} onValueChange={targetId => edit({ ...draft, targetId })}>
           {frame.objects.map(n => <option key={n.id} value={n.id}>{name(n.id)}</option>)}
-        </select></label>
-        <label>显示方式<select value={draft.targetKind}
-          onChange={e => edit({ ...draft, targetKind: e.target.value as TargetKind })}>
+        </Select></label>
+        <label>显示方式<Select aria-label="显示方式" value={draft.targetKind}
+          onValueChange={kind => edit({ ...draft, targetKind: kind as TargetKind })}>
           {targetKinds(draft.sourceKind).map(kind => <option key={kind} value={kind}>
             {kind === "display" ? "看板文字" : dynamicLabels[kind]}</option>)}
-        </select></label>
+        </Select></label>
         {draft.targetKind === "display" && <div className="spp-binding-labels">
           <label>指标名称<input maxLength={48} placeholder="选填" value={draft.label}
             onChange={e => edit({ ...draft, label: e.target.value })} /></label>

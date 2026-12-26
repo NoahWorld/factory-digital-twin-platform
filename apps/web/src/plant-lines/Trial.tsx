@@ -1,7 +1,9 @@
+import { Select } from "../components/Select";
 import { lazy, useEffect, useMemo, useState, useSyncExternalStore, type ComponentProps, type CSSProperties } from "react";
+import { outletTotal } from "./dynamics";
 import { request } from "../api";
 import { problem, useResource } from "./Jobs";
-import { deviceLabel, durationClock, pending, projectPath, runBody, runSummary, type Frame, type Run } from "./model";
+import { deviceLabel, durationClock, pending, projectPath, runBody, runSummary, type Frame, type Output, type Run } from "./model";
 
 const ModelPreview = lazy(() => import("./ModelPreview").then(m => ({ default: m.ModelPreview })));
 
@@ -75,39 +77,51 @@ export function useTrial(projectId: string, body: string | undefined) {
 
 type Trial = ReturnType<typeof useTrial>;
 
-export function Forecast({ trial, frames, modified, valid, runnable }: {
+export function Forecast({ trial, frames, modified, valid, runnable, liveOutputs }: {
+  liveOutputs?: Output[];
   trial: Trial; frames: Frame[]; modified: boolean; valid: boolean; runnable: boolean;
 }) {
   const { run, summary, sending, checking, busy, error } = trial;
+  const outputs = liveOutputs ?? summary?.outputs ?? [];
+  const state = !runnable ? "无法计算" : !valid ? "请检查配置" : error ? "查询失败" :
+    sending ? "提交中…" : checking ? "查询中…" : busy ? (run?.status === "queued" ? "等待计算" : "计算中…") :
+    run?.status === "failed" ? "计算失败" : summary ? (!summary.complete ? "未完整运行" : "无出口计数") :
+    modified ? "已修改，待计算" : "待计算";
+  return <div className="spp-forecast" aria-live="polite">
+    <small>{liveOutputs ? "实时出口计数" : outputs.length > 1 ? "全程出口计数" : "预计产出"}</small>
+    {outputs.length ? <OutletReading frames={frames} outputs={outputs} />
+      : <span data-busy={checking || busy || sending}>{state}</span>}
+  </div>;
+}
+
+export function OutletReading({frames,outputs}:{frames:Frame[];outputs:Output[]}) {
   const [choice, setChoice] = useState("");
-  const outputs = summary?.outputs ?? [];
   const outletId = (o: typeof outputs[number]) => JSON.stringify([o.frameId, o.objectId]);
   const outletName = (o: typeof outputs[number]) => {
     const frame = frames.find(f => f.id === o.frameId);
     const device = frame?.objects.find(n => n.id === o.objectId);
-    return (frame?.path ?? o.frameId) + " / " + (device ? deviceLabel(device) : o.objectId);
+    const name = device ? deviceLabel(device) : o.objectId;
+    return frames.length === 1 ? name : (frame?.name ?? o.frameId) + " / " + name;
   };
-  const outlet = outputs.find(o => outletId(o) === choice) ?? outputs[0];
-  const state = !runnable ? "无法计算" : !valid ? "请检查配置" : error ? "查询失败" :
-    sending ? "提交中…" : checking ? "查询中…" : busy ? (run?.status === "queued" ? "等待计算" : "计算中…") :
-    run?.status === "failed" ? "计算失败" : summary ? (!summary.complete ? "未完整运行" : "无出口计数") :
-    modified ? "配置已修改，待计算" : "暂无产出";
-  return <div className="spp-forecast" aria-live="polite">
-    <small>预计产出</small>
-    {outlet ? <div className="spp-output">
-      <strong title={outletName(outlet) + " · " + outlet.count.toLocaleString("zh-CN")}>{outlet.count.toLocaleString("zh-CN")}</strong>
-      {outputs.length > 1 && <select aria-label="产出统计出口" title={outletName(outlet)}
-        value={outletId(outlet)} onChange={e => setChoice(e.target.value)}>
-        {outputs.map(o => <option key={outletId(o)} value={outletId(o)}>{outletName(o)}</option>)}
-      </select>}
-    </div> : <span data-busy={checking || busy || sending}>{state}</span>}
+  const outlet = outputs.length === 1 ? outputs[0] : outputs.find(o => outletId(o) === choice);
+  if (!outputs.length) return null;
+  const label = outlet ? outletName(outlet) : "出口合计";
+  const value = (outlet?.count ?? outletTotal(outputs)).toLocaleString("zh-CN");
+  const note = outputs.length + " 个出口的计数之和，未按工件去重";
+  return <div className="spp-output">
+    <strong title={label + " · " + value + (!outlet ? " · " + note : "")}>{value}</strong>
+    {outputs.length > 1 && <Select aria-label="产出统计出口" title={outlet ? label : note}
+      value={outlet ? outletId(outlet) : ""} onValueChange={setChoice}>
+      <option value="">出口合计 ({outputs.length})</option>
+      {outputs.map(o => <option key={outletId(o)} value={outletId(o)}>{outletName(o)}</option>)}
+    </Select>}
   </div>;
 }
 
 // Subscribe only the viewport and timeline to the playback clock. A frame
 // should not re-render the node list or recompute the draft configuration.
-function createCursor() {
-  let seconds = 0;
+function createCursor(start = 0) {
+  let seconds = start;
   const listeners = new Set<() => void>();
   return {
     read: () => seconds,
@@ -122,25 +136,34 @@ function createCursor() {
   };
 }
 
-export function usePlayer(trial: Trial, hidden: boolean, liveTime?: number) {
-  const id = trial.summary?.replay.length || trial.summary?.dynamics.length ? trial.run?.id : undefined;
-  const duration = trial.run?.seconds ?? 0;
-  const cursor = useMemo(createCursor, [id]);
+export function usePlayer(trial: Trial, hidden: boolean, liveTime?: number,
+  segment?: { key: string; start: number; end: number; autoPlay?: boolean }) {
+  const available = trial.summary?.replay.length || trial.summary?.dynamics.length ? trial.run?.id : undefined;
+  const id = segment?.key ?? available;
+  const start = segment?.start ?? 0;
+  const duration = segment?.end ?? trial.run?.seconds ?? 0;
+  const autoPlay = segment ? !!segment.autoPlay : trial.autoPlay;
+  const cursor = useMemo(() => createCursor(start), [id, start, duration]);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(4);
   useEffect(() => {
-    setPlaying(!!id && trial.autoPlay);
-  }, [id, trial.autoPlay]);
+    setPlaying(!!id && duration > start && autoPlay);
+  }, [id, start, duration, autoPlay]);
 
   useEffect(() => {
     if (!id || !playing || hidden) return;
     let last = performance.now();
+    const interval = 1000 / 30;
+    let next = last + interval;
     let raf: number;
     function tick(now: number) {
-      const delta = Math.max(0, Math.min(250, now - last));
-      if (delta >= 1000 / 30) {
+      // Keep the sampling phase across slight frame jitter, while advancing
+      // simulation time by the actual elapsed interval only once.
+      if (now + 0.5 >= next) {
+        const elapsed = Math.min(250, now - last);
         last = now;
-        cursor.seek(Math.min(duration, cursor.read() + delta * speed / 1000));
+        next += interval * Math.max(1, Math.floor((now + 0.5 - next) / interval) + 1);
+        cursor.seek(Math.min(duration, cursor.read() + elapsed * speed / 1000));
       }
       if (cursor.read() >= duration) setPlaying(false);
       else raf = requestAnimationFrame(tick);
@@ -150,9 +173,13 @@ export function usePlayer(trial: Trial, hidden: boolean, liveTime?: number) {
   }, [id, cursor, duration, playing, speed, hidden]);
 
   return {
-    enabled: !!id || liveTime !== undefined, liveTime, cursor, playing, speed, setSpeed,
+    enabled: !!id || liveTime !== undefined, liveTime, cursor, playing, speed, setSpeed, start,
+    seek(value: number) {
+      setPlaying(false);
+      cursor.seek(Math.max(start, Math.min(duration, value)));
+    },
     toggle() {
-      if (cursor.read() >= duration) cursor.seek(0);
+      if (cursor.read() >= duration) cursor.seek(start);
       setPlaying(v => !v);
     },
   };
@@ -168,13 +195,15 @@ export function PlaybackPreview({ player, ...props }: ComponentProps<typeof Mode
 export function ReplayTrack({ player, duration }: { player: Player; duration: number }) {
   const position = useSyncExternalStore(player.cursor.subscribe, player.cursor.read);
   const t = player.liveTime ?? position;
-  const clock = t < 1 ? "00:00:00" : durationClock(Math.floor(t));
+  const label = (seconds: number) => (seconds < 1 ? "00:00:00" : durationClock(Math.floor(seconds))) +
+    (duration % 1 || player.start % 1 ? "." + String(Math.floor(seconds * 1000) % 1000).padStart(3,"0") : "");
+  const clock = label(t);
   return <div className="spp-duration-track spp-replay-track" role="group" aria-label="仿真回放">
     <span>{clock}</span>
-    <input aria-label={player.liveTime === undefined ? "回放进度" : "实时进度"} disabled={player.liveTime !== undefined} type="range" min={0} max={duration} step="any" value={t}
+    <input aria-label={player.liveTime === undefined ? "回放进度" : "实时进度"} disabled={player.liveTime !== undefined} type="range" min={player.start} max={duration} step="any" value={t}
       aria-valuetext={clock} title={player.liveTime === undefined ? "拖动查看该时刻的场景" : "计算完成后可拖动回放"}
-      onChange={e => player.cursor.seek(Number(e.target.value))}
-      style={{ "--spp-duration-progress": t / duration } as CSSProperties} />
-    <span className="spp-duration-end">结束 <strong>{durationClock(duration)}</strong></span>
+      onChange={e => player.seek(Number(e.target.value))}
+      style={{ "--spp-duration-progress": (t - player.start) / (duration - player.start || 1) } as CSSProperties} />
+    <span className="spp-duration-end">结束 <strong>{label(duration)}</strong></span>
   </div>;
 }

@@ -1,3 +1,4 @@
+import { offlineResourceUrl } from "../offline/resources";
 import { publicAssetUrl } from "../public-asset-url";
 import { findBuiltinModel } from "../../../../shared/builtin-models";
 import { apiUrl } from "../api";
@@ -80,6 +81,8 @@ export const modelAssetsPath = (projectId: string): string =>
   `/api/v1/projects/${encodeURIComponent(projectId)}/model-assets`;
 
 export const modelAssetContentUrl = (projectId: string, assetId: string): string => {
+  const offline = offlineResourceUrl(assetId);
+  if (offline) return offline;
   const builtin = findBuiltinModel(assetId);
   if (builtin) return publicAssetUrl(builtin.contentPath);
   return publicationResourceUrl(assetId)

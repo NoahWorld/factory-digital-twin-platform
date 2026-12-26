@@ -90,7 +90,7 @@
 .smt-play { display:flex; align-items:center; padding:13px 24px; gap:20px; color:#b4cae3; }
 .smt-play .smt-toggle { width:33px; height:33px; border-radius:50%; background:var(--smt-cyan); color:#0a2035; }
 .smt-play .smt-toggle:hover { background:#afeaff; }
-.smt-play select { font-size:13px; color:#e5effc; border-radius:5px; border:1px solid #364d66; background:#10253a; height:29px; padding:0 6px; }
+.smt-demo .smt-play .ui-select-trigger { width:auto; min-width:68px; min-height:29px; flex-shrink:0; font-size:13px; color:#e5effc; border-radius:5px; border:1px solid #364d66; background:#10253a; height:29px; padding:0 6px; }
 .smt-play time { font:500 13px/1.2 "SFMono-Regular",Consolas,monospace; }
 .smt-play time:first-of-type { color:#eff9ff; }
 .smt-track { position:relative; display:flex; align-items:center; flex:1; min-width:50px; }

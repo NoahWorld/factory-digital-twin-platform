@@ -1,3 +1,4 @@
+import { isOfflineRuntime } from "../offline/resources";
 import { useEffect, useMemo, useState } from "react";
 import { pipeTemperatureBinding, buildIotPointManifest, parseIotEmbedOptions } from "../../../../shared/iot-embed";
 import { initialIotRuntimeState, projectIotRuntimeNode, projectIotFluid, type IotRuntimeNode } from "./iot-runtime";
@@ -8,7 +9,7 @@ import type { StandaloneSceneDocument } from "../../../../shared/standalone-3d";
 function useIotPoints(document: { projectId: string; revision: number } | null, preview: boolean, manifest: ReturnType<typeof buildIotPointManifest>) {
   const [state, setState] = useState(initialIotRuntimeState);
   const [now, setNow] = useState(Date.now);
-  const options = useMemo(() => parseIotEmbedOptions(window.location.search), []);
+  const options = useMemo(() => parseIotEmbedOptions(isOfflineRuntime() ? "" : window.location.search), []);
   const hasBindings = !manifest.ok || manifest.value.length > 0;
   const setupError = !manifest.ok ? manifest.message : !options.ok ? options.message
     : !options.value.enabled ? "未连接 IoT 宿主" : window.parent === window ? "IoT 预览须由宿主页面嵌入" : null;

@@ -58,6 +58,6 @@
   .smt-live-bar button:nth-last-child(-n+2) {grid-column:span 2}
   .smt-live-time {grid-column:1/-1}
   .smt-stage .smt-signal span:nth-child(3) {display:none}
-  .smt-live-bar select {font-size:11px}
+  .smt-demo .smt-live-bar .ui-select-trigger {font-size:11px}
   .smt-demo[data-live=true] {min-height:745px}
 }

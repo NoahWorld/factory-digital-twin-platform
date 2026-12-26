@@ -1,3 +1,4 @@
+import { isOfflineRuntime } from "../offline/resources";
 import { useEffect, useMemo, useState } from "react";
 import type { RoomAlarmRule } from "../../../../shared/room-alarms";
 import { request, errorMessage } from "../api";
@@ -85,7 +86,7 @@ export function useRoomAlarmData({ projectId, linkedProjectId, rules, enabled, l
   const linked = publication ? { assets: publication.projects[linkedProjectId ?? ""]?.assets ?? EMPTY_ASSETS, loading: false, error: publication.projects[linkedProjectId ?? ""] ? null : "固定版本不含关联报警数据项目" } : currentLinked;
   const ownAssets = useMemo(() => own.assets.filter(asset => asset.projectId === projectId && wanted.has(`${projectId}\0${asset.assetId}`)), [own.assets, projectId, wanted]);
   const linkedAssets = useMemo(() => linked.assets.filter(asset => asset.projectId === linkedProjectId && wanted.has(`${linkedProjectId}\0${asset.assetId}`)), [linked.assets, linkedProjectId, wanted]);
-  const budgetError = wanted.size > 50 ? "房间报警最多订阅 50 个不同资产，请减少规则或复用资产指标" : null;
+  const budgetError = isOfflineRuntime() ? "离线运行，未连接报警数据源" : wanted.size > 50 ? "房间报警最多订阅 50 个不同资产，请减少规则或复用资产指标" : null;
   const ownConnections = useAssetRuntimeConnections({
     assets: ownAssets, projectId, enabled: enabled && !own.loading, blockedReason: own.error ?? budgetError,
     publicationVersion: fixedVersion, stopOnAccessDenied: true,

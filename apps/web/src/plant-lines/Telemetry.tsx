@@ -1,6 +1,6 @@
 import { memo, useMemo, useState, useSyncExternalStore } from "react";
 import { deviceLabel, durationClock } from "./model";
-import { dynamicLabels, dynamicText, valueAt, type Reading } from "./dynamics";
+import { dynamicLabels, dynamicText, valueAt, uniqueStates, equipmentAt, type Reading } from "./dynamics";
 import type { Player } from "./Trial";
 import "./telemetry.css";
 
@@ -61,34 +61,55 @@ function ReadingRow({ item, time, seconds }: { item: Reading; time: number; seco
 }
 
 type DataProps = { player: Player; readings: Reading[] };
+// Use distinct source objects, even when the same reading drives several meshes.
+export function Workload({player, readings, adjustable}: DataProps & {adjustable: number}) {
+  const time = useSeconds(player);
+  const states = useMemo(() => uniqueStates(readings), [readings]);
+  const { total, working, blocked, failed } = equipmentAt(states, time);
+  if (!total) return <div className="spp-available"><small>可调设备</small><strong>{adjustable}<em>台</em></strong></div>;
+  return <div className="spp-load" title={"当前仿真时刻，共 " + total + " 个对象有状态读数"}>
+    <div className="spp-working-count"><small>作业中</small><strong>{working}<em>台</em></strong></div>
+    <div className="spp-alert-counts">
+      <span data-active={blocked > 0}>阻塞 <b>{blocked}</b></span>
+      <span data-active={failed > 0}>故障 <b>{failed}</b></span>
+    </div>
+  </div>;
+}
+
 export function DeviceReadings({ player, readings }: DataProps) {
   const time = useSeconds(player);
   if (!readings.length) return null;
   return <div className="spp-instant">
-    <small>当前读数 · {clock(time)}</small>
     {readings.map(({channel, step, id}) => <div key={id}><span>{dynamicLabels[channel.kind]}</span>
-      <output>{dynamicText(channel.kind, valueAt(channel, time, step))}</output></div>)}
+      <output data-state={channel.kind === "state" ? String(valueAt(channel, time, step)) : undefined}>{dynamicText(channel.kind, valueAt(channel, time, step))}</output></div>)}
   </div>;
 }
 
-export function Telemetry({ player, readings, seconds }: DataProps & { seconds: number }) {
+export function Telemetry({ player, readings, seconds, snapshot }: DataProps & { seconds: number; snapshot?: string }) {
   const time = useSeconds(player);
   const [group, setGroup] = useState(0);
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(32);
   const lists = useMemo(() => groups.map(({kinds}) => readings.filter(r =>
-    kinds.includes(r.channel.kind) && (r.channel.kind !== "position" && r.channel.kind !== "rotation"
-      ? true : r.channel.points.length > 1))), [readings]);
+    kinds.includes(r.channel.kind) && (snapshot || r.channel.kind !== "position" && r.channel.kind !== "rotation"
+      ? true : r.channel.points.length > 1))), [readings, snapshot]);
   const current = lists[group].length ? group : lists.findIndex(list => list.length);
   const matches = useMemo(() => {
     const keyword = search.trim().toLowerCase();
     return (lists[current] ?? []).filter(({ device, channel }) => !keyword ||
       [device.name, device.label, device.type, dynamicLabels[channel.kind]].some(field => field?.toLowerCase().includes(keyword)));
   }, [lists, current, search]);
+  const states = useMemo(()=>uniqueStates(readings),[readings]);
+  const status = equipmentAt(states,time);
   return <div className="spp-observations">
+    {!!status.total && <div className="pm-metrics" title="当前画面内有状态读数的设备">
+      <span>作业中<b>{status.working}</b></span>
+      <span>阻塞<b>{status.blocked}</b></span>
+      <span>故障<b>{status.failed}</b></span>
+    </div>}
     <div className="spp-observation-head">
-      <div><small>{player.liveTime !== undefined ? "实时快照" : readings.length ?
-        "采样间隔 " + [...new Set(readings.map(r => r.step))].join(" / ") + " 秒" : "当前框架"}</small><time>{clock(time)}</time></div>
+      {!snapshot && <div><small>{player.liveTime !== undefined ? "实时快照" : readings.length ?
+        "采样间隔 " + [...new Set(readings.map(r => r.step))].join(" / ") + " 秒" : "当前框架"}</small><time>{clock(time)}</time></div>}
       <div className="spp-observation-tabs">
         {groups.map(({title}, i) => <button key={title} disabled={!lists[i].length} aria-pressed={i === current}
           onClick={() => { setGroup(i); setSearch(""); setLimit(32); }}>{title} {lists[i].length}</button>)}
@@ -97,7 +118,7 @@ export function Telemetry({ player, readings, seconds }: DataProps & { seconds: 
         onChange={e => { setSearch(e.target.value); setLimit(32); }} />
     </div>
     {matches.slice(0, limit).map(r => <ReadingRow item={r} key={r.id} time={time} seconds={player.liveTime === undefined ? seconds : 0} />)}
-    {!matches.length && <p>{search ? "没有匹配的读数。" : "当前框架暂无运行数据。请切换框架，或提交仿真采集数据。"}</p>}
+    {!matches.length && <p>{search ? "没有匹配的读数。" : snapshot ? "当前框架暂无点位数据。" : "当前框架暂无运行数据。请切换框架，或提交仿真采集数据。"}</p>}
     {matches.length > limit && <button className="spp-text" onClick={() => setLimit(limit + 32)}>加载更多读数</button>}
   </div>;
 }
