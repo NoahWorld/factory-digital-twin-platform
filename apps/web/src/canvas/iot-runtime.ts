@@ -1,4 +1,5 @@
 import { pipeTemperatureBinding, parseIotBinding, type IotConnectionStatus, type IotParentMessage, type IotPoint, type IotPointValue } from "../../../../shared/iot-embed";
+import { isMachineType, parseMachineProps } from "../../../../shared/industrial/registry";
 import { parseBasicProps, parseDashboardProps, type CanvasNode } from "./types";
 import { evaluateStateBinding, type PipeProps } from "../../../../shared/process-control";
 import type { FluidDefinition } from "../../../../shared/fluids";
@@ -29,8 +30,8 @@ export function receiveIotMessage(state: IotRuntimeState, message: IotParentMess
       : item.timestamp > now + 300_000 ? `点位 ${item.key} 的源时间超前超过 5 分钟。` : null;
     if (error) return { ...state, status: "error", error, values: Object.create(null) };
     const previous = state.values[item.key];
-    // A late initial snapshot must not overwrite a newer live observation.
-    values[item.key] = previous && previous.quality === "good" && item.quality === "good" && previous.timestamp > item.timestamp ? previous : item;
+    // A late good reading must never clear a newer fault or replace a newer observation.
+    values[item.key] = previous && item.quality === "good" && previous.timestamp > item.timestamp ? previous : item;
   }
   return { ...state, values };
 }
@@ -52,6 +53,14 @@ function projectIotValueNode(node: CanvasNode, state: IotRuntimeState, now: numb
   if (point.timestamp > now + 300_000) return unavailable("点位源时间异常");
   if (now - point.timestamp > binding.value.staleAfterSeconds * 1000) return unavailable("数据已过期");
   if (point.value === null || typeof point.value !== binding.value.valueType) return unavailable("点位值类型不匹配");
+  if (isMachineType(node.type)) {
+    const parsed = parseMachineProps(node.type, {
+      ...node.props,
+      values: { ...node.props.values as Record<string, number>, value: point.value },
+    });
+    return parsed.ok ? { node: { ...node, props: parsed.value }, unavailable: null }
+      : unavailable("点位无法显示：" + parsed.message);
+  }
   const props = node.type === "plain-text" ? { ...node.props, text: String(point.value) }
     : { ...node.props, sample: false, value: node.type === "radial-gauge" ? point.value : String(point.value) };
   const parsed = node.type === "plain-text" ? parseBasicProps("plain-text", props) : parseDashboardProps(node.type as "metric-card" | "radial-gauge", props);

@@ -1,0 +1,27 @@
+.prod-widget,.spatial-widget { height:100%; display:grid; grid-template-rows:auto minmax(0,1fr); gap:8px; min-width:0 }
+.prod-head,.spatial-footer { display:flex; align-items:center; gap:10px; min-width:0 }
+.prod-head b { font-size:18px; line-height:1.4; color:var(--w-accent) }
+.prod-head small,.prod-row small,.spatial-footer > span { color:var(--w-muted); font-size:12px }
+.prod-head small,.spatial-footer > span { flex:1 }
+.prod-head :is(b,small),.prod-row span,.prod-row strong,.spatial-footer > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0 }
+.prod-body { overflow:auto; min-height:0; scrollbar-width:thin; padding-right:3px }
+.prod-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto); gap:5px 12px; padding:9px 0; border-top:1px solid var(--w-line) }
+.prod-row small,.prod-row .prod-track,.prod-factors { grid-column:1/-1 }
+.prod-row[data-danger=true] strong { color:color-mix(in srgb,#ff9860 76%,var(--w-text)) }
+.prod-factors { display:flex;gap:10px }
+.prod-factors .prod-track { flex:1 }
+.prod-track { position:relative; display:flex; height:7px; border-radius:4px; background:var(--w-soft); overflow:hidden }
+.prod-track i { display:block; background:var(--w-accent) }
+.prod-track i:nth-child(2) { background:#e8b557 }
+.prod-track i:nth-child(3),.prod-row[data-danger=true]>.prod-track i:first-child { background:#e38570 }
+.prod-track em { position:absolute; width:2px; height:100%; transform:translateX(-1px); background:var(--w-text) }
+.prod-history { margin:4px 8px; border-left:1px solid var(--w-line); padding:0 0 0 18px; list-style:none }
+.prod-history li { position:relative; padding:7px 0 11px; overflow-wrap:anywhere }
+.prod-history li::before { content:""; position:absolute; left:-23px; top:12px; border-radius:50%; width:9px; height:9px; background:var(--w-accent) }
+.prod-history strong { float:right; color:var(--w-accent) }
+.prod-widget .ui-select-trigger,.spatial-widget .ui-select-trigger { width:auto; min-height:28px; background:var(--w-bg); color:var(--w-text); max-width:42%; padding:3px 7px; border:1px solid var(--w-line); border-radius:5px }
+.spatial-widget { grid-template-rows:minmax(0,1fr) 30px; grid-template-columns:minmax(0,1fr) }
+.spatial-widget > svg { height:100%; display:block; border-radius:6px; background-color:var(--w-soft); background-image:radial-gradient(var(--w-line) .8px, transparent 1px);background-size:16px 16px }
+.spatial-widget text { text-anchor:middle; fill:var(--w-text); stroke:var(--w-bg); stroke-width:3px; paint-order:stroke; font-size:12px; pointer-events:none }
+.spatial-footer > span { text-align:right }
+.spatial-footer input { width:44%; accent-color:var(--w-accent) }

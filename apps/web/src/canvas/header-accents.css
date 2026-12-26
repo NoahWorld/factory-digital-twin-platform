@@ -1,0 +1,250 @@
+/* The parent decoration is the size container. Keep the title opening transparent. */
+.header-wing {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 27.5%;
+}
+
+.header-wing:last-child {
+  right: 0;
+  left: auto;
+  transform: scaleX(-1);
+}
+
+.header-wing-plate {
+  position: absolute;
+  inset: 21% 0 11%;
+  clip-path: polygon(0 0, 71% 0, 100% 100%, 91% 100%, 78% 57%, 8% 57%);
+  background: linear-gradient(174deg,
+    var(--decoration-text) -26%, currentColor 17%, var(--decoration-border) 27%,
+    var(--decoration-fill) 45%, var(--decoration-border) 65%, currentColor 97%);
+}
+
+.header-wing-plate::after, .header-ribbon-face::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -50%;
+  width: 48%;
+  background: linear-gradient(111deg, transparent 20%, var(--decoration-text) 56%, transparent 62%);
+  animation: header-glint 3.6s ease-in-out -.65s infinite;
+}
+
+.header-wing-edge {
+  position: absolute;
+  inset: 10% 0 8%;
+  clip-path: polygon(20% 0, 74% 0, 100% 81%, 100% 92%, 73% 6%, 20% 6%);
+  background: linear-gradient(90deg, transparent 20%, currentColor 72%, var(--decoration-text));
+}
+
+.header-wing-fins {
+  position: absolute;
+  inset: 66% 19% 14% 12%;
+  transform: skewX(40deg);
+  background:
+    linear-gradient(90deg, transparent, currentColor) left center / 55% 18% no-repeat,
+    linear-gradient(90deg, var(--decoration-border) 60%, transparent 60% 65%,
+      color-mix(in srgb, currentColor 65%, var(--decoration-border)) 65% 71%, transparent 71% 76%,
+      currentColor 76% 84%, transparent 84% 89%, var(--decoration-text) 89%) right center / 100% 100% no-repeat;
+}
+
+.header-keel {
+  position: absolute;
+  inset: auto 20% 9%;
+  height: max(1px, 3cqh);
+  background: linear-gradient(90deg, transparent, currentColor 12%, var(--decoration-text) 50%, currentColor 88%, transparent);
+  box-shadow: 0 0 10cqh var(--accent-halo);
+}
+
+.header-keel::after {
+  content: "";
+  position: absolute;
+  inset: 160% 28% auto;
+  height: 175%;
+  background: linear-gradient(90deg, var(--decoration-border), currentColor, var(--decoration-border));
+  clip-path: polygon(0 0, 100% 0, 94% 100%, 6% 100%);
+}
+
+@keyframes header-glint {
+  0% { transform: translateX(0); opacity: 0; }
+  16%, 38% { opacity: .72; }
+  62%, 100% { transform: translateX(320%); opacity: 0; }
+}
+
+/* Rear tails, darker folds and a separate raised face for overlay captions. */
+.header-ribbon-tail {
+  position: absolute;
+  inset: 25% auto 4% 1%;
+  width: 22%;
+  background: linear-gradient(110deg, currentColor -40%, var(--decoration-border) 68%, var(--decoration-fill));
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 24% 50%);
+}
+
+.header-ribbon-tail + .header-ribbon-tail {
+  right: 1%;
+  left: auto;
+  transform: scaleX(-1);
+}
+
+.header-ribbon-tail::after {
+  content: "";
+  position: absolute;
+  inset: 57% 0 0 50%;
+  background: color-mix(in srgb, var(--decoration-fill) 78%, black);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+.header-ribbon-face {
+  position: absolute;
+  inset: 4% 12% 25%;
+  overflow: hidden;
+  border-radius: 4cqh;
+  border-block: max(1px, 2cqh) solid currentColor;
+  background:
+    linear-gradient(90deg, var(--accent-halo), transparent 20% 80%, var(--accent-halo)),
+    linear-gradient(180deg, color-mix(in srgb, var(--decoration-text) 20%, var(--decoration-fill)),
+      var(--decoration-fill) 48%, color-mix(in srgb, var(--decoration-fill) 78%, var(--decoration-border)));
+  box-shadow: 0 4cqh 6cqh #0004;
+}
+
+.header-ribbon-face::before {
+  content: "";
+  position: absolute;
+  inset: 13% 2%;
+  border-inline: max(1px, 2cqh) dashed var(--decoration-text);
+  opacity: .65;
+}
+
+.header-ribbon-face::after {
+  background: linear-gradient(114deg, transparent 28%, color-mix(in srgb, var(--decoration-text) 28%, transparent), transparent 72%);
+  animation-duration: 5s;
+}
+
+/* A 20-interval scale with long ticks every fifth division and a travelling cursor. */
+.header-spine {
+  position: relative;
+  width: 100%;
+  height: 88%;
+  background:
+    linear-gradient(currentColor, var(--decoration-border), currentColor) center / max(1px, 5cqw) 100% no-repeat,
+    linear-gradient(90deg, transparent 32%, var(--decoration-fill) 50%, transparent 68%);
+}
+
+.header-spine::before, .header-spine::after {
+  content: "";
+  position: absolute;
+  width: 20%;
+  aspect-ratio: 1;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(45deg);
+  border: max(1px, 4cqw) solid currentColor;
+  box-sizing: border-box;
+  background: var(--decoration-fill);
+  box-shadow: 0 0 11cqw var(--accent-halo);
+}
+
+.header-spine::after { top: 100%; }
+
+.header-spine-scale {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(2.5% 0);
+  background:
+    linear-gradient(currentColor, currentColor) center / 86% max(1px, 5cqw) no-repeat,
+    linear-gradient(currentColor, currentColor) center / 74% max(1px, 3cqw) no-repeat,
+    linear-gradient(currentColor, currentColor) center / 74% max(1px, 3cqw) no-repeat,
+    linear-gradient(to bottom, var(--decoration-border) max(1px, 2.5cqw), transparent 0) center / 42% 5% repeat-y;
+  background-position: center, center 25%, center 75%, center top;
+}
+
+.header-spine-cursor {
+  position: absolute;
+  inset: 0;
+  transform: translateY(34%);
+  animation: header-trace 5.2s ease-in-out -.8s infinite alternate;
+}
+
+.header-spine-cursor::before {
+  content: "";
+  position: absolute;
+  inset: 0 4% auto;
+  height: min(32cqw, 7cqh);
+  transform: translateY(-50%);
+  background: var(--decoration-text);
+  clip-path: polygon(0 0, 19% 42%, 81% 42%, 100% 0, 100% 100%, 81% 58%, 19% 58%, 0 100%);
+}
+
+.header-spine-cursor::after {
+  content: "";
+  position: absolute;
+  width: 22%;
+  aspect-ratio: 1;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--decoration-text);
+  box-shadow: 0 0 0 4cqw currentColor, 0 0 22cqw 6cqw var(--accent-halo);
+}
+
+@keyframes header-trace {
+  0% { transform: translateY(6%); }
+  100% { transform: translateY(94%); }
+}
+
+.header-chapters {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 89%;
+  height: 100%;
+  background: linear-gradient(var(--decoration-border), var(--decoration-border)) center / 100% max(1px, 4cqh) no-repeat;
+  --chapter-size: min(6cqw, 38cqh);
+}
+
+.header-chapters i {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: max(1px, 3cqh) solid var(--decoration-border);
+  background: var(--decoration-fill);
+  width: var(--chapter-size);
+  aspect-ratio: 1;
+  box-sizing: border-box;
+}
+
+.header-chapters i:nth-child(odd) {
+  border-color: currentColor;
+  box-shadow: 0 0 12cqh var(--accent-halo);
+}
+
+.header-chapters i:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: calc(50% + (89cqw - var(--chapter-size)) / 12);
+  width: min(1.6cqw, 8cqh);
+  aspect-ratio: 1;
+  transform: translateX(-50%) rotate(45deg);
+  background: currentColor;
+}
+
+.header-chapters b {
+  display: block;
+  width: 62%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--decoration-text);
+  box-shadow: 0 0 0 3cqh currentColor, 0 0 16cqh currentColor;
+  opacity: .72;
+  animation: header-chapter 6.3s ease-out infinite;
+}
+
+@keyframes header-chapter {
+  0%, 28%, 100% { transform: scale(.7); opacity: .36; }
+  5%, 12% { transform: scale(1.35); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-wing-plate::after, .header-ribbon-face::after,
+  .header-spine-cursor, .header-chapters b { animation: none; }
+}

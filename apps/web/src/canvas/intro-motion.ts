@@ -1,3 +1,5 @@
+import { isPathShape } from "../../../../shared/canvas-primitives";
+import { isMachineType } from "../../../../shared/industrial/registry";
 import { animateOpening, resolveOpening } from "./awakening";
 import type { CanvasIntro } from "../../../../shared/canvas-intro";
 import type { CanvasDocument, CanvasNode } from "./types";
@@ -20,7 +22,7 @@ export function entrance(node: CanvasNode, canvas: CanvasDocument, preset: Canva
       return { delay: (1 - distance) * 720, duration: 900, x: side ? Math.sign(dx) * 110 : 0, y: side ? 0 : Math.sign(dy) * 94 };
     }
     case "startup": {
-      const equipment = model || ["image", "vector-icon", "rectangle", "circle", "panel-frame"].includes(node.type);
+      const equipment = model || isMachineType(node.type) || isPathShape(node.type) || ["image", "vector-icon", "rectangle", "circle", "panel-frame"].includes(node.type);
       return { delay: (equipment || title ? 0 : pipe ? 560 : 1430) + stagger * 500, duration: 680, x: 0, y: 24 };
     }
     case "awaken": {

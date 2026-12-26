@@ -1,7 +1,9 @@
+import { widgetTypes } from "../../../../shared/widgets/registry";
 import type { CanvasNode } from "./types";
 
 /** Native controls retain their own behavior; decorative nodes pass through to the 3D stage. */
 export const runtimeControlNodeTypes = new Set<CanvasNode["type"]>([
+  ...widgetTypes,
   "button", "text-link", "fullscreen-toggle", "switch", "checkbox-group", "radio-group", "select", "carousel",
 ]);
 

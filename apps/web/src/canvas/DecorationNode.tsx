@@ -1,3 +1,9 @@
+import { hasAccentDrawing } from "../../../../shared/accent-illustrations";
+import { VectorAccent } from "./VectorAccent";
+import { dashboardAccents, isDashboardAccent } from "../../../../shared/dashboard-accents";
+import { HeaderAccents } from "./HeaderAccents";
+import { DetailAccents } from "./DetailAccents";
+import { AmbientAccents } from "./AmbientAccents";
 import { memo, useSyncExternalStore, type CSSProperties } from "react";
 import {
   componentLabels,
@@ -6,6 +12,7 @@ import {
   type CanvasNode,
   type DecorationProps,
 } from "./types";
+import "./decoration-accents.css";
 
 type DecorationNodeProps = {
   node: CanvasNode;
@@ -17,6 +24,12 @@ type DecorationStyle = CSSProperties & {
   "--decoration-fill": string;
   "--decoration-text": string;
 };
+
+// The resting profile stays visible when the user prefers reduced motion.
+const waveEnvelope = [
+  10, 18, 32, 51, 74, 56, 34, 24, 42, 68, 86, 98, 75, 44, 26,
+  31, 52, 81, 95, 76, 57, 36, 22, 32, 51, 66, 47, 26, 12,
+];
 
 let clockSnapshot = Date.now();
 let clockTimer: number | null = null;
@@ -63,6 +76,12 @@ const formatClock = (timestamp: number, showDate: boolean, showSeconds: boolean)
   }).format(date);
 
   return { dateText, timeText };
+};
+
+const accentViews = {
+  "标题与分区": HeaderAccents,
+  "边框与标记": DetailAccents,
+  "氛围背景": AmbientAccents,
 };
 
 const decorationStyle = (props: DecorationProps): DecorationStyle => ({
@@ -207,6 +226,64 @@ export const DecorationNode = memo(function DecorationNode({ node }: DecorationN
         <span className="decoration-scan-corner is-top-right" />
         <span className="decoration-scan-corner is-bottom-left" />
         <span className="decoration-scan-corner is-bottom-right" />
+      </div>
+    );
+  }
+
+  if (isDashboardAccent(node.type)) {
+    const Accent = accentViews[dashboardAccents[node.type].family];
+    return (
+      <div aria-hidden="true" className={"decoration-node decoration-accent decoration-" + node.type} style={style}>
+        {hasAccentDrawing(node.type) ? <VectorAccent type={node.type} /> : <Accent type={node.type} />}
+      </div>
+    );
+  }
+
+  if (node.type === "light-divider") {
+    return (
+      <div aria-hidden="true" className="decoration-node decoration-accent decoration-light-divider" style={style}>
+        <span className="accent-track"><i /></span>
+        <span className="accent-jewel"><i /></span>
+        <span className="accent-track"><i /></span>
+      </div>
+    );
+  }
+
+  if (node.type === "focus-corners") {
+    return (
+      <div aria-hidden="true" className="decoration-node decoration-accent decoration-focus-corners" style={style}>
+        {["nw", "ne", "se", "sw"].map((corner) => (
+          <svg key={corner} className={"accent-bracket is-" + corner} viewBox="0 0 64 64" fill="none">
+            <path d="M3 53V16L16 3H53" stroke="var(--decoration-border)" strokeWidth="5" />
+            <path d="M3 46V16L16 3H46M3 52v6M52 3h6" stroke="currentColor" strokeWidth="4" />
+            <path d="M11 47V20L20 11H47L41 17H23L17 23V41Z" fill="var(--decoration-fill)" />
+            <path d="M11 42V20L20 11H42" stroke="currentColor" strokeWidth="1.5" opacity=".64" />
+            <path d="M3 24V16L16 3H24" stroke="var(--decoration-text)" strokeWidth="2.5" />
+          </svg>
+        ))}
+        {["top", "right", "bottom", "left"].map((edge) => (
+          <span className={"accent-sight is-" + edge} key={edge} />
+        ))}
+      </div>
+    );
+  }
+
+  if (node.type === "pulse-marker") {
+    return (
+      <div aria-hidden="true" className="decoration-node decoration-accent decoration-pulse-marker" style={style}>
+        <span className="accent-echo" />
+        <span className="accent-echo" />
+        <span className="accent-beacon" />
+      </div>
+    );
+  }
+
+  if (node.type === "wave-bars") {
+    return (
+      <div aria-hidden="true" className="decoration-node decoration-accent decoration-wave-bars" style={style}>
+        {waveEnvelope.map((height, index) => (
+          <i key={index} style={{ height: height + "%", animationDelay: -index * 83 + "ms" }} />
+        ))}
       </div>
     );
   }

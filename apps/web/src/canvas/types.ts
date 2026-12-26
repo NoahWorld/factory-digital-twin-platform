@@ -1,7 +1,13 @@
+import { mapDashboardAccents } from "../../../../shared/dashboard-accents";
+import { mapDiagram } from "../../../../shared/diagram-paths";
+import { accentDefaults, pathDefaults, isAccent, isPathShape, primitiveMinimumSizes, type AccentType, type PathShape, type ShapeProps } from "../../../../shared/canvas-primitives";
+export { parseShapeProps, type ShapeResult as ShapePropsResult, type ShapeProps } from "../../../../shared/canvas-primitives";
 import { type CanvasIntro } from "../../../../shared/canvas-intro";
 import { createUuid } from "../uuid";
 import { createPipeProps, type StateBinding } from "../../../../shared/process-control";
 import { defaultModelPresentation, parseModelPresentation, type ModelPresentation } from "../../../../shared/model-presentation";
+import { createWidgetProps, isWidgetType, widgetLabels, widgetMinimumSizes, widgetSizes, type WidgetType } from "../../../../shared/widgets/registry";
+import { createMachineProps, isMachineType, machineDefaultSizes, machineLabels, machineMinimumSizes, type MachineType } from "../../../../shared/industrial/registry";
 import { isOrnamentNodeType, ornamentDefaults, ornamentDefaultSizes, ornamentMinimumSizes, type OrnamentNodeType } from "../../../../shared/canvas-ornaments";
 import type { StandaloneSceneInstanceAnimation, StandaloneSceneInstanceAppearance } from "../../../../shared/standalone-3d";
 import type { CanvasNodeInteraction } from "../../../../shared/twin-actions";
@@ -14,8 +20,9 @@ export type ChartNodeType =
   | "pie-chart"
   | "donut-chart"
   | "radar-chart";
-export type ShapeNodeType = "rectangle" | "circle";
+export type ShapeNodeType = "rectangle" | "circle" | PathShape;
 export type AnimatedDecorationNodeType =
+  | AccentType
   | "radar-sweep"
   | "data-stream"
   | "circuit-pulse"
@@ -56,6 +63,8 @@ export type BasicNodeType =
   | "select";
 export type CanvasNodeType =
   | "process-pipe"
+  | WidgetType
+  | MachineType
   | OrnamentNodeType
   | ChartNodeType
   | ShapeNodeType
@@ -100,14 +109,6 @@ export type ChartProps = {
   values: number[];
   unit: string;
   color: string;
-};
-
-export type ShapeProps = {
-  fillColor: string;
-  borderColor: string;
-  borderWidth: number;
-  borderRadius: number;
-  opacity: number;
 };
 
 export type TextAlign = "left" | "center" | "right";
@@ -523,6 +524,7 @@ const chartDefaults: Record<ChartNodeType, ChartProps> = {
 };
 
 const shapeDefaults: Record<ShapeNodeType, ShapeProps> = {
+  ...pathDefaults,
   rectangle: {
     fillColor: "#1f8bb6",
     borderColor: "#76dcff",
@@ -540,6 +542,7 @@ const shapeDefaults: Record<ShapeNodeType, ShapeProps> = {
 };
 
 const decorationDefaults: Record<DecorationNodeType, DecorationProps> = {
+  ...accentDefaults,
   "screen-title": {
     text: "智慧工厂生产运营中心",
     subtitle: "SMART FACTORY OPERATIONS CENTER",
@@ -965,6 +968,8 @@ const basicDefaults: Record<BasicNodeType, BasicProps> = {
 };
 
 export const componentLabels: Record<CanvasNodeType, string> = {
+  ...widgetLabels,
+  ...machineLabels,
   "process-pipe": "工艺管路",
   "card-title": "卡片标题",
   "vector-icon": "矢量图标",
@@ -976,6 +981,18 @@ export const componentLabels: Record<CanvasNodeType, string> = {
   "radar-chart": "雷达图",
   rectangle: "矩形",
   circle: "圆形",
+  ...mapDiagram(entry=>entry.label),
+  triangle: "三角形",
+  diamond: "菱形",
+  hexagon: "六边形",
+  trapezoid: "梯形",
+  "block-arrow": "方向箭头",
+  ellipse: "椭圆",
+  ...mapDashboardAccents(entry => entry.label),
+  "light-divider": "流光分隔线",
+  "focus-corners": "聚焦角框",
+  "pulse-marker": "脉冲定位点",
+  "wave-bars": "律动波形",
   "screen-title": "大屏标题",
   "background-decoration": "背景点缀",
   "radar-sweep": "雷达扫描",
@@ -1014,6 +1031,8 @@ export const componentLabels: Record<CanvasNodeType, string> = {
 
 export const defaultNodeSizes: Record<CanvasNodeType, { width: number; height: number }> = {
   "process-pipe": { width: 280, height: 140 },
+  ...widgetSizes,
+  ...machineDefaultSizes,
   ...ornamentDefaultSizes,
   "line-chart": { width: 520, height: 300 },
   "bar-chart": { width: 520, height: 300 },
@@ -1023,6 +1042,18 @@ export const defaultNodeSizes: Record<CanvasNodeType, { width: number; height: n
   "radar-chart": { width: 440, height: 360 },
   rectangle: { width: 360, height: 220 },
   circle: { width: 260, height: 260 },
+  ...mapDiagram(entry=>entry.size),
+  triangle: { width: 168, height: 144 },
+  diamond: { width: 180, height: 140 },
+  hexagon: { width: 192, height: 148 },
+  trapezoid: { width: 200, height: 128 },
+  "block-arrow": { width: 216, height: 88 },
+  ellipse: { width: 210, height: 124 },
+  ...mapDashboardAccents(entry => entry.size),
+  "light-divider": { width: 460, height: 40 },
+  "focus-corners": { width: 320, height: 200 },
+  "pulse-marker": { width: 80, height: 80 },
+  "wave-bars": { width: 280, height: 86 },
   "screen-title": { width: 760, height: 110 },
   "background-decoration": { width: 420, height: 150 },
   "radar-sweep": { width: 260, height: 260 },
@@ -1061,6 +1092,9 @@ export const defaultNodeSizes: Record<CanvasNodeType, { width: number; height: n
 
 export const minimumNodeSizes: Record<CanvasNodeType, { width: number; height: number }> = {
   "process-pipe": { width: 1, height: 1 },
+  ...primitiveMinimumSizes,
+  ...widgetMinimumSizes,
+  ...machineMinimumSizes,
   ...ornamentMinimumSizes,
   "line-chart": { width: 240, height: 160 },
   "bar-chart": { width: 240, height: 160 },
@@ -1115,7 +1149,7 @@ export const isChartNodeType = (value: string): value is ChartNodeType =>
   value === "radar-chart";
 
 export const isShapeNodeType = (value: string): value is ShapeNodeType =>
-  value === "rectangle" || value === "circle";
+  value === "rectangle" || value === "circle" || isPathShape(value);
 
 export const isAnimatedDecorationNodeType = (value: string): value is AnimatedDecorationNodeType =>
   value === "radar-sweep" ||
@@ -1123,7 +1157,7 @@ export const isAnimatedDecorationNodeType = (value: string): value is AnimatedDe
   value === "circuit-pulse" ||
   value === "energy-core" ||
   value === "industrial-flow" ||
-  value === "scan-grid";
+  value === "scan-grid" || isAccent(value);
 
 export const isDecorationNodeType = (value: string): value is DecorationNodeType =>
   value === "screen-title" ||
@@ -1179,7 +1213,7 @@ export const isSquareNodeType = (value: CanvasNodeType): boolean =>
   value === "icon-background" ||
   value === "vector-icon" ||
   value === "radar-sweep" ||
-  value === "energy-core";
+  value === "energy-core" || value === "pulse-marker";
 
 export const createCanvasNode = (
   type: CanvasNodeType,
@@ -1188,7 +1222,7 @@ export const createCanvasNode = (
   zIndex: number,
 ): CanvasNode => {
   const size = defaultNodeSizes[type];
-  const props = type === "process-pipe" ? { ...createPipeProps(x, y) } : isOrnamentNodeType(type) ? { ...ornamentDefaults[type] } : isChartNodeType(type)
+  const props = isWidgetType(type) ? createWidgetProps(type) : isMachineType(type) ? createMachineProps(type) : type === "process-pipe" ? { ...createPipeProps(x, y) } : isOrnamentNodeType(type) ? { ...ornamentDefaults[type] } : isChartNodeType(type)
     ? (() => {
         const defaults = chartDefaults[type];
         return { ...defaults, categories: [...defaults.categories], values: [...defaults.values] };
@@ -1243,6 +1277,8 @@ export const createCanvasNode = (
 
 export const isCanvasNodeType = (value: string): value is CanvasNodeType =>
   value === "process-pipe" ||
+  isWidgetType(value) ||
+  isMachineType(value) ||
   isOrnamentNodeType(value) ||
   isChartNodeType(value) ||
   isShapeNodeType(value) ||
@@ -1623,39 +1659,6 @@ export const parseChartProps = (
       values: props.values,
       unit: props.unit,
       color: props.color,
-    },
-  };
-};
-
-export type ShapePropsResult =
-  | { ok: true; value: ShapeProps }
-  | { ok: false; message: string };
-
-export const parseShapeProps = (props: Record<string, unknown>): ShapePropsResult => {
-  if (typeof props.fillColor !== "string" || !/^#[0-9a-fA-F]{6}$/.test(props.fillColor)) {
-    return { ok: false, message: "fillColor 必须是六位十六进制颜色" };
-  }
-  if (typeof props.borderColor !== "string" || !/^#[0-9a-fA-F]{6}$/.test(props.borderColor)) {
-    return { ok: false, message: "borderColor 必须是六位十六进制颜色" };
-  }
-  if (typeof props.borderWidth !== "number" || !Number.isFinite(props.borderWidth) || props.borderWidth < 0 || props.borderWidth > 20) {
-    return { ok: false, message: "borderWidth 必须是 0–20 之间的数值" };
-  }
-  if (typeof props.borderRadius !== "number" || !Number.isFinite(props.borderRadius) || props.borderRadius < 0 || props.borderRadius > 200) {
-    return { ok: false, message: "borderRadius 必须是 0–200 之间的数值" };
-  }
-  if (typeof props.opacity !== "number" || !Number.isFinite(props.opacity) || props.opacity < 0.05 || props.opacity > 1) {
-    return { ok: false, message: "opacity 必须是 0.05–1 之间的数值" };
-  }
-
-  return {
-    ok: true,
-    value: {
-      fillColor: props.fillColor,
-      borderColor: props.borderColor,
-      borderWidth: props.borderWidth,
-      borderRadius: props.borderRadius,
-      opacity: props.opacity,
     },
   };
 };

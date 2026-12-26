@@ -16,7 +16,8 @@ try {
     "--rootDir", root, "--outDir", temporary,
     ...["apps/api/src/canvas.ts", "apps/api/src/project-covers.ts", "apps/web/src/canvas/types.ts", "apps/web/src/canvas/geometry.ts", "apps/web/src/canvas/themes.ts"].map((file) => join(root, file)),
   ], { cwd: root, stdio: "inherit" });
-  const { createCanvasNode } = require(join(temporary, "apps/web/src/canvas/types.js"));
+  const { shapePath } = require(join(temporary, "shared/shape-geometry.js"));
+  const { parseShapeProps, createCanvasNode } = require(join(temporary, "apps/web/src/canvas/types.js"));
   const { resizeCanvasNode } = require(join(temporary, "apps/web/src/canvas/geometry.js"));
   const { applyCanvasThemeToNode, canvasThemePresets } = require(join(temporary, "apps/web/src/canvas/themes.js"));
   const { validateCanvasPatch } = require(join(temporary, "apps/api/src/canvas.js"));
@@ -26,16 +27,55 @@ try {
   const patch = (node) => validateCanvasPatch({ expectedRevision: 0, upsertNodes: [node], deleteNodeIds: [] }).upsertNodes[0];
   const title = createCanvasNode("card-title", 24, 24, 1);
   const icon = createCanvasNode("vector-icon", 24, 110, 2);
+  const { dashboardAccents } = require(join(temporary, "shared/dashboard-accents.js"));
   const animatedMinimumSizes = {
+    ...Object.fromEntries(Object.entries(dashboardAccents).map(([type, spec]) => [type, spec.minimum])),
     "radar-sweep": { width: 160, height: 160 },
     "data-stream": { width: 200, height: 72 },
     "circuit-pulse": { width: 240, height: 120 },
     "energy-core": { width: 160, height: 160 },
     "industrial-flow": { width: 200, height: 64 },
     "scan-grid": { width: 240, height: 120 },
+    "light-divider": { width: 100, height: 16 },
+    "focus-corners": { width: 64, height: 48 },
+    "pulse-marker": { width: 24, height: 24 },
+    "wave-bars": { width: 84, height: 32 },
   };
   const animatedNodes = Object.keys(animatedMinimumSizes).map((type, index) =>
-    createCanvasNode(type, 360 + index * 40, 160 + index * 40, 3 + index));
+    createCanvasNode(type, 40 + index%7 * 180, 80 + Math.floor(index/7)*170, 3 + index));
+  const { pathDefaults } = require(join(temporary, "shared/canvas-primitives.js"));
+  const pathNodes = Object.keys(pathDefaults).map((type,i) =>
+    createCanvasNode(type, 24 + 230*(i%8), 80+210*Math.floor(i/8), i+1));
+  const paths = new Set();
+  for (const node of pathNodes) {
+    const small = resizeCanvasNode(node, "south-east", -2000, -2000, 1920, 1080);
+    assert.deepEqual([small.width,small.height], [32,32]);
+    assert.deepEqual(patch(small).props,node.props);
+    const outline = {...node,props:{...node.props,outlineOnly:true}};
+    assert.equal(patch(outline).props.outlineOnly,true);
+    const cover = renderProjectCoverSvg({ projectId:"test", width:1920, height:1080, revision:1, updatedAt:null,
+      theme:canvasThemePresets["deep-blue"], nodes:[outline] });
+    assert.ok(cover.includes('data-shape-type="' + node.type + '"') && cover.includes('fill="none"'));
+    const draw = (props, w=154, h=87) => shapePath(node.type,w,h,props.borderWidth,props.direction,props.ratio);
+    paths.add(draw(node.props));
+    assert.doesNotMatch(draw({...node.props,borderWidth:20},32,32),/NaN|Infinity/);
+    if (node.props.direction) {
+      assert.notEqual(draw(node.props),draw({...node.props,direction:node.props.direction==="up" ? "right" : "up"}));
+    }
+    if (node.props.ratio) {
+      assert.notEqual(draw({...node.props,ratio:10}),draw({...node.props,ratio:90}));
+    }
+    for (const invalid of [{ratio:91},{ratio:0},{direction:"unknown"},{outlineOnly:1},{outlineOnly:true,borderWidth:0}]) {
+      const props = {...node.props,...invalid};
+      assert.equal(parseShapeProps(props,node.type).ok,false);
+      assert.throws(()=>patch({...node,props}));
+    }
+    assert.throws(()=>patch({...node,resourceRefs:["unrelated"]}));
+    assert.throws(()=>patch({...node,dataBindingRefs:["unrelated"]}));
+    assert.throws(()=>patch({...small,width:31}));
+  }
+  assert.equal(paths.size,pathNodes.length);
+  assert.throws(()=>patch({...createCanvasNode("pulse-marker",0,0,1),height:90}));
   const fullscreen = createCanvasNode("fullscreen-toggle", 96, 920, 20);
   assert.deepEqual([...iconCategories].sort(), [...new Set(iconCatalog.map((entry) => entry.category))].sort(),
     "each icon category must be reachable under exactly one section");
@@ -138,6 +178,10 @@ try {
   db.exec(readFileSync(join(root, "apps/api/migrations/0014_fullscreen_toggle.sql"), "utf8"));
   assert.deepEqual(db.prepare("SELECT * FROM canvas_nodes WHERE id='old'").get(), before);
   for (const migration of migrations.filter((name) => name > "0014_fullscreen_toggle.sql")) {
+    if (migration.startsWith("0025_")) {
+      db.exec(`INSERT INTO canvas_nodes (id, project_id, node_type, x, y, width, height, z_index, props_json, updated_at, interaction_json)
+        VALUES ('linked','test','circle',10,20,240,240,2,'{}','now','{"visibilityGroup":"test"}')`);
+    }
     db.exec(readFileSync(join(root, "apps/api/migrations", migration), "utf8"));
     const after = db.prepare("SELECT * FROM canvas_nodes WHERE id='old'").get();
     for (const [column, value] of Object.entries(before)) {
@@ -145,8 +189,9 @@ try {
     }
   }
   assert.equal(db.prepare("SELECT interaction_json FROM canvas_nodes WHERE id='old'").get().interaction_json, null);
+  assert.equal(db.prepare("SELECT interaction_json FROM canvas_nodes WHERE id='linked'").get().interaction_json, '{"visibilityGroup":"test"}');
   const insert = db.prepare("INSERT INTO canvas_nodes (id,project_id,node_type,x,y,width,height,z_index,props_json,updated_at) VALUES (?,'test',?,?,?,?,?,?,?,'now')");
-  for (const node of [smallTitle, smallIcon, ...animatedNodes, smallFullscreen]) {
+  for (const node of [smallTitle, smallIcon, ...pathNodes, ...animatedNodes.map(n=>resizeCanvasNode(n,"south-east",-2000,-2000,1920,1080)), smallFullscreen]) {
     insert.run(node.id, node.type, node.x, node.y, node.width, node.height, node.zIndex, JSON.stringify(node.props));
     const stored = JSON.parse(db.prepare("SELECT props_json FROM canvas_nodes WHERE id=?").get(node.id).props_json);
     assert.deepEqual(patch({ ...node, props: stored }).props, node.props);
@@ -163,7 +208,7 @@ try {
   }
   assert.equal(db.prepare("PRAGMA foreign_key_check").all().length, 0);
   db.close();
-  console.log("PASS: " + iconCatalog.length + " icons (" + industryIcons.length + " industry), all title styles, 6 animated decorations, fullscreen toggle, frontend/API contracts, invalid inputs, resizing, themes, derived covers, migration preservation and database round-trip.");
+  console.log("PASS: " + iconCatalog.length + " icons (" + industryIcons.length + " industry), all title styles, " + pathNodes.length + " path shapes, " + animatedNodes.length + " animated decorations, fullscreen toggle, frontend/API contracts, invalid inputs, resizing, themes, derived covers, migration preservation and database round-trip.");
 } finally {
   rmSync(temporary, { recursive: true, force: true });
 }

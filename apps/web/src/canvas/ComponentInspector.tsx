@@ -1,3 +1,5 @@
+import { diagramPaths, isDiagramPath, isOpenPath, polygonSides } from "../../../../shared/diagram-paths";
+import { isAccent, isPathShape, pathDefaults } from "../../../../shared/canvas-primitives";
 import { InspectorGroup } from "../components/InspectorGroup";
 import { Select } from "../components/Select";
 import { IotBindingInspector } from "./IotBindingInspector";
@@ -9,6 +11,10 @@ import { AssetDetailInspector } from "./AssetDetailInspector";
 import { DashboardNodeInspector } from "./DashboardNodeInspector";
 import { PanelFrameInspector } from "./PanelFrameInspector";
 import { Scene3DInspector } from "./Scene3DInspector";
+import { isMachineType } from "../../../../shared/industrial/registry";
+import { WidgetInspector } from "./widgets/WidgetInspector";
+import { isWidgetType } from "../../../../shared/widgets/registry";
+import { MachineInspector } from "./industrial/MachineInspector";
 import { OrnamentInspector } from "./OrnamentInspector";
 import { isOrnamentNodeType } from "../../../../shared/canvas-ornaments";
 import { TwinActionEditor, type TwinActionScene } from "../twin/TwinActionEditor";
@@ -127,17 +133,12 @@ type DraftResult =
   | { ok: true; props: ChartProps }
   | { ok: false; message: string };
 
-type ShapeDraft = {
-  fillColor: string;
-  borderColor: string;
+type ShapeDraft = Omit<ShapeProps, "borderWidth" | "borderRadius" | "opacity" | "ratio"> & {
   borderWidth: string;
   borderRadius: string;
   opacity: string;
+  ratio?: string;
 };
-
-type ShapeDraftResult =
-  | { ok: true; props: ShapeProps }
-  | { ok: false; message: string };
 
 type DecorationDraft = Omit<DecorationProps, "opacity"> & {
   opacity: string;
@@ -276,47 +277,37 @@ function ValidChartInspector({ editable, node, props, onNodeChange, onValidation
   );
 }
 
-const toShapeDraft = (props: ShapeProps): ShapeDraft => ({
-  fillColor: props.fillColor,
-  borderColor: props.borderColor,
-  borderWidth: String(props.borderWidth),
-  borderRadius: String(props.borderRadius),
-  opacity: String(props.opacity),
-});
-
-const parseDraftNumber = (value: string) => value.trim() === "" ? Number.NaN : Number(value);
-
-const validateShapeDraft = (draft: ShapeDraft): ShapeDraftResult => {
-  if (!/^#[0-9a-fA-F]{6}$/.test(draft.fillColor) || !/^#[0-9a-fA-F]{6}$/.test(draft.borderColor)) {
-    return { ok: false, message: "填充色和边框色必须是有效的六位十六进制颜色。" };
-  }
-  const borderWidth = parseDraftNumber(draft.borderWidth);
-  const borderRadius = parseDraftNumber(draft.borderRadius);
-  const opacity = parseDraftNumber(draft.opacity);
-  if (!Number.isFinite(borderWidth) || borderWidth < 0 || borderWidth > 20) {
-    return { ok: false, message: "边框宽度必须在 0–20 之间。" };
-  }
-  if (!Number.isFinite(borderRadius) || borderRadius < 0 || borderRadius > 200) {
-    return { ok: false, message: "圆角必须在 0–200 之间。" };
-  }
-  if (!Number.isFinite(opacity) || opacity < 0.05 || opacity > 1) {
-    return { ok: false, message: "透明度必须在 0.05–1 之间。" };
-  }
+const toShapeDraft = (type: string, props: ShapeProps): ShapeDraft => {
+  const { borderWidth, borderRadius, opacity, ratio, ...rest } = isPathShape(type) ? { ...pathDefaults[type], ...props } : props;
   return {
-    ok: true,
-    props: { fillColor: draft.fillColor, borderColor: draft.borderColor, borderWidth, borderRadius, opacity },
+    ...rest, borderWidth: String(borderWidth), borderRadius: String(borderRadius), opacity: String(opacity),
+    ...(ratio === undefined ? {} : { ratio: String(ratio) }),
   };
 };
 
+const parseDraftNumber = (value: string) => value.trim() === "" ? Number.NaN : Number(value);
+
+const validateShapeDraft = (draft: ShapeDraft, type: string) => parseShapeProps({
+  ...draft,
+  borderWidth: parseDraftNumber(draft.borderWidth),
+  borderRadius: parseDraftNumber(draft.borderRadius),
+  opacity: parseDraftNumber(draft.opacity),
+  ...(draft.ratio === undefined ? {} : { ratio: parseDraftNumber(draft.ratio) }),
+}, type);
+
 function ValidShapeInspector({ editable, node, props, onNodeChange, onValidationChange }: ComponentInspectorProps & { node: CanvasNode; props: ShapeProps }) {
-  const [draft, setDraft] = useState<ShapeDraft>(() => toShapeDraft(props));
+  const [draft, setDraft] = useState<ShapeDraft>(() => toShapeDraft(node.type, props));
   const propsSignature = JSON.stringify(props);
 
   useEffect(() => {
-    setDraft(toShapeDraft(props));
+    setDraft(toShapeDraft(node.type, props));
   }, [node.id, propsSignature]);
 
-  const validation = useMemo(() => validateShapeDraft(draft), [draft]);
+  const validation = useMemo(() => validateShapeDraft(draft, node.type), [draft, node.type]);
+  const ratioLabel = isDiagramPath(node.type) ? diagramPaths[node.type].control : node.type === "hexagon" ? "两端削角占比" : node.type === "trapezoid" ? "顶边占比" : "箭杆粗细";
+  const directions = node.type === "hexagon"
+    ? [["right", "横向"], ["up", "纵向"]]
+    : [["up", "向上"], ["right", "向右"], ["down", "向下"], ["left", "向左"]];
 
   useEffect(() => {
     onValidationChange(validation.ok ? null : validation.message);
@@ -324,8 +315,8 @@ function ValidShapeInspector({ editable, node, props, onNodeChange, onValidation
 
   const changeDraft = (nextDraft: ShapeDraft) => {
     setDraft(nextDraft);
-    const result = validateShapeDraft(nextDraft);
-    if (result.ok) onNodeChange({ ...node, props: result.props });
+    const result = validateShapeDraft(nextDraft, node.type);
+    if (result.ok && editable) onNodeChange({ ...node, props: result.value });
   };
 
   return (
@@ -338,8 +329,24 @@ function ValidShapeInspector({ editable, node, props, onNodeChange, onValidation
 
       <section className="inspector-section">
         <div className="inspector-section-title"><strong>外观配置</strong><span>{Math.round(node.width)} × {Math.round(node.height)}</span></div>
+        {draft.direction && <div className="machine-choices" role="group" aria-label="图形方向">
+          {directions.map(([key, label]) => <button type="button" key={key} disabled={!editable}
+            aria-pressed={draft.direction === key || (node.type === "hexagon" &&
+              (key === "right" ? draft.direction === "left" : draft.direction === "down"))}
+            onClick={() => changeDraft({ ...draft, direction: key as ShapeProps["direction"] })}>{label}</button>)}
+        </div>}
+        {draft.ratio !== undefined && <label><span>{ratioLabel} · {node.type==="regular-polygon" ? polygonSides(Number(draft.ratio)) : draft.ratio+"%"}</span>
+          <input type="range" aria-label={ratioLabel} min={10} max={90} step={node.type==="regular-polygon" ? 10 : 1} disabled={!editable}
+            value={draft.ratio} onChange={event => changeDraft({ ...draft, ratio: event.target.value })} />
+        </label>}
+        {isPathShape(node.type) && !isOpenPath(node.type) && <label className="inspector-check-row">
+          <input type="checkbox" disabled={!editable} checked={draft.outlineOnly ?? false}
+            onChange={event => changeDraft({ ...draft, outlineOnly: event.target.checked,
+              borderWidth: event.target.checked && draft.borderWidth === "0" ? "2" : draft.borderWidth })} />
+          <span>仅显示轮廓</span>
+        </label>}
         <div className="inspector-shape-colors">
-          <label><span>填充颜色</span><input aria-label="填充颜色" className="inspector-color-input" disabled={!editable} onChange={(event) => changeDraft({ ...draft, fillColor: event.target.value })} type="color" value={draft.fillColor} /></label>
+          {!isOpenPath(node.type) && <label><span>填充颜色</span><input aria-label="填充颜色" className="inspector-color-input" disabled={!editable || draft.outlineOnly} onChange={(event) => changeDraft({ ...draft, fillColor: event.target.value })} type="color" value={draft.fillColor} /></label>}
           <label><span>边框颜色</span><input aria-label="边框颜色" className="inspector-color-input" disabled={!editable} onChange={(event) => changeDraft({ ...draft, borderColor: event.target.value })} type="color" value={draft.borderColor} /></label>
         </div>
         <div className="inspector-number-grid">
@@ -350,7 +357,7 @@ function ValidShapeInspector({ editable, node, props, onNodeChange, onValidation
         {!validation.ok ? <p className="inspector-validation-error" role="alert">{validation.message}</p> : null}
       </section>
 
-      <div className="inspector-note"><strong>{node.type === "circle" ? "等比缩放" : "图形组件"}</strong><p>{node.type === "circle" ? "圆形缩放时固定 1:1 宽高比，不会被拉伸成椭圆。" : "矩形可自由调整宽高；圆角、边框和透明度只保存在轻量节点配置中。"}</p></div>
+      <div className="inspector-note"><strong>{node.type === "circle" ? "等比缩放" : "图形组件"}</strong><p>{node.type === "circle" ? "圆形缩放时固定 1:1 宽高比，不会被拉伸成椭圆。" : node.type === "rectangle" ? "可独立调整宽高和圆角。" : "宽高可独立调整。开启仅显示轮廓后，内部会透出下层内容。"}</p></div>
     </aside>
   );
 }
@@ -494,11 +501,11 @@ function ValidDecorationInspector({
       <section className="inspector-section">
         <div className="inspector-section-title"><strong>外观配置</strong><span>轻量样式</span></div>
         <div className="inspector-decoration-colors">
-          {showsText ? (
-            <label><span>文字颜色</span><input aria-label="文字颜色" className="inspector-color-input" disabled={!editable} onChange={(event) => changeDraft({ ...draft, textColor: event.target.value })} type="color" value={draft.textColor} /></label>
+          {showsText || isAccent(nodeType) ? (
+            <label><span>{isAccent(nodeType) ? "高光颜色" : "文字颜色"}</span><input aria-label={isAccent(nodeType) ? "高光颜色" : "文字颜色"} className="inspector-color-input" disabled={!editable} onChange={(event) => changeDraft({ ...draft, textColor: event.target.value })} type="color" value={draft.textColor} /></label>
           ) : null}
           <label><span>点缀颜色</span><input aria-label="点缀颜色" className="inspector-color-input" disabled={!editable} onChange={(event) => changeDraft({ ...draft, accentColor: event.target.value })} type="color" value={draft.accentColor} /></label>
-          <label><span>背景颜色</span><input aria-label="背景颜色" className="inspector-color-input" disabled={!editable} onChange={(event) => changeDraft({ ...draft, fillColor: event.target.value })} type="color" value={draft.fillColor} /></label>
+          <label><span>{isAccent(nodeType) ? "衬色" : "背景颜色"}</span><input aria-label={isAccent(nodeType) ? "衬色" : "背景颜色"} className="inspector-color-input" disabled={!editable} onChange={(event) => changeDraft({ ...draft, fillColor: event.target.value })} type="color" value={draft.fillColor} /></label>
           <label><span>边框颜色</span><input aria-label="边框颜色" className="inspector-color-input" disabled={!editable} onChange={(event) => changeDraft({ ...draft, borderColor: event.target.value })} type="color" value={draft.borderColor} /></label>
         </div>
         <label>
@@ -517,6 +524,7 @@ function ValidDecorationInspector({
 }
 
 function ComponentConfigurationInspector({
+  canvasDocument,
   editable,
   node,
   onModelEditorOpen,
@@ -532,12 +540,20 @@ function ComponentConfigurationInspector({
     return <aside className="component-inspector is-empty"><div><span>⌖</span><strong>选择一个组件</strong><p>选中画布中的组件后，可在这里修改数据或外观。</p></div></aside>;
   }
 
+  if (isWidgetType(node.type)) {
+    return <WidgetInspector key={node.id} canvasDocument={canvasDocument} editable={editable} node={node} onNodeChange={onNodeChange} onValidationChange={onValidationChange} />;
+  }
+
+  if (isMachineType(node.type)) {
+    return <MachineInspector key={node.id} editable={editable} node={node} onNodeChange={onNodeChange} onValidationChange={onValidationChange} />;
+  }
+
   if (isOrnamentNodeType(node.type)) {
     return <OrnamentInspector key={node.id} editable={editable} node={node} onNodeChange={onNodeChange} onValidationChange={onValidationChange} />;
   }
 
   if (isShapeNodeType(node.type)) {
-    const parsed = parseShapeProps(node.props);
+    const parsed = parseShapeProps(node.props, node.type);
     if (!parsed.ok) {
       return <InvalidComponentInspector message={parsed.message} onValidationChange={onValidationChange} />;
     }

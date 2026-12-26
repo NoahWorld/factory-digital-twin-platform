@@ -1,5 +1,5 @@
 import { useCanvasIntro } from "./CanvasIntro";
-import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import { BasicNode } from "./BasicNode";
 import { ProcessPipe } from "./ProcessPipe";
 import { IotPointUnavailable } from "./IotPointUnavailable";
@@ -15,6 +15,10 @@ import type { ModelSceneSnapshot } from "./model-scene";
 import { PanelFrameNode } from "./PanelFrameNode";
 import { RuntimeAssetDetailNode } from "./RuntimeAssetDetailNode";
 import { ShapeNode } from "./ShapeNode";
+import { isMachineType } from "../../../../shared/industrial/registry";
+import { WidgetNode, WidgetSession } from "./widgets/WidgetNode";
+import { isWidgetType } from "../../../../shared/widgets/registry";
+import { MachineNode } from "./industrial/MachineNode";
 import { OrnamentNode } from "./OrnamentNode";
 import { isOrnamentNodeType } from "../../../../shared/canvas-ornaments";
 import type { RuntimeAssetConnection } from "../runtime-state";
@@ -104,7 +108,7 @@ const CanvasNodeView = memo(function CanvasNodeView({ stateColor, stateLabel, io
   return (
     <div
       aria-label={`${node.type} 组件`}
-      className={`canvas-node${isOrnamentNodeType(node.type) ? " is-ornament" : ""}${isShapeNodeType(node.type) ? " is-shape" : ""}${isDecorationNodeType(node.type) ? " is-decoration" : ""}${isPanelFrameNodeType(node.type) ? " is-panel-frame" : ""}${isDashboardNodeType(node.type) ? " is-dashboard" : ""}${isBasicNodeType(node.type) ? " is-basic" : ""}${isModel3DNodeType(node.type) ? " is-model-3d" : ""}${isScene3DNodeType(node.type) ? " is-scene-3d" : ""}${isAssetDetailNodeType(node.type) ? " is-asset-detail" : ""}${selected ? " is-selected" : ""}${runtimeModelSelected ? " is-runtime-model-selected" : ""}${editable ? " is-editable" : ""}`}
+      className={`canvas-node${isMachineType(node.type) ? " is-machine" : ""}${isOrnamentNodeType(node.type) ? " is-ornament" : ""}${isShapeNodeType(node.type) ? " is-shape" : ""}${isDecorationNodeType(node.type) ? " is-decoration" : ""}${isPanelFrameNodeType(node.type) ? " is-panel-frame" : ""}${isDashboardNodeType(node.type) ? " is-dashboard" : ""}${isBasicNodeType(node.type) ? " is-basic" : ""}${isModel3DNodeType(node.type) ? " is-model-3d" : ""}${isScene3DNodeType(node.type) ? " is-scene-3d" : ""}${isAssetDetailNodeType(node.type) ? " is-asset-detail" : ""}${selected ? " is-selected" : ""}${runtimeModelSelected ? " is-runtime-model-selected" : ""}${editable ? " is-editable" : ""}`}
       data-node-id={node.id}
       data-runtime-interactive={runtimeNodeCapturesPointer(node) || undefined}
       onClickCapture={actionable ? (event) => {
@@ -122,7 +126,7 @@ const CanvasNodeView = memo(function CanvasNodeView({ stateColor, stateLabel, io
       tabIndex={keyboardAction ? 0 : undefined}
       style={{ height: node.height, transform: `translate3d(${node.x}px, ${node.y}px, 0)`, width: node.width, zIndex: renderZIndex, pointerEvents: overlay ? runtimeNodeCapturesPointer(node) ? "auto" : "none" : undefined, cursor: actionable ? "pointer" : undefined }}
     >
-      {iotUnavailable ? <IotPointUnavailable node={node} message={iotUnavailable} /> : isOrnamentNodeType(node.type) ? <OrnamentNode node={node} /> : isShapeNodeType(node.type)
+      {iotUnavailable ? <IotPointUnavailable node={node} message={iotUnavailable} /> : isWidgetType(node.type) ? <WidgetNode node={node} interactive={previewMode && runtimeControlsEnabled && !editable} /> : isMachineType(node.type) ? <MachineNode node={node} live={previewMode && runtimeControlsEnabled && !!node.iotBinding} still={previewMode && !runtimeControlsEnabled} /> : isOrnamentNodeType(node.type) ? <OrnamentNode node={node} /> : isShapeNodeType(node.type)
         ? <ShapeNode node={node} />
         : isDecorationNodeType(node.type)
           ? <DecorationNode node={node} />
@@ -226,7 +230,9 @@ const isCanvasBackdropNode = (node: CanvasNode, document: CanvasDocument) => (
   && node.height >= document.height
 );
 
-export function CanvasSurface({ introProjectName, introReplay = 0, iotRuntimeNodes = {}, children, document, editable, previewMode = !editable, presentation = "canvas", runtimeControlsEnabled = true, runtimeSelection = null, embeddedSceneSelection = null, modelInteractionEnabled = false, selectedNodeId, selectedModelSceneNodePath, onCreateNode, onEmbeddedSceneSelectionChange = ignoreEmbeddedSceneSelection, onEmbeddedSceneActions, onNodeActions, modelFocusRequest, onModelSceneChange, onModelSceneNodeSelect, onNodeChange, onSelectNode, runtimeAppearanceOverrides = {}, runtimeNodeVisibility = {}, runtimeTextOverrides = {}, runtimeAsset = null, runtimeAssetConnection, runtimeAssetError = null, runtimeAssetLoading = false }: CanvasSurfaceProps) {
+const defaultVisibility: Record<string, boolean> = {};
+
+export function CanvasSurface({ introProjectName, introReplay = 0, iotRuntimeNodes = {}, children, document, editable, previewMode = !editable, presentation = "canvas", runtimeControlsEnabled = true, runtimeSelection = null, embeddedSceneSelection = null, modelInteractionEnabled = false, selectedNodeId, selectedModelSceneNodePath, onCreateNode, onEmbeddedSceneSelectionChange = ignoreEmbeddedSceneSelection, onEmbeddedSceneActions, onNodeActions, modelFocusRequest, onModelSceneChange, onModelSceneNodeSelect, onNodeChange, onSelectNode, runtimeAppearanceOverrides = {}, runtimeNodeVisibility = defaultVisibility, runtimeTextOverrides = {}, runtimeAsset = null, runtimeAssetConnection, runtimeAssetError = null, runtimeAssetLoading = false }: CanvasSurfaceProps) {
   const overlay = presentation === "overlay";
   const fitViewport = presentation === "viewport";
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -241,6 +247,9 @@ export function CanvasSurface({ introProjectName, introReplay = 0, iotRuntimeNod
   const scaleRef = useRef(1);
   const [scale, setScale] = useState(1);
   const [movingNode, setMovingNode] = useState<CanvasNode | null>(null);
+  const visibleNodes = useMemo(() => document.nodes.filter(node =>
+    (!overlay || isOverlayNode(node)) && (!previewMode || isRuntimeNodeVisible(node, runtimeNodeVisibility))),
+  [document.nodes, overlay, previewMode, runtimeNodeVisibility]);
   const pipeErrors = previewMode ? document.nodes.filter(node => node.type === "process-pipe" && (!overlay || isOverlayNode(node)) && isRuntimeNodeVisible(node, runtimeNodeVisibility) && iotRuntimeNodes[node.id]?.unavailable).map(node => ({ id: node.id, label: String(node.props.label), message: iotRuntimeNodes[node.id].unavailable })) : [];
   const hasPipeErrors = pipeErrors.length > 0;
   const surfaceStyle = {
@@ -445,7 +454,8 @@ export function CanvasSurface({ introProjectName, introReplay = 0, iotRuntimeNod
           style={surfaceStyle}
         >
           {!overlay ? <div aria-hidden="true" className="canvas-theme-pattern" /> : null}
-          {document.nodes.filter((node) => (!overlay || isOverlayNode(node)) && (!previewMode || isRuntimeNodeVisible(node, runtimeNodeVisibility))).map((sourceNode) => {
+          <WidgetSession nodes={visibleNodes} sessionId={document.projectId + (previewMode && runtimeControlsEnabled && !editable ? "/run" : "/edit")}>
+          {visibleNodes.map((sourceNode) => {
             const iotNode = previewMode && Object.prototype.hasOwnProperty.call(iotRuntimeNodes, sourceNode.id) ? iotRuntimeNodes[sourceNode.id] : undefined;
             const node = iotNode ? iotNode.node : previewMode ? projectRuntimeNode(sourceNode, runtimeTextOverrides) : sourceNode;
             if (iotNode?.visible === false) return null;
@@ -454,7 +464,8 @@ export function CanvasSurface({ introProjectName, introReplay = 0, iotRuntimeNod
             <CanvasNodeView
               stateColor={iotNode?.stateColor}
               stateLabel={iotNode?.stateLabel}
-              iotUnavailable={iotNode?.unavailable}
+              iotUnavailable={previewMode && runtimeControlsEnabled && !iotNode && sourceNode.iotBinding && isMachineType(sourceNode.type)
+                ? "等待 IoT 连接" : iotNode?.unavailable}
               editable={editable}
               previewMode={previewMode}
               overlay={overlay}
@@ -485,6 +496,7 @@ export function CanvasSurface({ introProjectName, introReplay = 0, iotRuntimeNod
               }
             />
           ); })}
+          </WidgetSession>
           {editable && document.nodes.length === 0 ? <div className="canvas-empty-hint"><span>↘</span><strong>从左侧拖入组件</strong><p>组件落入后可继续拖动，靠近画布或其他组件边缘时会自动吸附。</p></div> : null}
           <div className="canvas-guide canvas-guide-vertical" ref={verticalGuideRef} />
           <div className="canvas-guide canvas-guide-horizontal" ref={horizontalGuideRef} />

@@ -10,6 +10,10 @@ import { BasicNode } from "./BasicNode";
 import { ChartNode } from "./ChartNode";
 import { DashboardNode } from "./DashboardNode";
 import { DecorationNode } from "./DecorationNode";
+import { isMachineType } from "../../../../shared/industrial/registry";
+import { WidgetNode } from "./widgets/WidgetNode";
+import { isWidgetType } from "../../../../shared/widgets/registry";
+import { MachineNode } from "./industrial/MachineNode";
 import { OrnamentNode } from "./OrnamentNode";
 import { PanelFrameNode } from "./PanelFrameNode";
 import { ShapeNode } from "./ShapeNode";
@@ -18,13 +22,13 @@ function PreviewNode({ node }: { node: CanvasNode }) {
   if (node.resourceRefs.some(id => node.type !== "image" || !findBuiltinImage(id)) || node.dataBindingRefs.length > 0) {
     throw new Error(`公开模板预览不能请求项目资源或业务数据：${node.type} (${node.id})`);
   }
-  const kind = isOrnamentNodeType(node.type) ? "ornament"
+  const kind = isWidgetType(node.type) ? "widget" : isMachineType(node.type) ? "machine" : isOrnamentNodeType(node.type) ? "ornament"
     : isShapeNodeType(node.type) ? "shape"
       : isDecorationNodeType(node.type) ? "decoration"
         : isPanelFrameNodeType(node.type) ? "panel-frame"
           : isDashboardNodeType(node.type) ? "dashboard"
             : isBasicNodeType(node.type) ? "basic" : "chart";
-  const content = isOrnamentNodeType(node.type) ? <OrnamentNode node={node} />
+  const content = isWidgetType(node.type) ? <WidgetNode node={node} /> : isMachineType(node.type) ? <MachineNode node={node} still /> : isOrnamentNodeType(node.type) ? <OrnamentNode node={node} />
     : isShapeNodeType(node.type) ? <ShapeNode node={node} />
       : isDecorationNodeType(node.type) ? <DecorationNode node={node} />
         : isPanelFrameNodeType(node.type) ? <PanelFrameNode node={node} />

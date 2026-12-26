@@ -1,3 +1,5 @@
+import { isWidgetType } from "../../../../shared/widgets/registry";
+import { isMachineType } from "../../../../shared/industrial/registry";
 import { isOrnamentNodeType } from "../../../../shared/canvas-ornaments";
 import {
   isBasicNodeType,
@@ -104,6 +106,7 @@ export const applyCanvasThemeToNode = (
   theme: CanvasTheme,
 ): CanvasNode => {
   if (isModel3DNodeType(node.type) || isScene3DNodeType(node.type)) return node;
+  if (isMachineType(node.type) || isWidgetType(node.type)) return { ...node, props: { ...node.props, accentColor: theme.accentColor } };
   if (isOrnamentNodeType(node.type)) {
     return { ...node, props: { ...node.props, iconColor: theme.accentColor, ...(node.type === "card-title" ? { textColor: theme.textColor, accentColor: theme.accentColor, fillColor: theme.surfaceColor } : {}) } };
   }

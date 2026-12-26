@@ -1,0 +1,166 @@
+/* Size each detail against its own canvas node, even when the canvas is zoomed. */
+.decoration-node.decoration-accent {
+  container-type: size;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  color: var(--decoration-accent);
+  pointer-events: none;
+  --accent-halo: color-mix(in srgb, currentColor 54%, transparent);
+}
+
+.decoration-node.decoration-light-divider {
+  display: flex;
+  align-items: center;
+}
+
+.accent-track {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  overflow: hidden;
+  background:
+    linear-gradient(90deg, transparent, var(--decoration-border) 18%, currentColor) center / 100% max(1px, 4cqmin) no-repeat,
+    radial-gradient(ellipse at center, var(--accent-halo), transparent 69%) center / 100% 63% no-repeat;
+}
+
+.accent-track:last-child { transform: scaleX(-1); }
+
+.accent-track i {
+  position: absolute;
+  left: 0;
+  top: 46%;
+  width: 40%;
+  height: max(1px, 8cqmin);
+  background: linear-gradient(90deg, transparent, currentColor 80%, var(--decoration-text));
+  border-radius: 2px;
+  box-shadow: 0 0 15cqmin var(--accent-halo);
+  transform: translateX(90%);
+  animation: accent-glide 2.6s ease-in-out -1.4s infinite;
+}
+
+.accent-jewel {
+  display: grid;
+  grid-template-columns: 1fr 2fr 1fr;
+  align-items: center;
+  justify-items: center;
+  width: min(25cqw, 150cqmin);
+  height: 100%;
+}
+
+.accent-jewel::before, .accent-jewel::after, .accent-jewel i {
+  content: "";
+  display: block;
+  width: 44%;
+  aspect-ratio: 1;
+  background: currentColor;
+  transform: rotate(45deg);
+  box-shadow: 0 0 14cqmin var(--accent-halo);
+}
+
+.accent-jewel i {
+  width: 56%;
+  border: max(1px, 4cqmin) solid currentColor;
+  background: radial-gradient(circle, var(--decoration-text) 20%, currentColor 26%, var(--decoration-fill) 45%);
+}
+
+@keyframes accent-glide {
+  0% { transform: translateX(-100%); opacity: 0; }
+  20%, 68% { opacity: 1; }
+  87%, 100% { transform: translateX(250%); opacity: 0; }
+}
+
+.accent-bracket {
+  position: absolute;
+  width: clamp(18px, 27cqmin, 40cqmin);
+  height: auto;
+  filter: drop-shadow(0 0 1.6cqmin var(--accent-halo));
+  animation: accent-lock 2.8s ease-in-out infinite;
+}
+
+.accent-bracket.is-nw { top: 0; left: 0; }
+.accent-bracket.is-ne { top: 0; right: 0; transform: scaleX(-1); }
+.accent-bracket.is-se { bottom: 0; right: 0; transform: rotate(180deg); }
+.accent-bracket.is-sw { bottom: 0; left: 0; transform: scaleY(-1); }
+
+.accent-sight {
+  position: absolute;
+  width: 11cqmin;
+  height: 4cqmin;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  animation: accent-lock 2.8s ease-in-out -1.4s infinite;
+}
+
+.accent-sight.is-top { top: 2cqmin; }
+.accent-sight.is-bottom { bottom: 2cqmin; transform: rotate(180deg); }
+.accent-sight.is-right { right: -1.5cqmin; transform: rotate(90deg); }
+.accent-sight.is-left { left: -1.5cqmin; transform: rotate(-90deg); }
+
+@keyframes accent-lock {
+  0%, 100% { opacity: .56; }
+  50% { opacity: 1; }
+}
+
+.accent-echo, .accent-beacon {
+  position: absolute;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: max(1px, 2cqmin) solid currentColor;
+}
+
+.accent-echo {
+  width: 96cqmin;
+  box-shadow: inset 0 0 13cqmin var(--accent-halo);
+  opacity: .34;
+  animation: accent-expand 2.4s ease-out -.45s infinite;
+}
+
+.accent-echo + .accent-echo {
+  animation-delay: -1.65s;
+  transform: scale(.68);
+  opacity: .66;
+}
+
+.accent-beacon {
+  width: 38cqmin;
+  border-width: max(1px, 3cqmin);
+  background: radial-gradient(circle, var(--decoration-text) 10%, currentColor 43%, var(--decoration-fill) 47%);
+  box-shadow: 0 0 0 2cqmin var(--decoration-border), 0 0 22cqmin var(--accent-halo);
+}
+
+@keyframes accent-expand {
+  0% { transform: scale(.4); opacity: 1; }
+  100% { transform: scale(1); opacity: 0; }
+}
+
+.decoration-node.decoration-wave-bars {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+}
+
+.decoration-wave-bars i {
+  width: 2%;
+  border-radius: 99px;
+  background: linear-gradient(
+    var(--decoration-text), currentColor 22%, currentColor 63%,
+    color-mix(in srgb, currentColor 65%, var(--decoration-border)) 81%, var(--decoration-fill)
+  );
+  animation: accent-sound 1.96s ease-in-out infinite;
+}
+
+@keyframes accent-sound {
+  0%, 100% { transform: scaleY(.46); opacity: .72; }
+  26%, 68% { transform: scaleY(1); opacity: 1; }
+  49% { transform: scaleY(.26); opacity: .65; }
+  84% { transform: scaleY(.68); opacity: .9; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .decoration-node.decoration-accent * { animation: none; }
+}

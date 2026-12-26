@@ -3,10 +3,10 @@ import { createRequire } from 'node:module';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const web = createRequire(new URL('../apps/web/package.json', import.meta.url));
-const { createServer } = await import(web.resolve('vite'));
+const { createServer } = await import(pathToFileURL(web.resolve('vite')).href);
 // Isolated UI/iframe fixture; no application credentials, data or API calls.
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright');
 const cacheDir = await mkdtemp(join(tmpdir(), 'iot-embed-browser-'));

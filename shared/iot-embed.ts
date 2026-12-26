@@ -1,10 +1,11 @@
+import { isMachineType, machineTypes } from "./industrial/registry";
 import { parseStateBinding } from "./process-control";
 /** Optional point input. These values never become saved configuration. */
 export const IOT_EMBED_CHANNEL = "kingdom.iot.points" as const;
 export const IOT_EMBED_VERSION = 1 as const;
 export const IOT_MAX_POINTS = 500;
 export const IOT_BINDING_LIMITS = { maxPointKeyLength: 200, maxStaleAfterSeconds: 86400, maxPointCount: IOT_MAX_POINTS } as const;
-export const IOT_BINDABLE_NODE_TYPES = ["plain-text", "metric-card", "radial-gauge"] as const;
+export const IOT_BINDABLE_NODE_TYPES = ["plain-text", "metric-card", "radial-gauge", ...machineTypes] as const;
 export type IotValueType = "number" | "string" | "boolean";
 export type IotBinding = { pointKey: string; valueType: IotValueType; staleAfterSeconds: number };
 export type IotPoint = { key: string; valueType: IotValueType; staleAfterSeconds: number };
@@ -29,7 +30,7 @@ export function parseIotBinding(value: unknown, nodeType: string): IotResult<Iot
   if (!isIotBindableNodeType(nodeType)) return { ok: false, message: `组件 ${nodeType} 不支持外部 IoT 点位。` };
   if (!object(value) || Object.keys(value).some((key) => !["pointKey", "valueType", "staleAfterSeconds"].includes(key))) return { ok: false, message: "IoT 绑定必须是仅包含 pointKey、valueType、staleAfterSeconds 的对象。" };
   if (!identifier(value.pointKey, IOT_BINDING_LIMITS.maxPointKeyLength)) return { ok: false, message: "点位名称须为 1–200 个字符，不能包含控制字符或首尾空格。" };
-  if (!valueType(value.valueType) || (nodeType === "radial-gauge" && value.valueType !== "number")) return { ok: false, message: "点位类型须为 number/string/boolean；环形进度仅支持 number。" };
+  if (!valueType(value.valueType) || ((nodeType === "radial-gauge" || isMachineType(nodeType)) && value.valueType !== "number")) return { ok: false, message: "点位类型须为 number/string/boolean；环形进度和工业设备仅支持 number。" };
   if (typeof value.staleAfterSeconds !== "number" || !Number.isInteger(value.staleAfterSeconds) || value.staleAfterSeconds < 1 || value.staleAfterSeconds > IOT_BINDING_LIMITS.maxStaleAfterSeconds) return { ok: false, message: "数据过期时间须为 1–86400 秒的整数。" };
   return { ok: true, value: { pointKey: value.pointKey, valueType: value.valueType, staleAfterSeconds: value.staleAfterSeconds } };
 }

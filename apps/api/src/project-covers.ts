@@ -1,3 +1,10 @@
+import { isDashboardAccent } from "../../../shared/dashboard-accents";
+import { dashboardAccentCover } from "./dashboard-accent-cover";
+import { isAccent, isPathShape } from "../../../shared/canvas-primitives";
+import { isOpenPath } from "../../../shared/diagram-paths";
+import { shapePath } from "../../../shared/shape-geometry";
+import { isWidgetType, parseWidgetProps } from "../../../shared/widgets/registry";
+import { isMachineType, machines, parseMachineProps } from "../../../shared/industrial/registry";
 import { isOrnamentNodeType } from "../../../shared/canvas-ornaments";
 import { renderOrnamentSvg } from "../../../shared/ornament-svg";
 import { pipePath, pipeRoute, type PipeProps } from "../../../shared/process-control";
@@ -151,6 +158,11 @@ const renderShape = (node: CanvasNode, canvas: CanvasDocument): string => {
   const opacity = Math.min(Math.max(finite(props.opacity, 1), 0), 1);
   const strokeWidth = Math.min(Math.max(finite(props.borderWidth, 0) * 0.25, 0), 4);
 
+  if (isPathShape(node.type)) {
+    const stroke = finite(props.borderWidth, 0) * Math.min(box.width/node.width, box.height/node.height);
+    const d = shapePath(node.type, box.width, box.height, stroke, props.direction, props.ratio);
+    return `<path data-shape-type="${node.type}" transform="translate(${box.x} ${box.y})" d="${d}" fill-rule="evenodd" stroke-linecap="round" fill="${props.outlineOnly || isOpenPath(node.type) ? "none" : fill}" stroke="${border}" stroke-linejoin="round" stroke-width="${stroke}" opacity="${opacity}"/>`;
+  }
   if (node.type === "circle") {
     return `<ellipse cx="${(box.x + box.width / 2).toFixed(2)}" cy="${(box.y + box.height / 2).toFixed(2)}" rx="${(box.width / 2).toFixed(2)}" ry="${(box.height / 2).toFixed(2)}" fill="${fill}" fill-opacity="${opacity.toFixed(2)}" stroke="${border}" stroke-width="${strokeWidth.toFixed(2)}"/>`;
   }
@@ -227,6 +239,27 @@ const renderDecoration = (node: CanvasNode, canvas: CanvasDocument): string => {
   const anchor = props.align === "center" ? "middle" : props.align === "right" ? "end" : "start";
   const textX = props.align === "center" ? box.x + box.width / 2 : props.align === "right" ? box.x + box.width - 8 : box.x + 8;
 
+  if (isAccent(node.type)) {
+    const { width: w, height: h } = box;
+    const x = w / 2, y = h / 2, r = Math.min(w, h) / 2;
+    let body: string;
+    if (isDashboardAccent(node.type)) {
+      body = dashboardAccentCover(node.type, w, h, accent, border, fill, text);
+    } else if (node.type === "pulse-marker") {
+      body = [0.88,0.58,0.26].map(k =>
+        `<circle cx="${x}" cy="${y}" r="${r*k}" fill="${k < 0.5 ? accent : "none"}" stroke="${accent}" stroke-opacity="${1-k/1.5}"/>`).join("");
+    } else if (node.type === "wave-bars") {
+      const levels = [.25,.75,.52,.31,.64,.98,.4,.68,.85,.24,.4,.7,.99,.66,.9,.3,.54,.44,.82,.2];
+      body = levels.map((k,i) => `<rect x="${w*i/levels.length}" y="${y*(1-k)}" width="${w*.6/levels.length}" height="${h*k}" rx="1" fill="${i%3 ? accent : border}"/>`).join("");
+    } else if (node.type === "focus-corners") {
+      const a = r * .45;
+      body = `<path d="M0 ${a}V0H${a} M${w-a} 0H${w}V${a} M${w} ${h-a}V${h}H${w-a} M${a} ${h}H0V${h-a}" fill="none" stroke="${accent}" stroke-width="1.4"/>`;
+    } else {
+      const a = Math.min(r*.7,x*.35);
+      body = `<path d="M0 ${y}H${w}" stroke="${border}"/><path d="M${x-a} ${y}l${a} ${-a} ${a} ${a} ${-a} ${a}Z" fill="${accent}"/>`;
+    }
+    return `<g data-decoration-type="${node.type}" transform="translate(${box.x} ${box.y})" opacity="${Math.min(1, Math.max(0, finite(props.opacity,1)))}">${body}</g>`;
+  }
   if (node.type === "radar-sweep" || node.type === "energy-core") {
     const centerX = box.x + box.width / 2;
     const centerY = box.y + box.height / 2;
@@ -495,11 +528,27 @@ const renderNode = (node: CanvasNode, canvas: CanvasDocument): string => {
       : pipePath(route, props.routing, props.cornerRadius, scaleX, scaleY);
     return `<path d="${path}" fill="none" stroke="${escapeXml(props.color)}" stroke-width="${(props.width * Math.min(scaleX, scaleY)).toFixed(2)}" stroke-linejoin="round" stroke-linecap="round"/>`;
   }
+  if (isWidgetType(node.type)) {
+    const box = scaledBox(node, canvas);
+    const parsed = parseWidgetProps(node.type, node.props as Record<string, unknown>);
+    if (!parsed.ok) return "";
+    const { title, accentColor } = parsed.value;
+    return `<svg x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" viewBox="0 0 180 80"><rect width="180" height="80" rx="5" fill="#14293d"/><path d="M12 58H168" stroke="${accentColor}" stroke-width="3"/><text x="12" y="38" fill="#f0f7ff" font-size="13">${escapeXml(truncate(title, 12))}</text></svg>`;
+  }
+  if (isMachineType(node.type)) {
+    const box = scaledBox(node, canvas);
+    const parsed = parseMachineProps(node.type, node.props as Record<string, unknown>);
+    if (!parsed.ok) return "";
+    const { title, values, accentColor } = parsed.value;
+    const result = machines[node.type].evaluate(values);
+    const summary = node.iotBinding ? "IoT" : result.status + " · " + result.metrics[0].value;
+    return `<svg x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" viewBox="0 0 180 100"><rect width="180" height="100" rx="5" fill="#102339"/><path d="M9 16v68" stroke="${accentColor}" stroke-width="3"/><text x="20" y="38" fill="#f0f7ff" font-size="14">${escapeXml(truncate(title, 10))}</text><text x="20" y="72" fill="${accentColor}" font-size="11">${escapeXml(summary)}</text></svg>`;
+  }
   if (isOrnamentNodeType(node.type)) {
     const box = scaledBox(node, canvas);
     return `<svg x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}">${renderOrnamentSvg(node.type, node.props as Record<string, unknown>, node.width, node.height, node.id)}</svg>`;
   }
-  if (node.type === "rectangle" || node.type === "circle") return renderShape(node, canvas);
+  if (isPathShape(node.type) || node.type === "rectangle" || node.type === "circle") return renderShape(node, canvas);
   if (
     node.type === "line-chart"
     || node.type === "bar-chart"
@@ -517,6 +566,7 @@ const renderNode = (node: CanvasNode, canvas: CanvasDocument): string => {
     || node.type === "energy-core"
     || node.type === "industrial-flow"
     || node.type === "scan-grid"
+    || isAccent(node.type)
     || node.type === "datetime"
     || node.type === "section-title"
     || node.type === "card-background"

@@ -97,9 +97,7 @@ const groups={
 // Validate props only against the declared kind. Validating the entire props union as well
 // produces unrelated errors from every other component when the selected schema fails.
 const kinds=checker.getTypeFromTypeNode(aliases.get('CanvasNodeType').aliasSymbol.declarations[0].type);
-assert.deepEqual(Object.values(groups).flat().sort(),kinds.types.map(t=>t.value).sort(),'Every canvas kind must have exactly one props validator');
-definitions.CanvasNode.properties.props={type:'object'};
-definitions.CanvasNode.allOf=Object.entries(groups).map(([name,types])=>({if:{required:['type'],properties:{type:{enum:types}}},then:{properties:{props:schema(aliases.get(name))}}}));
+
 const output=join(backendDirectory(),'src/main/resources/contracts');mkdirSync(output,{recursive:true});
 const fingerprints=Object.fromEntries(program.getSourceFiles().filter(s=>s.fileName.startsWith(root)&&!s.fileName.includes('node_modules')).map(s=>[s.fileName.slice(root.length),createHash('sha256').update(s.text).digest('hex')]));
 function write(name,value){const contents=JSON.stringify(value,null,2)+'\n';const path=join(output,name);if(process.argv.includes('--check')){if(readFileSync(path,'utf8')!==contents)throw new Error('Contract drift: '+name+'; run pnpm backend:contracts');}else writeFileSync(path,contents);}
@@ -108,6 +106,34 @@ write('handling-cell-geometry.json',JSON.parse(readFileSync(join(root,'shared/ha
 const temp=mkdtempSync(join(tmpdir(),'twin-contracts-'));
 try{
  execFileSync(process.execPath,[require.resolve('typescript/bin/tsc'),'--target','ES2022','--module','commonjs','--moduleResolution','node','--strict','--skipLibCheck','--rootDir',root,'--outDir',temp,join(root,'shared/workshop-layout.ts'),join(root,'apps/web/src/canvas/templates.ts'),join(root,'shared/builtin-models.ts'),join(root,'shared/standalone-3d.ts'),join(root,'apps/api/src/canvas.ts'),join(root,'apps/api/src/standalone-scenes.ts')],{stdio:'inherit'});
+ const {machineTypes,mapMachines,machineMinimumSizes}=require(join(temp,'shared/industrial/registry.js'));
+ groups.MachineProps=machineTypes;
+ const {widgetTypes,mapWidgets,widgetMinimumSizes}=require(join(temp,'shared/widgets/registry.js'));
+ groups.WidgetProps=widgetTypes;
+ const {pathDefaults,accentDefaults,primitiveMinimumSizes}=require(join(temp,'shared/canvas-primitives.js'));
+ const {isOpenPath}=require(join(temp,'shared/diagram-paths.js'));
+ write('primitive-limits.json',Object.fromEntries(Object.keys(primitiveMinimumSizes).map(type=>{
+   const config=pathDefaults[type];
+   return [type,config ? {shape:true, direction:!!config.direction, ratio:!!config.ratio, open:isOpenPath(type)} : {shape:false}];
+ })));
+ groups.ShapeProps.push(...Object.keys(pathDefaults));
+ groups.DecorationProps.push(...Object.keys(accentDefaults));
+ write('widget-limits.json',mapWidgets(({columns,maxRows=100,orderedDates,uniqueBy})=>
+   ({columns,maxRows,orderedDates,uniqueBy})));
+ assert.deepEqual(Object.values(groups).flat().sort(),kinds.types.map(t=>t.value).sort(),'Every canvas kind must have exactly one props validator');
+ definitions.CanvasNode.properties.props={type:'object'};
+ definitions.CanvasNode.allOf=Object.entries(groups).map(([name,types])=>({if:{required:['type'],properties:{type:{enum:types}}},then:{properties:{props:schema(aliases.get(name))}}}));
+ // Field declarations also drive the editor. Keep per-type ranges and comparisons out of the
+ // common canvas schema so the Java validator can look up just the current machine's rules.
+ const limits=mapMachines(({fields,rules=[]},type)=>{
+   assert.ok(fields.value, type+' needs a primary reading');
+   for(const {left,op,right} of rules) {
+     assert.ok(Object.hasOwn(fields,left) && Object.hasOwn(fields,right) && ['<','<='].includes(op),type+' invalid field relation');
+   }
+   return {fields:Object.fromEntries(Object.entries(fields).map(([key,{min,max,integer,initial}])=>
+     [key,{min,max,integer,initial}])),rules};
+ });
+ write('machine-limits.json',limits);
  // Derive only documented missing-field migrations from the existing TS validator.
  // Do not make all required fields optional or default invalid/null values.
  // Generate a compact allowlist instead of a chain of hundreds of anyOf validators.
@@ -148,11 +174,22 @@ try{
  // Match JS trim(), including Unicode spaces; Java regex \s has a narrower default set.
  const iotWhitespace='\\u0009-\\u000d\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff';
  const iotPointPattern='^(?!['+iotWhitespace+'])[^\\u0000-\\u001f\\u007f]*[^'+iotWhitespace+'\\u0000-\\u001f\\u007f](?![\\s\\S])';
+ field('MachineProps','title',{minLength:1,maxLength:40,pattern:'^(?!['+iotWhitespace+']*$)[^\\u0000-\\u001f\\u007f]+(?![\\s\\S])'});
+ field('ShapeProps','ratio',{minimum:10,maximum:90});
+ field('ShapeProps','borderWidth',{minimum:0,maximum:20});
+ field('ShapeProps','borderRadius',{minimum:0,maximum:200});
+ for(const name of ['ShapeProps','DecorationProps']) field(name,'opacity',{minimum:0.05,maximum:1});
+ field('WidgetProps','title',{minLength:1,maxLength:48,pattern:printable});
+ field('WidgetProps','group',{maxLength:32,pattern:printable});
+ field('WidgetProps','accentColor',{pattern:'^#[0-9a-fA-F]{6}$'});
+ field('WidgetProps','column',{type:'integer',minimum:0,maximum:8});
+ field('WidgetProps','rows',{maxItems:100,items:{type:'array',maxItems:8,items:{type:'string',minLength:1,maxLength:400,pattern:printable}}});
+ field('MachineProps','accentColor',{pattern:'^#[0-9a-fA-F]{6}$'});
  field('IotBinding','pointKey',{minLength:1,maxLength:IOT_BINDING_LIMITS.maxPointKeyLength,pattern:iotPointPattern});
  field('IotBinding','staleAfterSeconds',{type:'integer',minimum:1,maximum:IOT_BINDING_LIMITS.maxStaleAfterSeconds});
  definitions.CanvasNode.allOf.push(
    {if:{required:['iotBinding']},then:{properties:{type:{enum:IOT_BINDABLE_NODE_TYPES}}}},
-   {if:{required:['iotBinding','type'],properties:{type:{const:'radial-gauge'}}},then:{properties:{iotBinding:{properties:{valueType:{const:'number'}}}}}},
+   {if:{required:['iotBinding','type'],properties:{type:{enum:['radial-gauge',...machineTypes]}}},then:{properties:{iotBinding:{properties:{valueType:{const:'number'}}}}}},
  );
  write('iot-binding-limits.json',IOT_BINDING_LIMITS);
  const {PROCESS_CONTROL_LIMITS:P}=require(join(temp,'shared/process-control.js'));
@@ -269,6 +306,9 @@ try{
  write('builtin-images.json',createRequire(import.meta.url)(join(temp,'shared/builtin-images.js')).builtinImages);
  const source=readFileSync(join(root,'apps/api/src/canvas.ts'),'utf8');
  const minSizes=Object.fromEntries([...source.slice(source.indexOf('const minimumNodeSizes'),source.indexOf('const invalid')).matchAll(/(?:"([\w-]+)"|(\w+)):\s*\{ width: (\d+), height: (\d+) \}/g)].map(m=>[m[1]??m[2],[Number(m[3]),Number(m[4])]]));
+ for(const [type,{width,height}] of Object.entries(primitiveMinimumSizes)) minSizes[type]=[width,height];
+ for(const [type,{width,height}] of Object.entries(widgetMinimumSizes)) minSizes[type]=[width,height];
+ for(const [type,{width,height}] of Object.entries(machineMinimumSizes)) minSizes[type]=[width,height];
  minSizes['card-title']=[120,32];minSizes['vector-icon']=[24,24];write('canvas-minimum-sizes.json',minSizes);
  write('scene-limits.json',createRequire(import.meta.url)(join(temp,'shared/standalone-3d.js')).STANDALONE_3D_LIMITS);
 }finally{rmSync(temp,{recursive:true,force:true});}

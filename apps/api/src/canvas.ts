@@ -1,3 +1,5 @@
+import { isAccent, isPathShape, primitiveMinimumSizes, type AccentType, type PathShape, parseShapeProps, type ShapeProps } from "../../../shared/canvas-primitives";
+export { type ShapeProps } from "../../../shared/canvas-primitives";
 import { isOpeningTitle, isCanvasIntro, type CanvasIntro } from "../../../shared/canvas-intro";
 import { findBuiltinModel } from "../../../shared/builtin-models";
 import { findBuiltinImage } from "../../../shared/builtin-images";
@@ -7,6 +9,10 @@ import { parsePipeProps, parseStateBinding, type PipeProps, type StateBinding } 
 import { validateTwinActionReferences } from "./twin-action-references";
 import { parseModelPresentation, type ModelPresentation } from "../../../shared/model-presentation";
 import { AppError, canAccessModule, hasGlobalRole, type AppEnv, type AuthenticatedUser, type DatabaseResult } from "./auth";
+import { isWidgetType, widgetMinimumSizes, parseWidgetProps, type WidgetType } from "../../../shared/widgets/registry";
+import type { WidgetProps } from "../../../shared/widgets/spec";
+import { isMachineType, machineMinimumSizes, parseMachineProps, type MachineType } from "../../../shared/industrial/registry";
+import type { MachineProps } from "../../../shared/industrial/spec";
 import { isOrnamentNodeType, ornamentMinimumSizes, parseOrnamentProps, type OrnamentNodeType, type OrnamentProps } from "../../../shared/canvas-ornaments";
 
 export type ChartNodeType =
@@ -16,8 +22,9 @@ export type ChartNodeType =
   | "pie-chart"
   | "donut-chart"
   | "radar-chart";
-export type ShapeNodeType = "rectangle" | "circle";
+export type ShapeNodeType = "rectangle" | "circle" | PathShape;
 export type AnimatedDecorationNodeType =
+  | AccentType
   | "radar-sweep"
   | "data-stream"
   | "circuit-pulse"
@@ -58,6 +65,8 @@ export type Scene3DNodeType = "scene-3d";
 export type AssetDetailNodeType = "asset-detail";
 export type CanvasNodeType =
   | "process-pipe"
+  | WidgetType
+  | MachineType
   | OrnamentNodeType
   | ChartNodeType
   | ShapeNodeType
@@ -102,14 +111,6 @@ export type ChartProps = {
   values: number[];
   unit: string;
   color: string;
-};
-
-export type ShapeProps = {
-  fillColor: string;
-  borderColor: string;
-  borderWidth: number;
-  borderRadius: number;
-  opacity: number;
 };
 
 export type DecorationProps = {
@@ -410,7 +411,7 @@ export type CanvasNode = {
   width: number;
   height: number;
   zIndex: number;
-  props: ChartProps | ShapeProps | DecorationProps | PanelFrameProps | DashboardProps | BasicProps | Model3DProps | Scene3DProps | AssetDetailProps | OrnamentProps | PipeProps;
+  props: ChartProps | ShapeProps | DecorationProps | PanelFrameProps | DashboardProps | BasicProps | Model3DProps | Scene3DProps | AssetDetailProps | OrnamentProps | WidgetProps | MachineProps | PipeProps;
   resourceRefs: string[];
   dataBindingRefs: string[];
 };
@@ -495,6 +496,9 @@ const identifierPattern = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$/;
 const colorPattern = /^#[0-9a-fA-F]{6}$/;
 const encoder = new TextEncoder();
 const minimumNodeSizes: Record<CanvasNodeType, { width: number; height: number }> = {
+  ...primitiveMinimumSizes,
+  ...widgetMinimumSizes,
+  ...machineMinimumSizes,
   ...ornamentMinimumSizes,
   "process-pipe": { width: 1, height: 1 },
   "line-chart": { width: 240, height: 160 },
@@ -936,7 +940,7 @@ const isAnimatedDecorationNodeType = (value: unknown): value is AnimatedDecorati
   value === "circuit-pulse" ||
   value === "energy-core" ||
   value === "industrial-flow" ||
-  value === "scan-grid";
+  value === "scan-grid" || isAccent(value);
 
 const isDecorationNodeType = (value: unknown): value is DecorationNodeType =>
   value === "screen-title" ||
@@ -983,6 +987,8 @@ const isBasicNodeType = (value: unknown): value is BasicNodeType =>
 
 const isCanvasNodeType = (value: unknown): value is CanvasNodeType =>
   value === "process-pipe" ||
+  isWidgetType(value) ||
+  isMachineType(value) ||
   isOrnamentNodeType(value) ||
   value === "line-chart" ||
   value === "bar-chart" ||
@@ -990,6 +996,7 @@ const isCanvasNodeType = (value: unknown): value is CanvasNodeType =>
   value === "pie-chart" ||
   value === "donut-chart" ||
   value === "radar-chart" ||
+  isPathShape(value) ||
   value === "rectangle" ||
   value === "circle" ||
   isDecorationNodeType(value) ||
@@ -1013,6 +1020,14 @@ const validateNode = (value: unknown): CanvasNode => {
 
   if (type === "process-pipe") {
     const parsed = parsePipeProps(props);
+    if (!parsed.ok) throw new AppError(400, "invalid_canvas_node", parsed.message);
+    validatedProps = parsed.value;
+  } else if (isWidgetType(type)) {
+    const parsed = parseWidgetProps(type, props);
+    if (!parsed.ok) throw new AppError(400, "invalid_canvas_node", parsed.message);
+    validatedProps = parsed.value;
+  } else if (isMachineType(type)) {
+    const parsed = parseMachineProps(type, props);
     if (!parsed.ok) throw new AppError(400, "invalid_canvas_node", parsed.message);
     validatedProps = parsed.value;
   } else if (isOrnamentNodeType(type)) {
@@ -1044,14 +1059,10 @@ const validateNode = (value: unknown): CanvasNode => {
       unit: requireString(props.unit, "props.unit", 24),
       color: requireColor(props.color, "props.color"),
     };
-  } else if (type === "rectangle" || type === "circle") {
-    validatedProps = {
-      fillColor: requireColor(props.fillColor, "props.fillColor"),
-      borderColor: requireColor(props.borderColor, "props.borderColor"),
-      borderWidth: requireNumber(props.borderWidth, "props.borderWidth", 0, 20),
-      borderRadius: requireNumber(props.borderRadius, "props.borderRadius", 0, 200),
-      opacity: requireNumber(props.opacity, "props.opacity", 0.05, 1),
-    };
+  } else if (type === "rectangle" || type === "circle" || isPathShape(type)) {
+    const result = parseShapeProps(props, type);
+    if (!result.ok) return invalid("invalid_canvas_node", result.message);
+    validatedProps = result.value;
   } else if (isDecorationNodeType(type)) {
     const text = type === "background-decoration" ||
       type === "card-background" ||
@@ -1462,15 +1473,18 @@ const validateNode = (value: unknown): CanvasNode => {
       type === "icon-background" ||
       type === "vector-icon" ||
       type === "radar-sweep" ||
-      type === "energy-core") &&
+      type === "energy-core" || type === "pulse-marker") &&
     Math.abs(width - height) > 0.001
   ) {
     invalid("invalid_canvas_node", "Square canvas nodes must keep a 1:1 width-to-height ratio.");
   }
   const resourceRefs = requireStringArray(node.resourceRefs, "node.resourceRefs", true);
   const dataBindingRefs = requireStringArray(node.dataBindingRefs, "node.dataBindingRefs", true);
-  if ((type === "process-pipe" || isOrnamentNodeType(type) || isAnimatedDecorationNodeType(type)) && (resourceRefs.length > 0 || dataBindingRefs.length > 0)) {
-    invalid("invalid_canvas_node", "Pipe, title, local icon, and animated decoration components do not accept external resources or data bindings.");
+  if (isWidgetType(type) && (resourceRefs.length || dataBindingRefs.length)) {
+    invalid("invalid_canvas_node", "This widget uses embedded table rows only.");
+  }
+  if ((isMachineType(type) || isPathShape(type) || type === "process-pipe" || isOrnamentNodeType(type) || isAnimatedDecorationNodeType(type)) && (resourceRefs.length > 0 || dataBindingRefs.length > 0)) {
+    invalid("invalid_canvas_node", "These components do not accept external resources or data bindings.");
   }
   if ((isScene3DNodeType(type) || isAssetDetailNodeType(type)) && (resourceRefs.length > 0 || dataBindingRefs.length > 0)) {
     invalid("invalid_canvas_node", "3D scene references and asset detail components do not accept resource or data-binding references.");
@@ -1648,6 +1662,9 @@ export const applyCanvasPatch = async (
   user: AuthenticatedUser,
   patch: CanvasPatch,
 ): Promise<CanvasDocument> => {
+  if (patch.upsertNodes.some(node => isMachineType(node.type))) {
+    throw new AppError(501, "canvas_machine_not_supported", "Industrial machines require the current Java backend.");
+  }
   if (patch.theme?.intro || patch.theme?.introTitle !== undefined) throw new AppError(501, "canvas_intro_not_supported", "Canvas intros require the current Java backend.");
   if (patch.upsertNodes.some((node) => node.type === "process-pipe" || Object.hasOwn(node, "stateBinding"))) {
     throw new AppError(501, "canvas_process_control_not_supported", "This server does not support process pipes or state bindings; use the current Java backend.");

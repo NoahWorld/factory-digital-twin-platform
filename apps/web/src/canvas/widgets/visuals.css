@@ -1,0 +1,39 @@
+.general-widget .visual-plot { display: block; overflow: hidden; }
+.general-widget .visual-plot text { font-family: inherit; }
+.general-widget .visual-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: safe center;
+  align-items: center;
+  justify-content: center;
+  gap: 5px 13px;
+  height: 100%;
+  overflow: auto;
+  scrollbar-width: thin;
+  line-height: 1.2;
+  font-weight: 650;
+}
+.general-widget .visual-cloud span { overflow-wrap: anywhere; max-width: 100%; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .general-widget .visual-digit {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: widget-digit-settle 280ms ease-out;
+  }
+  .general-widget .visual-wave {
+    transform-box: fill-box;
+    animation: widget-wave-drift 6s linear infinite;
+  }
+  .general-widget .visual-wave + .visual-wave {
+    animation-duration: 4s;
+    animation-direction: reverse;
+  }
+}
+@keyframes widget-digit-settle {
+  from { transform: scaleY(.6); opacity: .45; }
+  to { transform: scaleY(1); opacity: 1; }
+}
+@keyframes widget-wave-drift {
+  to { transform: translateX(-50%); }
+}
