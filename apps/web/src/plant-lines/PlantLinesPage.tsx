@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, useEffect, useRef, useState, type FormEvent } from "react";
 import { Select } from "../components/Select";
 import { useCanDelete } from "../auth/DeletionPermission";
 import { request } from "../api";
@@ -15,12 +15,15 @@ type Props = { route: PlantRoute; isAdmin: boolean; canCreate: boolean };
 type Action = { type: "create" } | { type: "version" | "delete"; project: PlantProject };
 type Listing = { projects: PlantProject[] };
 
+const RunStation = import.meta.env.DEV && window.location.host === "127.0.0.1:5173"
+  ? lazy(() => import("./RunStation")) : null;
 const pollList = ({ projects }: Listing) => projects.some(pending);
 const pollProject = ({ project }: ProjectDetail) => pending(project);
 const open = (project: PlantProject, version?: number) => lineHref({ project: project.id, version });
 
 export default function PlantLinesPage(props: Props) {
   const { project, version } = props.route;
+  if (props.route.demo && RunStation) return <RunStation isAdmin={props.isAdmin} />;
   if (project) return <Details key={JSON.stringify([project, version])} {...props} id={project} />;
   return <section className="workspace-content pl-shell" aria-label="SMT 产线">
     <Projects {...props} />
@@ -39,6 +42,10 @@ function Projects({ isAdmin, canCreate }: Props) {
       <div className="pl-heading"><h2>仿真项目 {data && <small>{data.projects.length}</small>}</h2>
         <p>导入 Plant Simulation 工程，调整设备参数并对比仿真结果。</p></div>
       <div className="pl-spacer" />
+      {RunStation && <>
+        <a className="secondary-button" href="#/plant-demo">SMT-01 推演</a>
+        <a className="primary-button" href={lineHref({ demo: "u2" })}>SMT-U2 运行台</a>
+      </>}
       <input type="search" value={query} placeholder="搜索项目或文件名" aria-label="搜索项目或文件名" onChange={e => setQuery(e.target.value)} />
       <button className="secondary-button" onClick={reload}>刷新</button>
     </div>

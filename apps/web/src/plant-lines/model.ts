@@ -31,7 +31,7 @@ export type Job = {
 export type Version = Job & { version: number; fileName: string };
 export type PlantProject = Version & { acceptsOrders?: boolean; orderSourcesScanned?: boolean; orderSources?: import("./orders").OrderSource[]; acceptsTopology?: boolean; id: string; name: string; projectRole: string | null; frames?: Frame[] };
 export type ProjectDetail = { project: PlantProject; versions: Version[] };
-export type PlantRoute = { project?: string; version?: number; frame?: string };
+export type PlantRoute = { demo?: "u2"; project?: string; version?: number; frame?: string };
 export type Change = { frameId: string; objectId: string; key: string; value: number };
 export type Output = { frameId: string; objectId: string; count: number };
 export type Mover = {
@@ -68,6 +68,7 @@ export type Run = Job & {
 };
 
 export function lineHref(route: PlantRoute) {
+  if (route.demo) return "#/plant-lines?demo=u2";
   const query = new URLSearchParams();
   if (route.project) query.set("project", route.project);
   if (route.version) query.set("version", String(route.version));
@@ -79,6 +80,7 @@ export function readPlantRoute(hash: string): PlantRoute | null {
   const match = hash.match(/^#\/plant-lines(?:\?([^#]*))?$/);
   if (!match) return null;
   const q = new URLSearchParams(match[1]);
+  if (q.has("demo")) return q.size === 1 && q.get("demo") === "u2" ? { demo: "u2" } : null;
   const project = q.get("project") || undefined;
   const frame = q.get("frame") || undefined;
   const version = q.has("version") ? Number(q.get("version")) : undefined;

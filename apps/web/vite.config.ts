@@ -39,6 +39,7 @@ export default defineConfig(({ mode }) => {
       host: "127.0.0.1",
       port: 5173,
       proxy: {
+        "/__line/": { target: "http://127.0.0.1:18866", changeOrigin: false },
         "/api": {
           target: environment.VITE_DEV_API_TARGET || "http://127.0.0.1:8787",
           changeOrigin: true,
