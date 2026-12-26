@@ -165,7 +165,7 @@
 
 ## 模型与性能规则
 
-- 本地 Java API 可用 [线上模型配置](./deploy/local/online-models/README.md) 只读接入 MinIO。启用后，资源库、独立 3D 模型库和 2D 模型组件用 `modelCatalog` 统一筛选 `source=online` 的模型。保留完整元数据供旧场景解析。线上为空或不可用时不得切换到本地候选。回归运行 `node --test apps/web/tests/model-catalog.test.mjs` 和线上模型目录的 Python 单元测试。
+- 资源库、独立 3D 编辑器和 2D 模型组件统一使用当前环境的项目模型接口。业务数据和上传模型分别使用该环境的数据库与对象存储，本地和生产部署相互独立。
 
 - Java 模型资源可生成独立的 Meshopt GLB 版本，源模型保留且不能在派生版本存在时删除。压缩产物必须保留 glTF 解码兼容性和来源 SHA-256，失败显式返回错误；Worker 源码位于 `apps/backend/meshopt/src`，提交的 `worker.mjs` 用该目录内的 `npm ci && npm run build` 再生成。容器必须携带 Node 与该 Worker，压缩端点不能静默降级为原始模型。
 - 内置公开样例使用 `shared/builtin-models.ts` 的固定 ID 白名单，包括 `builtin:aqua-helix-hd-v1` 及 `shared/workshop-models.ts` 中的 21 类当前车间模型（地坪 v3，其余 v2）、`shared/workshop-models-v1.ts` 保留的 13 类初版模型，以及 `shared/workshop-models-legacy.ts` 保留的 v2 地坪。模型保存在 `apps/web/public/models/`，GLB 文件名含内容哈希；画布仍只保存 ID，API 在项目授权后认可该白名单。未知内置 ID 必须报错，禁止将任意 URL 当作内置模型。此静态分发仅适用于项目自带的公开演示资产；用户上传继续使用原有项目归属、权限、大小检查和 R2 流程。样例源文件和生成说明见 `demo-assets/aqua-helix-hd/README.md` 与 `demo-assets/workshop-kit/README.md`。

@@ -7430,8 +7430,6 @@ input:focus {
 
 .resource-scope-toolbar {
   display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
   align-items: center;
   margin-bottom: 20px;
 }
@@ -8884,7 +8882,6 @@ input:focus {
 }
 
 .standalone-3d-library { border-right: 1px solid var(--ui-border); }
-.standalone-3d-library .model-folder-select { margin-top: 8px; font-size: 0.75rem; }
 .standalone-3d-inspector { border-left: 1px solid var(--ui-border); }
 
 .standalone-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

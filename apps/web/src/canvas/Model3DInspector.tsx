@@ -4,8 +4,6 @@ import { createUuid } from "../uuid";
 import { Select } from "../components/Select";
 import { useNotifications } from "../components/NotificationProvider";
 import { builtinModels, findBuiltinModel } from "../../../../shared/builtin-models";
-import { modelCatalog } from "./model-catalog";
-import { ModelFolderSelect } from "./ModelFolderSelect";
 import { ModelPresentationPanel } from "./ModelPresentationPanel";
 import {
   useEffect,
@@ -28,6 +26,7 @@ import { AssetDataBindingSection } from "./AssetDataBindingSection";
 import {
   formatFileSize,
   modelAssetsPath,
+  type ModelAsset,
   type ModelAssetListResponse,
   type ModelAssetUploadResponse,
 } from "./model-assets";
@@ -124,16 +123,7 @@ export function Model3DInspector({
   const canDelete = useCanDelete();
   const notify = useNotifications();
   const parsed = parseModel3DProps(node.props);
-  const [modelList, setModelList] = useState<ModelAssetListResponse | null>(null);
-  const [folder, setFolder] = useState("");
-  const modelAssets = modelList?.modelAssets ?? [];
-  const catalog = useMemo(() => modelCatalog(modelList ?? { modelAssets: [] }, folder), [modelList, folder]);
-  const localLibrary = modelList !== null && !catalog.online;
-  const modelOptions = useMemo(() => catalog.choices.map((asset) => (
-    <option key={asset.id} value={asset.id}>
-      {asset.onlineFolder && `${asset.onlineFolder} / `}{findBuiltinModel(asset.id)?.name ?? asset.originalFilename} · {formatFileSize(asset.byteSize)}
-    </option>
-  )), [catalog.choices]);
+  const [modelAssets, setModelAssets] = useState<ModelAsset[]>([]);
   const [loadingAssets, setLoadingAssets] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [assetError, setAssetError] = useState<string | null>(null);
@@ -194,12 +184,10 @@ export function Model3DInspector({
   useEffect(() => {
     let active = true;
     setLoadingAssets(true);
-    setModelList(null);
-    setFolder("");
     setAssetError(null);
     void request<ModelAssetListResponse>(modelAssetsPath(projectId))
       .then((result) => {
-        if (active) setModelList(result);
+        if (active) setModelAssets(result.modelAssets);
       })
       .catch((reason) => {
         if (active) setAssetError(errorMessage(reason));
@@ -626,10 +614,10 @@ export function Model3DInspector({
         },
       );
       uploaded = true;
-      setModelList((current) => current && ({
-        ...current,
-        modelAssets: [result.modelAsset, ...current.modelAssets.filter((asset) => asset.id !== result.modelAsset.id)],
-      }));
+      setModelAssets((current) => [
+        result.modelAsset,
+        ...current.filter((asset) => asset.id !== result.modelAsset.id),
+      ]);
       addModelInstance(
         result.modelAsset.id,
         findBuiltinModel(result.modelAsset.id)?.name ?? result.modelAsset.originalFilename,
@@ -651,7 +639,7 @@ export function Model3DInspector({
         <p>一个场景可组合多个模型实例，并独立控制位置、旋转、缩放与显隐。</p>
       </div>
 
-      {localLibrary ? <section className="inspector-section model-builtin-library" aria-label="内置模型样例">
+      <section className="inspector-section model-builtin-library" aria-label="内置模型样例">
         <div className="inspector-section-title"><strong>内置样例</strong><span>项目自带 · 无需上传</span></div>
         {builtinModels.map((sample) => <article className={`model-builtin-card${selectedAssetId === sample.id ? " is-active" : ""}`} key={sample.id}>
           <img src={publicAssetUrl(sample.thumbnailPath)} alt={sample.name} loading="lazy" />
@@ -660,7 +648,7 @@ export function Model3DInspector({
               onClick={() => chooseAsset(sample.id)}>{selectedAssetId === sample.id ? "正在使用" : "使用此样例"}</button>
           </div>
         </article>)}
-      </section> : null}
+      </section>
 
       <section className="inspector-section">
         <label className="model-presentation-flow"><input type="checkbox" disabled={!editable} checked={parsed.value.showControlPanel}
@@ -672,9 +660,6 @@ export function Model3DInspector({
         animationCount={embeddedAnimationCount} editable={editable} onChange={updateProps} /> : null}
 
       <div className="inspector-section">
-        {catalog.error ? <p role="alert" className="inspector-inline-error">{catalog.error}</p>
-          : catalog.online && catalog.total === 0 ? <p className="inspector-help">线上模型目录为空</p> : null}
-        {catalog.folders.length > 0 ? <ModelFolderSelect catalog={catalog} onChange={setFolder} /> : null}
         <label className="inspector-label" htmlFor={`model-asset-${node.id}`}>主模型资源</label>
         <Select
           disabled={!editable || uploading || loadingAssets}
@@ -683,30 +668,29 @@ export function Model3DInspector({
           value={selectedAssetId}
         >
           <option value="" disabled={!canDelete && !!selectedAssetId}>{loadingAssets ? "正在读取模型…" : "请选择模型"}</option>
-          {selectedModelAsset && !catalog.choices.includes(selectedModelAsset) ? (
-            <option value={selectedAssetId} disabled>{modelAssetLabel(selectedAssetId)}（当前引用）</option>
-          ) : null}
-          {modelOptions}
+          {modelAssets.map((asset) => (
+            <option key={asset.id} value={asset.id}>
+              {findBuiltinModel(asset.id)?.name ?? asset.originalFilename} · {formatFileSize(asset.byteSize)}
+            </option>
+          ))}
         </Select>
-        {localLibrary ? <>
-          <input
-            accept=".glb,.gltf,model/gltf-binary,model/gltf+json"
-            className="model-file-input"
-            disabled={!editable || uploading}
-            onChange={(event) => void upload(event)}
-            ref={fileInputRef}
-            type="file"
-          />
-          <button
-            className="secondary-button model-upload-button"
-            disabled={!editable || uploading}
-            onClick={() => fileInputRef.current?.click()}
-            type="button"
-          >
-            {uploading ? "正在检查并上传…" : "导入 GLB / GLTF"}
-          </button>
-          <p className="inspector-help">导入后会添加到当前场景；单文件最大 25 MB，GLTF 必须内嵌纹理与二进制资源。</p>
-        </> : null}
+        <input
+          accept=".glb,.gltf,model/gltf-binary,model/gltf+json"
+          className="model-file-input"
+          disabled={!editable || uploading}
+          onChange={(event) => void upload(event)}
+          ref={fileInputRef}
+          type="file"
+        />
+        <button
+          className="secondary-button model-upload-button"
+          disabled={!editable || uploading}
+          onClick={() => fileInputRef.current?.click()}
+          type="button"
+        >
+          {uploading ? "正在检查并上传…" : "导入 GLB / GLTF"}
+        </button>
+        <p className="inspector-help">导入后会添加到当前场景；单文件最大 25 MB，GLTF 必须内嵌纹理与二进制资源。</p>
         {assetError ? <p className="inspector-inline-error" role="alert">模型资源错误：{assetError}</p> : null}
       </div>
 
@@ -723,7 +707,11 @@ export function Model3DInspector({
           value=""
         >
           <option value="">{loadingAssets ? "正在读取模型…" : "+ 从资源库添加模型"}</option>
-          {modelOptions}
+          {modelAssets.map((asset) => (
+            <option key={asset.id} value={asset.id}>
+              {findBuiltinModel(asset.id)?.name ?? asset.originalFilename} · {formatFileSize(asset.byteSize)}
+            </option>
+          ))}
         </Select>
         <p className="inspector-help">相同资源可重复添加，渲染时只解析一次；第一个实例是主模型，节点树与外观设置作用于它。</p>
         <div className="model-instance-list">
