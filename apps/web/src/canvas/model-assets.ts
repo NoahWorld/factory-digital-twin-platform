@@ -40,8 +40,7 @@ export type ModelAsset = {
   byteSize: number;
   sha256: string;
   inspection: ModelInspection;
-  source: "system" | "upload" | "scene-background" | "online";
-  onlineFolder?: string;
+  source: "system" | "upload" | "scene-background";
   sourceImageAssetId: string | null;
   generation: SceneBackgroundGeneration | null;
   sourceModelAssetId: string | null;
@@ -60,8 +59,6 @@ export type ModelAsset = {
 
 export type ModelAssetListResponse = {
   modelAssets: ModelAsset[];
-  onlineCatalog?: boolean;
-  onlineError?: boolean;
   requestId: string;
 };
 

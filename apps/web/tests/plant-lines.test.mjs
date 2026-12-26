@@ -303,3 +303,10 @@ test("a successfully inspected frame can legitimately contain no material-flow e
   const only2d = { ...empty, id: "xy", topology: { nodes: [{ id: "n1", x: 1, y: 3 }], edges: [] } };
   assert.equal(displayFrame([{ ...empty, id: "blank" }, only2d]), only2d);
 });
+
+test("the U2 runtime link stays separate from Plant Simulation project versions", () => {
+  assert.deepEqual(readPlantRoute(lineHref({ demo: "u2" })), { demo: "u2" });
+  for (const q of ["demo=other", "demo=u2&project=one", "version=1&demo=u2", "demo=u2&demo=u2"]) {
+    assert.equal(readPlantRoute("#/plant-lines?" + q), null);
+  }
+});

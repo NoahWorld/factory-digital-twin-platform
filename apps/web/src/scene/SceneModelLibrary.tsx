@@ -8,7 +8,6 @@ import "./scene-model-library.css";
 
 type Props = {
   models: ModelAsset[];
-  online?: boolean;
   disabled: boolean;
   decorationsDisabled: boolean;
   fluidsDisabled: boolean;
@@ -20,20 +19,16 @@ type Props = {
   onAddFluid: (kind: FluidKind) => void;
 };
 
-export function SceneModelLibrary({ models, online, disabled, decorationsDisabled, fluidsDisabled, extrasSupported, modelName, onPreview, onAddModel, onAddDecoration, onAddFluid }: Props) {
+export function SceneModelLibrary({ models, disabled, decorationsDisabled, fluidsDisabled, extrasSupported, modelName, onPreview, onAddModel, onAddDecoration, onAddFluid }: Props) {
   const [category, setCategory] = useState<ModelLibraryCategory>("all");
   const count = (id: ModelLibraryCategory) => models.filter((asset) => id === "all" || modelAssetCategory(asset) === id).length
     + decorationLibraryItems.filter((item) => id === "all" || item.category === id).length
     + (id === "all" || id === "fluids" ? fluidLibraryItems.length : 0);
   const groupOrder: ModelLibraryCategory[] = ["industrial", "plants", "water", "fluids", "military", "uploaded", "background"];
-  const categories = online ? modelLibraryCategories
-    .filter(({ id }) => id !== "uploaded" && id !== "background")
-    .map((item) => item.id === "industrial" ? { ...item, label: "线上模型" } : item)
-    : modelLibraryCategories;
-  const groups = categories.filter((item) => item.id !== "all" && (category === "all" || item.id === category)).sort((a, b) => groupOrder.indexOf(a.id) - groupOrder.indexOf(b.id));
+  const groups = modelLibraryCategories.filter((item) => item.id !== "all" && (category === "all" || item.id === category)).sort((a, b) => groupOrder.indexOf(a.id) - groupOrder.indexOf(b.id));
   return <>
     <div className="standalone-library-categories" role="group" aria-label="模型分类">
-      {categories.map((item) => <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => setCategory(item.id)}>
+      {modelLibraryCategories.map((item) => <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => setCategory(item.id)}>
         {item.label}<span>{count(item.id)}</span>
       </button>)}
     </div>
@@ -60,7 +55,7 @@ export function SceneModelLibrary({ models, online, disabled, decorationsDisable
           </article>)}
           {resources.map((asset) => <article key={asset.id} data-model-asset-id={asset.id}>
             <ModelAssetThumbnail asset={asset} name={modelName(asset)} onPreview={() => onPreview(asset)} />
-            <div><strong title={modelName(asset)}>{modelName(asset)}</strong><span>{asset.onlineFolder && `${asset.onlineFolder} · `}{formatFileSize(asset.byteSize)}</span></div>
+            <div><strong title={modelName(asset)}>{modelName(asset)}</strong><span>{formatFileSize(asset.byteSize)}</span></div>
             <button aria-label={`加入场景 ${modelName(asset)}`} className="icon-button" disabled={disabled} onClick={() => onAddModel(asset)} title="加入场景" type="button">＋</button>
           </article>)}
         </div>
