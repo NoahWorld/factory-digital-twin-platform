@@ -13,6 +13,7 @@
 - [SMT-U2 离线折返线](scripts/plant-demo/local-c1/u2/README.md) 单独生成到仓库外，横移接驳与返程计时见同目录 `line.mjs`。保留原有直线案例，离线包不连接桥接服务或真实设备。
 - [SMT-U2 本机运行台](scripts/line-demo/README.md)在 macOS 双击 `scripts/line-demo/启动本机演示.command`，入口为 `http://127.0.0.1:5173/#/plant-lines?demo=u2`。仅控制本机模拟设备，工程发布和数据接入使用独立临时工程。
 - 用空闲且无指令历史的服务运行 `node scripts/line-demo/verify.cjs`，凭据文件与截图留在仓库外。[C2 订阅采集](scripts/line-subscription/README.md)单独复测，同机模拟结果不得作为现场验收数据。
+- [SMT-U2 本地复测](scripts/line-verification/README.md)使用前后端的 `integrated_Plant` 分支和本机临时容器。在前端仓库运行 `bash scripts/line-verification/本地复测.command --all`，模拟记录及复测产物留在仓库外。
 - Windows 中文 Plant 2606 的建模源码和集成回归脚本在同级私有仓库 `factory-digital-twin-simulation/scripts/plant-demo/plant/`。前端单元测试保留在本仓库。只在交接包 `work/` 下生成和复跑独立演示模型，保留客户原件和已有工作副本。模型、测试数据、运行导出和截图留在产品仓库外。
 - 新启动优先选用 `work/SMT-Workshop/SMT_Demo.spp`，缺失时沿用原版。切换已验收模型需要同步核对 Worker 的固定摘要、同批基准和采集构图。保留正在使用的会话和模型。
 - 浏览器和 Node 24 的班次报告共用 `study.ts` 与 `studyReport.ts`。完整实时班次自动生成同目录的 `SMT-Validation.html`。按模型摘要、版本、CSV 和整点核对离线基准，缺少可靠对照时仅报告本班。不得将浏览器推演用于补全 Plant 结果。

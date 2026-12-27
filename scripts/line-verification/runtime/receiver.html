@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width" /><title>SMT-U2 远程观察</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f3f6f8;
+      color: #183142;
+      font:
+        17px -apple-system,
+        'PingFang SC',
+        sans-serif;
+    }
+    main {
+      margin: auto;
+      max-width: 1130px;
+      padding: 20px;
+    }
+    header,
+    footer,
+    section {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    h1 {
+      font-size: 24px;
+      margin: 0;
+    }
+    b {
+      font-variant-numeric: tabular-nums;
+    }
+    small {
+      color: #496678;
+      font-size: 16px;
+    }
+    section {
+      margin: 14px 0;
+      background: white;
+      border: 1px solid #d1dde4;
+      padding: 11px 20px;
+      border-radius: 6px;
+    }
+    section b {
+      margin-left: 10px;
+    }
+    article {
+      position: relative;
+    }
+    img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16/9;
+      border-radius: 6px;
+      background: #182430;
+    }
+    label {
+      position: absolute;
+      color: #e9fbfa;
+      top: 18px;
+      left: 20px;
+    }
+    footer {
+      margin-top: 12px;
+    }
+    button {
+      cursor: pointer;
+      font: inherit;
+      padding: 8px 23px;
+      color: white;
+      background: #0a685f;
+      border-radius: 4px;
+      border: 0;
+    }
+    strong {
+      color: #08675e;
+    }
+  </style>
+  <main>
+    <header>
+      <h1>SMT-U2　远程观察</h1>
+      <small>本机分进程验证　/　配套接收端</small>
+    </header>
+    <section>
+      <span>图像尺寸<b id="size">等待</b></span
+      ><span>已解码<b id="frames">0 帧</b></span
+      ><span>已接收<b id="amount">0 KB</b></span
+      ><span>本端 WebGL<b id="gpu">检测中</b></span>
+    </section>
+    <article><img id="view" /><label id="state">连接中</label></article>
+    <footer>
+      <span>图像流　HTTP / JPEG　　 <strong id="result">原始视角</strong></span
+      ><button id="turn">旋转视角</button>
+    </footer>
+  </main>
+  <script>
+    const q = (id) => document.getElementById(id),
+      test = document.createElement('canvas');
+    q('gpu').textContent = test.getContext('webgl2') || test.getContext('webgl') ? '可用' : '不可用';
+    window.tally = { frames: 0, bytes: 0, rotations: 0 };
+    let lastURL;
+    q('turn').onclick = async () => {
+      q('turn').disabled = true;
+      const r = await fetch('/turn', { method: 'POST' });
+      if (!r.ok) throw Error('转动失败');
+      tally.rotations++;
+      q('result').textContent = '渲染端已执行 ' + tally.rotations + ' 次视角旋转';
+      q('turn').disabled = false;
+    };
+    (async () => {
+      const reader = (await fetch('/stream')).body.getReader();
+      let pool = new Uint8Array(0);
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) {
+          q('state').textContent = '已断开';
+          break;
+        }
+        const joined = new Uint8Array(pool.length + value.length);
+        joined.set(pool);
+        joined.set(value, pool.length);
+        pool = joined;
+        while (pool.length >= 4) {
+          const len = new DataView(pool.buffer, pool.byteOffset).getUint32(0);
+          if (pool.length < len + 4) break;
+          const url = URL.createObjectURL(new Blob([pool.slice(4, 4 + len)], { type: 'image/jpeg' }));
+          pool = pool.slice(4 + len);
+          const slot = new Image();
+          slot.src = url;
+          await slot.decode();
+          q('view').src = url;
+          if (lastURL) URL.revokeObjectURL(lastURL);
+          lastURL = url;
+          tally.frames++;
+          tally.bytes += len;
+          q('state').textContent = '●  图像接收中';
+          q('size').textContent = slot.naturalWidth + ' × ' + slot.naturalHeight;
+          q('amount').textContent = (tally.bytes / 1048576).toFixed(2) + ' MB';
+          q('frames').textContent = tally.frames + ' 帧';
+        }
+      }
+    })();
+  </script>
+</html>
