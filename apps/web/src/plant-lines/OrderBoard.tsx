@@ -115,9 +115,10 @@ export function OrderBoard(props:Props) {
   }
   function simulate(order:Order) {
     void perform(async()=>{
-      await request(projectPath(project.id)+"/runs",{method:"POST",body:runBody(order)});
+      const {run} = await request<{run:Run}>(projectPath(project.id)+"/runs",{method:"POST",body:runBody(order)});
       refreshRuns();
-      notify.success("已提交后台计算，完成后可在订单或仿真结果中查看。");
+      results(run.id);
+      notify.success("已提交计算，完成后请保存结果以更新订单评估。");
     });
   }
   return <section className="ord-page" aria-label="订单管理">

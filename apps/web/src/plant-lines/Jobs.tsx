@@ -60,6 +60,7 @@ export function QueueHint({ job }: { job: Job }) {
 }
 
 export function Status({ job, run = false }: { job: Job; run?: boolean }) {
+  if (run && job.stage === "cancelled") return <span className="pl-status">已停止</span>;
   return <span className={"pl-status pl-" + job.status}>
     {run ? calculation[job.status] : job.status === "processing" ? stages[job.stage] ?? phase.processing : phase[job.status]}
   </span>;

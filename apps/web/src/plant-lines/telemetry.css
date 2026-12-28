@@ -20,4 +20,17 @@
 .spp-instant output { text-align:right; }
 .spp-trend-wrap { position:relative; height:36px; margin-top:5px; }
 .spp-trend { display:block; width:100%; height:100%; color:var(--cyan); }
+.spp-device-reading > b { display:block; margin-bottom:6px; }
+.spp-device-metric { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+.spp-device-metric small { color:var(--muted); font-size:12px; }
+.spp-device-metric output { font-size:15px; padding-block:2px; }
+.spp-reading .spp-device-metric output[data-state="blocked"] { color:var(--ui-warning); }
+.spp-reading .spp-device-metric output[data-state="failed"] { color:var(--ui-danger); }
+.spp-reading .spp-device-metric output:is([data-state="idle"],[data-state="paused"]) { color:var(--ui-text); }
 .spp-trend-wrap i { position:absolute; width:1px; top:0; bottom:0; background:#e9f9ff9e; }
+
+.spp-line-meters { padding-bottom:14px; margin-bottom:14px; border-bottom:1px solid var(--edge); }
+.spp-line-meters > div { display:grid; grid-template-columns:repeat(auto-fit,minmax(66px,1fr)); gap:8px; margin-top:8px; max-height:150px; overflow:auto; }
+.spp-line-meters > div > div { min-width:0; background:var(--ui-accent-soft); border-radius:6px; padding:7px 6px; }
+.spp-line-meters small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.spp-line-meters output { color:var(--cyan); font-size:18px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }

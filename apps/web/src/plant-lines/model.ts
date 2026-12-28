@@ -58,7 +58,15 @@ export type Result = {
   warnings: string[];
 };
 export type Run = Job & {
+  name?: string;
+  revision?: number;
+  saved?: boolean;
+  draftUntil?: string;
   live?: boolean;
+  speed?: number;
+  paused?: boolean;
+  clockRevision?: number;
+  clockApplied?: number;
   id: string;
   projectId: string;
   version: number;

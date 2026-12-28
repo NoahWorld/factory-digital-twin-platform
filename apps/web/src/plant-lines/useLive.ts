@@ -8,7 +8,7 @@ type Feed = { id: string; status: "connecting" | "waiting" | "receiving" | "retr
 const statusMessages = {
   connecting: "正在连接 Plant 实时画面…",
   waiting: "已连接，等待 Plant 采样…",
-  receiving: "实时仿真中",
+  receiving: "实时计算中",
   retry: "画面连接中断，正在重连。后台计算仍会继续。",
   finishing: "仿真任务已结束，正在读取结果…",
   closed: "实时画面不可用，仍可等待后台计算结果。",
@@ -21,10 +21,9 @@ export function useLive(run?: Run) {
   const projectId = run?.projectId;
   const end = run?.seconds;
   const [feed, setFeed] = useState<Feed>();
-  const [frozen, freeze] = useState<Snapshot>();
+
 
   useEffect(() => {
-    freeze(undefined);
     setFeed(undefined);
     if (!id || !projectId || !end) return;
     const url = new URL(apiUrl("/api/v1/plant-live"), location.href);
@@ -54,15 +53,17 @@ export function useLive(run?: Run) {
           !Number.isFinite(data.scope.seconds) || data.scope.seconds < 0 || data.scope.seconds > end) return;
         if (latest && (latest.attempt > data.attempt ||
           (latest.attempt === data.attempt && latest.sequence >= data.sequence))) return;
-        if (latest && latest.attempt !== data.attempt) freeze(undefined);
-        retries = 0;
+        if (latest && latest.attempt === data.attempt && latest.scope.frameId === data.scope.frameId &&
+          data.scope.seconds < latest.scope.seconds) return;
+        // Each packet includes the history through its sample time.
         latest = data;
+        retries = 0;
         update("receiving");
       };
       conn.onclose = event => {
         if (stopped) return;
         if (event.code === 1008 || event.code === 1000) {
-          if (event.code === 1008) { latest = undefined; freeze(undefined); }
+          if (event.code === 1008) { latest = undefined; }
           update(event.code === 1000 ? "finishing" : "closed");
           return;
         }
@@ -79,11 +80,8 @@ export function useLive(run?: Run) {
   }, [id, projectId, end]);
 
   const current = feed?.id === id ? feed : undefined;
-  const paused = !!id && frozen?.runId === id;
   return {
-    enabled: !!id, paused,
-    scope: (paused ? frozen : current?.latest)?.scope,
+    enabled: !!id, latest: current?.latest,
     message: statusMessages[current?.status ?? "connecting"],
-    toggle: () => freeze(paused ? undefined : current?.latest),
   };
 }

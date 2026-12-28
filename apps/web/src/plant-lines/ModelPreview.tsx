@@ -13,10 +13,11 @@ type Props = PreviewProps & {
   upgrade?: { available: boolean; busy: boolean; run?: () => void; hasDrafts: boolean };
   equipment?: Reading[];
   showSelection?: boolean;
+  focusRequest?: object;
   replay?: Replay[];
   dynamics?: Dynamics[];
   replayTime?: number;
-  live?: boolean;
+  liveEnd?: number;
 };
 
 function Icon({ name }: { name: "cube" | "map" | "target" | "reset" }) {
@@ -60,7 +61,7 @@ export function ModelPreview(props: Props) {
   const lookup = useMemo(() => replay?.length ? indexReplay(frame, replay) : undefined, [frame, replay]);
   // Active material stays end at the live snapshot's exclusive upper bound.
   // Instrument readings need the actual timestamp, including the new sample.
-  const pose = replayTime === undefined ? undefined : lookup?.(props.live ? Math.max(0, replayTime - 1e-6) : replayTime);
+  const pose = replayTime === undefined ? undefined : lookup?.(props.liveEnd === replayTime ? Math.max(0, replayTime - 1e-6) : replayTime);
 
   // Switching to 2D does not reload the GLB or reset the camera. Changing the
   // frame in 2D only opens the new GLB when the user returns to 3D.
@@ -95,9 +96,13 @@ export function ModelPreview(props: Props) {
     return () => { map.current?.dispose(); map.current = null; };
   }, [flat, hasNodes, frame, path, projectId]);
 
+  const lastFocus = useRef<object | undefined>(undefined);
   useEffect(() => {
-    if (interactive) view.current?.select(selected);
-  }, [selected, interactive, view, frame, path]);
+    if (!interactive || !view.current) return;
+    const focus = !!props.focusRequest && props.focusRequest !== lastFocus.current;
+    view.current.select(selected, focus);
+    lastFocus.current = props.focusRequest;
+  }, [selected, interactive, view, frame, path, props.focusRequest]);
 
   useEffect(() => {
     if (interactive) view.current?.playback(pose, readings);

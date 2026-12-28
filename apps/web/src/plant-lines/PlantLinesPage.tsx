@@ -1,5 +1,4 @@
 import { lazy, useEffect, useRef, useState, type FormEvent } from "react";
-import { Select } from "../components/Select";
 import { useCanDelete } from "../auth/DeletionPermission";
 import { request } from "../api";
 import { useNotifications } from "../components/NotificationProvider";
@@ -12,7 +11,8 @@ import "./plant-lines.css";
 import "./screen.css";
 
 type Props = { route: PlantRoute; isAdmin: boolean; canCreate: boolean };
-type Action = { type: "create" } | { type: "version" | "delete"; project: PlantProject };
+const bottling = { name: "水果灌装线", file: "Bottling-V2.spp", url: "/samples/Bottling-V2.spp" };
+type Action = { type: "create"; example?: boolean } | { type: "delete"; project: PlantProject };
 type Listing = { projects: PlantProject[] };
 
 // Published builds expose the simulator only at the explicitly configured origin.
@@ -37,6 +37,7 @@ function Projects({ isAdmin, canCreate }: Props) {
   const [action, setAction] = useState<Action>();
   const [query, setQuery] = useState("");
   const canDelete = useCanDelete();
+  const showExample = (bottling.name + " " + bottling.file).toLowerCase().includes(query.trim().toLowerCase());
   const visible = data?.projects.filter(p => (p.name + " " + p.fileName).toLowerCase().includes(query.trim().toLowerCase()));
   const queued = data?.projects.filter(item => item.status === "queued").at(-1);
   return <>
@@ -57,6 +58,19 @@ function Projects({ isAdmin, canCreate }: Props) {
         <svg viewBox="0 0 24 24" width="48" height="48" aria-hidden="true"><path d="M5 12h14M12 5v14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
         <strong>新增仿真项目</strong><small>{canCreate ? "上传 .spp 文件" : "请联系管理员开通创建权限"}</small>
       </button>
+      {showExample && <article className="pl-card">
+        <div className="pl-entry">
+          <div className="pl-actions"><span className="pl-file-icon">SPP</span><small>内置示例 · Plant 2606</small></div>
+          <h3>{bottling.name}</h3>
+          <small>空瓶供料 → 冲洗 → 缓冲 → 灌装 → 旋盖 → 贴标 → 喷码 → 出货</small>
+        </div>
+        <footer>
+          <a href={bottling.url} download={bottling.file}>下载 SPP</a>
+          <div className="pl-spacer" />
+          {canCreate && <button className="pl-link" disabled={!!error || !data}
+            onClick={() => setAction({ type: "create", example: true })}>使用示例 →</button>}
+        </footer>
+      </article>}
       {visible?.map(project => <article className="pl-card" key={project.id}>
         <a href={open(project)} className="pl-entry">
           <div className="pl-actions"><span className="pl-file-icon">SPP</span><small>V{project.version}</small>
@@ -76,7 +90,7 @@ function Projects({ isAdmin, canCreate }: Props) {
         </footer>
       </article>)}
       {!error && !data && <p role="status">正在读取仿真项目…</p>}
-      {visible?.length === 0 && query && <p>未找到匹配的项目。</p>}
+      {visible?.length === 0 && !showExample && query && <p>未找到匹配的项目。</p>}
     </div>
     {action && <ProjectDialog action={action} close={() => setAction(undefined)} done={saved => {
       setAction(undefined);
@@ -97,7 +111,6 @@ function Details({ id, isAdmin, route }: Props & { id: string }) {
     return () => document.removeEventListener("fullscreenchange", sync);
   }, []);
   const { data, error, reload } = useResource(path + (route.version ? "?version=" + route.version : ""), pollProject);
-  const [action, setAction] = useState<Action>();
   const [retrying, setRetrying] = useState(false);
   const notify = useNotifications();
   const project = data?.project;
@@ -119,7 +132,7 @@ function Details({ id, isAdmin, route }: Props & { id: string }) {
       else await document.documentElement.requestFullscreen();
     } catch { notify.error("浏览器未允许全屏显示。"); }
   }
-  const tabs = { twin: "数字孪生", monitor: "运行监控", sim: "仿真推演", compare: "方案对比", orders: "订单管理" };
+  const tabs = { twin: "数字孪生", monitor: "运行监控", compare: "方案对比", orders: "订单管理" };
   return <main className="pl-shell spp-screen" aria-label="SMT 产线">
     <header className="spp-header">
       <a className="spp-brand" href="#/plant-lines" aria-label="返回仿真项目列表">
@@ -136,15 +149,7 @@ function Details({ id, isAdmin, route }: Props & { id: string }) {
         </button>)}
       </nav>
       <div className="spp-actions">
-        <span className="spp-source" title={screen === "monitor" ? "数据源见监控栏" : "参数和仿真结果来自 Plant Simulation"}><i />{screen === "monitor" ? "点位监控" : "Plant 仿真"}</span>
-        {project && data && <Select value={project.version} aria-label="模型版本" title={project.fileName}
-          className="spp-version" onValueChange={v => { window.location.hash = open(project, +v); }}>
-          {data.versions.map(v => <option key={v.version} value={v.version}>V{v.version}</option>)}
-        </Select>}
-        {editable && project && latest && <button title="上传新版本" aria-label="上传新版本"
-          disabled={!!error || pending(latest) || retrying} onClick={() => setAction({ type: "version", project })}>
-          <Icon name="upload" />
-        </button>}
+        <span className="spp-source" title={screen === "monitor" ? "数据源见监控栏" : "参数和仿真结果来自 Plant Simulation"}><i />{screen === "monitor" ? "运行监控" : "Plant 仿真"}</span>
         <button onClick={reload} title="刷新项目" aria-label="刷新项目"><Icon name="reset" /></button>
         <a href="#/plant-lines" title="返回项目列表" aria-label="返回项目列表"><Icon name="home" /></a>
         <button onClick={() => void fullscreen()} title={full ? "退出全屏" : "全屏"} aria-label={full ? "退出全屏" : "全屏"}>
@@ -180,10 +185,6 @@ function Details({ id, isAdmin, route }: Props & { id: string }) {
         editable && !error ? () => void retry() : undefined}
       reparse={project.acceptsTopology && needsLines(project) && project.version === latest?.version &&
         editable && !error ? () => void retry() : undefined} />}
-    {action && <ProjectDialog action={action} close={() => setAction(undefined)} done={saved => {
-      setAction(undefined);
-      if (saved) window.location.hash = open(saved, saved.version);
-    }} />}
   </main>;
 }
 
@@ -192,12 +193,13 @@ function ProjectDialog({ action, close, done }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const notify = useNotifications();
+  const example = action.type === "create" && action.example;
   const [file, setFile] = useState<File>();
-  const [name, setName] = useState(action.type === "create" ? "" : action.project.name);
+  const [name, setName] = useState(action.type === "delete" ? action.project.name : example ? bottling.name : "");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const removing = action.type === "delete";
-  const title = removing ? "删除仿真项目" : action.type === "create" ? "新增仿真项目" : "上传新版本";
+  const title = removing ? "删除仿真项目" : example ? "从示例创建项目" : "新增仿真项目";
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
@@ -208,7 +210,7 @@ function ProjectDialog({ action, close, done }: {
     if (sending) return;
     setError("");
     const fileProblem = file ? validateSpp(file) : "请选择 SPP 文件。";
-    if (!removing && fileProblem) { setError(fileProblem); return; }
+    if (!removing && !example && fileProblem) { setError(fileProblem); return; }
     if (!removing && !name.trim()) { setError("请填写项目名称。"); return; }
     setSending(true);
     const path = projectPath(action.type === "create" ? undefined : action.project.id);
@@ -218,10 +220,19 @@ function ProjectDialog({ action, close, done }: {
         notify.success("仿真项目已删除。");
         if (dialog.current) done();
       } else {
+        let source = file;
+        if (example) {
+          const response = await fetch(bottling.url, {
+            integrity: "sha256-CG34AQSpevho2WzqK/YjkRYU+SVlBaa85k4dCoFq6WE=",
+          }).catch(() => null);
+          if (!response?.ok) throw new Error("示例文件读取或校验失败，请刷新后重试。");
+          source = new File([await response.blob()], bottling.file);
+        }
+        if (!source) throw new Error("请选择 SPP 文件。");
         const body = new FormData();
-        body.append("file", file!);
-        if (action.type === "create") body.append("name", name.trim());
-        const { project } = await request<{ project: PlantProject }>(path + (action.type === "version" ? "/versions" : ""), { method: "POST", body });
+        body.append("file", source);
+        body.append("name", name.trim());
+        const { project } = await request<{ project: PlantProject }>(path, { method: "POST", body });
         notify.success("已上传，正在等待解析。");
         if (dialog.current) done(project);
       }
@@ -231,29 +242,29 @@ function ProjectDialog({ action, close, done }: {
   return <dialog ref={dialog} className="pl-dialog" aria-labelledby="pl-dialog-title" onCancel={e => { e.preventDefault(); if (!sending) close(); }}>
     <form onSubmit={submit}>
       <h2 id="pl-dialog-title">{title}</h2>
-      {action.type !== "create" && <p>{name}</p>}
+      {removing && <p>{name}</p>}
       {removing ? <p className="pl-error">删除后将无法再查看项目的所有版本、源文件、三维模型和计算记录。确定继续吗？</p> :
         <>
-          <label>Plant Simulation 工程
+          {example ? <p>默认投料 60 瓶，仿真 1 小时。项目使用独立副本，修改参数不会影响示例。</p> : <label>Plant Simulation 工程
             <input type="file" accept=".spp" required disabled={sending} onChange={e => {
               const value = e.target.files?.[0];
               setFile(value);
               setError(value ? validateSpp(value) ?? "" : "");
-              if (value && action.type === "create" && (!name.trim() || (file && name === sppName(file.name)))) {
+              if (value && (!name.trim() || (file && name === sppName(file.name)))) {
                 setName(sppName(value.name));
               }
             }} />
-          </label>
-          {action.type === "create" && <label>项目名称
-            <input placeholder="默认使用文件名" value={name} maxLength={120} required disabled={sending} onChange={e => setName(e.target.value)} />
           </label>}
-          <p>仅上传可信来源的 .spp 文件，大小不超过 100 MiB。{action.type === "version" && "原有版本与计算记录仍可查看。"}</p>
+          <label>项目名称
+            <input placeholder="默认使用文件名" value={name} maxLength={120} required disabled={sending} onChange={e => setName(e.target.value)} />
+          </label>
+          {example ? <p>解析和计算需要已连接的 Plant 计算节点。</p> : <p>仅上传可信来源的 .spp 文件，大小不超过 100 MiB。</p>}
         </>}
       {error && <p className="pl-error" role="alert">{error}</p>}
       <div className="pl-actions">
         <button className="secondary-button" type="button" disabled={sending} onClick={close}>取消</button>
         <button className={removing ? "danger-button" : "primary-button"} disabled={sending || (!removing && !!file && !!validateSpp(file))} type="submit">
-          {removing ? sending ? "删除中…" : "确认删除" : sending ? "上传中…" : "上传并解析"}
+          {removing ? sending ? "删除中…" : "确认删除" : sending ? "上传中…" : example ? "创建并解析" : "上传并解析"}
         </button>
       </div>
     </form>
