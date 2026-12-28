@@ -6,6 +6,7 @@ import time
 import os
 import pathlib
 import subprocess
+import sys
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent
@@ -14,13 +15,16 @@ TRAVEL = 3.36
 STEPS = 84
 
 
-def render(folder):
+def render(folder, stop):
     model = os.environ.get('LINE_MODEL')
     if not model:
         model = folder / 'SMT-U2.glb'
-        subprocess.run(['node', ROOT / '../plant-demo/local-c1/u2/generate.mjs', model], check=True)
+        subprocess.run(['node', ROOT / '../plant-demo/local-c1/u2/generate.mjs', model],
+                       check=True, stdin=subprocess.DEVNULL, env=dict(os.environ, LINE_PYTHON=sys.executable))
+    if stop.is_set():
+        return []
     page_file = folder / 'camera.html'
-    subprocess.run(['node', ROOT / 'render.mjs', model, page_file], check=True)
+    subprocess.run(['node', ROOT / 'render.mjs', model, page_file], check=True, stdin=subprocess.DEVNULL)
     with sync_playwright() as p:
         browser = p.chromium.launch(channel='chrome', args=['--disable-background-networking', '--enable-unsafe-swiftshader'])
         try:
@@ -30,7 +34,7 @@ def render(folder):
             # Cache poses, not a video. Every live frame uses the current PLC position.
             return [
                 base64.b64decode(page.evaluate("z => window.capture(z)", TRAVEL * (.5 - i / STEPS)))
-                for i in range(STEPS + 1)
+                for i in range(STEPS + 1) if not stop.is_set()
             ]
         finally:
             browser.close()
@@ -59,8 +63,8 @@ def read_position(port, token):
     return position
 
 
-def pose_reader(folder, port, token):
-    poses = render(folder)
+def pose_reader(folder, port, token, stop):
+    poses = render(folder, stop)
 
     def frame():
         if token is None:  # Explicit standalone demonstration without a controller.

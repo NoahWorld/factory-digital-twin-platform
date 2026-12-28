@@ -1,0 +1,6 @@
+# Tested with 64-bit CPython 3.12. The RTSP encoder is provided by imageio-ffmpeg.
+pillow==13.0.0
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+playwright==1.66.1
+imageio-ffmpeg==0.8.2

@@ -1,14 +1,19 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
-import { loadFixture, sample, instrument } from './fixture.mjs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadFixture, prepareModel, sample, instrument } from './fixture.mjs';
 
 test('U2 建模版本错误时拒绝注入绑定', () => {
   assert.throws(() => loadFixture(import.meta.filename),/SHA-256/);
 });
 
-test('250 ms 发布模拟轨迹，共 241 点，托架与板件共享 Z 值', () => {
-  const {config,curves} = loadFixture();
+test('250 ms 发布模拟轨迹，共 241 点，托架与板件共享 Z 值', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'line-subscription-'));
+  t.after(() => rmSync(dir, {recursive:true, force:true}));
+  const {config,curves} = loadFixture(prepareModel(dir));
   assert.equal(config.points.length,15);
   assert.equal(config.bindings.length,21);
   assert.deepEqual(config.bindings.filter(b=>b.pointId==='shuttle').map(b=>b.id),['transfer_shuttle','PCB_0']);
@@ -24,10 +29,12 @@ test('250 ms 发布模拟轨迹，共 241 点，托架与板件共享 Z 值', ()
 });
 
 test('只在完成渲染后取样，渲染入口变化时拒绝测量', () => {
-  const path = decodeURIComponent(new URL('../../apps/web/src/scene/scene-runtime.ts',import.meta.url).pathname);
+  const path = fileURLToPath(new URL('../../apps/web/src/scene/scene-runtime.ts',import.meta.url));
   const before = readFileSync(path,'utf8');
   const after = instrument.transform(before,path).code;
   assert.match(after,/renderSceneFrame\(\);\s*if\(twinRuntime.*c2Read/);
+  const windows = instrument.transform(before.replace(/\r?\n/g,'\r\n'),path.replaceAll('/','\\'));
+  assert.match(windows.code,/renderSceneFrame\(\);\s*if\(twinRuntime.*c2Read/);
   assert.throws(() => instrument.transform('',path),/render/);
 });
 

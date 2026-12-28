@@ -15,7 +15,9 @@ type Props = { route: PlantRoute; isAdmin: boolean; canCreate: boolean };
 type Action = { type: "create" } | { type: "version" | "delete"; project: PlantProject };
 type Listing = { projects: PlantProject[] };
 
-const RunStation = import.meta.env.DEV && window.location.host === "127.0.0.1:5173"
+// Published builds expose the simulator only at the explicitly configured origin.
+const u2Origin = import.meta.env.DEV ? "http://127.0.0.1:5173" : import.meta.env.VITE_U2_ORIGIN;
+const RunStation = window.isSecureContext && window.location.origin === u2Origin
   ? lazy(() => import("./RunStation")) : null;
 const pollList = ({ projects }: Listing) => projects.some(pending);
 const pollProject = ({ project }: ProjectDetail) => pending(project);

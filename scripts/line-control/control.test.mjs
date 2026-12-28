@@ -1,12 +1,13 @@
+import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { serve } from './service.mjs';
 
-async function fixture(t) {
+async function fixture(t, deviceModule) {
   const token = randomUUID();
-  const service = await serve(token, 0);
+  const service = await serve(token, 0, deviceModule);
   t.after(() => service.close());
   async function call(payload, expected = 200, bearer = token) {
     const url = 'http://127.0.0.1:' + service.port + (payload ? '/commands' : '/state');
@@ -49,6 +50,9 @@ test('CV-01 reports actual execution, interlock, speed and newest-first command 
   const stop = await call({ id: 'g', action: 'stop' });
   assert.equal(stop.running, false);
   const state = await call();
+  for (const receipt of state.history.filter(row => row.status === 'executed')) {
+    assert.ok(receipt.sentAt <= receipt.executedAt && receipt.executedAt <= receipt.receivedAt);
+  }
   assert.deepEqual(state.history.map(x => x.id), ['g', 'f', 'e', 'd', 'c', 'b', start.id]);
   assert.deepEqual(state.history[0], stop);
 });
@@ -66,22 +70,17 @@ test('bearer and bounded CV-01 contract apply before publishing', async t => {
   assert.deepEqual((await call()).history, []);
 });
 
-test('a broker acknowledgement alone cannot prove execution and stale starts expire', {
-  skip: process.platform === 'win32'
-}, async t => {
-  const { call, device } = await fixture(t);
-  device.kill('SIGSTOP');
-  let timed;
-  try {
-    timed = await call({ id: 'late', action: 'start' });
-    assert.equal(timed.status, 'timeout');
-    assert.equal(timed.executedAt, null);
-    assert.equal(timed.receivedAt, null);
-    assert.equal((await call()).online, false);
-    await call({ id: 'missed', action: 'start' }, 503);
-  } finally {
-    device.kill('SIGCONT');
-  }
+test('a broker acknowledgement alone cannot prove execution and stale starts expire', async t => {
+  const { call, device } = await fixture(t, new URL('./fixtures/stalled-device.mjs', import.meta.url));
+  const paused = once(device, 'message', {signal: AbortSignal.timeout(3000)});
+  device.send('stall');
+  assert.equal((await paused)[0], 'paused');
+  const timed = await call({ id: 'late', action: 'start' });
+  assert.equal(timed.status, 'timeout');
+  assert.equal(timed.executedAt, null);
+  assert.equal(timed.receivedAt, null);
+  assert.equal((await call()).online, false);
+  await call({ id: 'missed', action: 'start' }, 503);
   for (let i = 0; i < 30 && !(await call()).online; ++i) await wait(100);
   assert.equal((await call()).online, true);
   assert.equal((await call()).running, false);

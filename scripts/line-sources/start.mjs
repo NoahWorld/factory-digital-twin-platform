@@ -1,7 +1,9 @@
+import { fork } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer as createHttpServer } from 'node:http';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join,resolve } from 'node:path';
 import { publishU2, verifyU2 } from './u2.mjs';
@@ -9,7 +11,7 @@ import { bindCart, localSession, host, origin, port } from './demo.mjs';
 import { launchJava, stores, checkTools, broker, readOnlyView, secret } from './stores.mjs';
 
 const root = resolve(import.meta.dirname,'../../apps/web');
-const { createServer } = await import(createRequire(join(root,'package.json')).resolve('vite'));
+const { createServer } = await import(pathToFileURL(createRequire(join(root,'package.json')).resolve('vite')));
 const filename = process.env.LINE_MODEL;
 const html = readFileSync(new URL('./sources.html',import.meta.url),'utf8');
 const page = filename ? html : html.replace(/<!--U2-->[\s\S]*?<!--\/U2-->/,'');
@@ -80,7 +82,7 @@ function isolateProxy(proxy) {
 
 async function web({api},ids,login,remove) {
   const cacheDir = mkdtempSync(join(tmpdir(),'line-sources-vite-'));
-  remove.push(() => rmSync(cacheDir,{recursive:true,force:true}));
+  remove.push(() => rmSync(cacheDir,{recursive:true,force:true,maxRetries:3}));
   const paths = new Map([['/sources/canvas',ids.canvas+'/canvas']]);
   for (const protocol of ['mqtt','jdbc']) {
     paths.set('/sources/'+protocol,ids[protocol]+'/scene-preview');
@@ -119,7 +121,7 @@ async function web({api},ids,login,remove) {
 async function run(remove) {
   const tools = checkTools();
   console.log('准备本机独立演示环境，仅读取预装镜像与已构建的后端 JAR。');
-  const local = await stores(remove);
+  const local = await stores(remove, tools);
   const mqtt = await broker(remove);
   const login = {identifier:'cart-demo',password:secret()};
   const setup = await launchJava(tools,local,[],remove);
@@ -134,6 +136,14 @@ async function run(remove) {
   await populate(server,local.api,login,projects,sources);
   listener.listen(port,host);
   await once(listener,'listening');
+  if (process.argv.includes('--verify')) {
+    console.log('开始验证隔离工程 '+origin+'/sources，完成后自动回收。');
+    const probe = fork(new URL('./verify.cjs', import.meta.url), [], {windowsHide:true});
+    remove.push(() => { if (probe.exitCode == null && !probe.signalCode) probe.kill(); });
+    const [code] = await once(probe,'exit');
+    if (code !== 0) throw Error('隔离工程自动验证未通过');
+    return;
+  }
   console.log('打开 '+origin+'/sources • Ctrl+C 停止并清理本次演示数据');
   await service.exit;
   throw Error('本机 Java API 已退出');

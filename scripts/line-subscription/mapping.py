@@ -1,10 +1,11 @@
 import sys, json, struct, hashlib
 from pathlib import Path
 
-# Both reviewed exports have the same node order, animation data and atlas pixels.
+# Only bind reviewed files. Generated atlas encoding can vary across systems.
 SUPPORTED_MODELS = {
     'c51ab6f6fee58297f2c9a7e2d36868c212b0a52ed816deb08de0256244600c7f',  # C2 capture
     '71bf7a651adff82ccd1c8e874a72a7444040bacd31f0872d76dde4fb42a7c6a0',  # local export
+    '072d3eee64f794c63ba86b82f014fee5ade12cbcff55bbbc4dd084f5eb82da89',  # Windows, Node 26 + Pillow 13
 }
 g = Path(sys.argv[1]).read_bytes()
 digest = hashlib.sha256(g).hexdigest()

@@ -4,13 +4,13 @@
 
 ## 离线复核
 
-从仓库根目录执行。使用 Node 24、Python 3 标准库与现有 Web 依赖。生成模型另需 Pillow 和 `atlas.py` 支持的字体。已有 SMT-U2 文件时跳过生成命令。
+从仓库根目录执行。需要 Node 24 或更高版本、Python 3 和已有 Web 依赖。临时生成模型还需 Pillow 和 `atlas.py` 支持的字体。Windows 可先运行 [Setup-U2.cmd](../line-demo/Setup-U2.cmd) 为本仓库准备依赖。如已有独立环境，将 `LINE_PYTHON` 设为该环境的 Python 可执行文件完整路径。
 
 ```sh
-mkdir -p deploy/local/.local/line-demo
-test -f deploy/local/.local/line-demo/SMT-U2.glb || node scripts/plant-demo/local-c1/u2/generate.mjs deploy/local/.local/line-demo/SMT-U2.glb
-node --test scripts/line-subscription/fixture.test.mjs
+node --test scripts/line-subscription/fixture.test.mjs scripts/line-subscription/generated.test.mjs
 ```
+
+轨迹测试和重新采集优先使用 `LINE_MODEL` 指定的 GLB，其次使用 `deploy/local/.local/line-demo/SMT-U2.glb`。未指定且本机无运行副本时，脚本在临时目录生成模型。指定的文件缺失或现有文件校验失败时直接报错。运行台无需提前启动，测试和采集都不会覆盖已有 GLB。
 
 `mapping.py` 按完整文件 SHA-256 校验模型。已核对的版本如下。
 
@@ -18,10 +18,11 @@ node --test scripts/line-subscription/fixture.test.mjs
 | --- | ---: | --- |
 | C2 原始实测 | 6,587,800 | `c51ab6f6fee58297f2c9a7e2d36868c212b0a52ed816deb08de0256244600c7f` |
 | 本机重新生成 | 6,596,388 | `71bf7a651adff82ccd1c8e874a72a7444040bacd31f0872d76dde4fb42a7c6a0` |
+| Windows 本机生成 | 6,587,800 | `072d3eee64f794c63ba86b82f014fee5ade12cbcff55bbbc4dd084f5eb82da89` |
 
-两个版本仅 `atlas:color` 贴图的 PNG 编码和相关长度字段不同。解码后像素、585 个节点、50 条动画轨道、15 个测点、21 个节点绑定和 13 条模拟曲线均一致。原始实测数据对应第一版。其他环境生成的文件如摘要不同，脚本会停止，需先复核模型及映射。
+前两版仅 `atlas:color` 贴图的 PNG 编码和相关长度字段不同，解码后像素一致。Windows 版以 Node 26、Pillow 13 和 Arial Bold 字体生成。三版均有 585 个节点和 50 条动画轨道，15 个测点、21 个节点绑定和 13 条模拟曲线的配置摘要一致。原始实测数据对应第一版。
 
-执行 `node --test scripts/line-subscription/generated.test.mjs` 可在临时目录重新生成模型，核对映射并确认未知版本会被拒绝。此检查需要上述生成依赖，结束后自动清理临时模型，不启动采集服务。
+`generated.test.mjs` 总会重新生成一份临时模型，核对绑定和模拟曲线摘要、每个节点的动作轨道与运动轴，并验证单字节改动会被拒绝。若已有运行副本，还会逐项比较映射。其他环境生成的文件如摘要不同，先复核模型及映射，不能直接沿用节点索引。测试结束清理临时文件，不启动服务。
 
 已有原始记录时，可用以下命令复算六张 CSV 和 summary.json。RAW 是含 smt.jsonl、frames.json、timing.json、recovery.json 和 smt-config.json 的采集目录。OUT 必须是尚不存在的目录。复算仅读取原记录。
 
@@ -31,7 +32,7 @@ python3 scripts/line-subscription/stats.py "$RAW" "$OUT"
 
 ## 重新采集
 
-沿用 `line-sources` 的本机 Docker 镜像、Java 21 和已编译的后端 JAR、`line-control` 已安装的依赖。Playwright 通过 NODE_PATH 或 PLAYWRIGHT_MODULE_PATH 加载，CHROME_PATH 默认指向 macOS 正式版 Chrome。确保 127.0.0.1 的 18875 端口空闲。
+沿用 `line-sources` 的本机 Docker 镜像、Java 21 和已编译的后端 JAR、`line-control` 已安装的依赖。Playwright 通过 NODE_PATH 或 PLAYWRIGHT_MODULE_PATH 加载，默认使用系统 Chrome 正式版，也可通过 `CHROME_PATH` 指定浏览器完整路径。确保 127.0.0.1 的 18875 端口空闲。
 
 ```sh
 node scripts/line-subscription/run.mjs

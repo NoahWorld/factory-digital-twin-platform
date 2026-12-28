@@ -5,19 +5,21 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join,resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { pythonCommand } from '../line-demo/python.mjs';
 import { host } from '../line-sources/demo.mjs';
 import { checkTools, launchJava, secret, stores } from '../line-sources/stores.mjs';
-import { model, loadFixture, instrument } from './fixture.mjs';
+import { prepareModel, loadFixture, instrument } from './fixture.mjs';
 import { measure } from './measure.mjs';
 import { feed } from './feed.mjs';
 
 const web = resolve(import.meta.dirname,'../../apps/web');
-const vite = createRequire(join(web,'package.json')).resolve('vite');
+const vite = pathToFileURL(createRequire(join(web,'package.json')).resolve('vite')).href;
 const {build} = await import(vite);
 const {chromium,request} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright');
 const port=18875, origin='http://'+host+':'+port;
 
-async function prepare({api,env},login,config) {
+async function prepare({api,env},login,config,model) {
   const client = await request.newContext({baseURL:api});
   async function call(path,data,method='POST',headers={}) {
     const response=await client.fetch('/api/v1'+path,{data,method,headers:{Origin:origin,...headers},maxRedirects:0});
@@ -54,21 +56,22 @@ async function prepare({api,env},login,config) {
 }
 
 async function run(remove) {
-  const {config,curves}=loadFixture();
+  const scratch=mkdtempSync(join(tmpdir(),'smt-preview-'));
+  remove.push(()=>rmSync(scratch,{recursive:true,force:true}));
+  const model=prepareModel(scratch);
+  const {config,curves}=loadFixture(model);
   const tools=checkTools();
   const output=mkdtempSync(join(tmpdir(),'smt-subscription-'));
   console.log('本地订阅采集目录',output);
   process.chdir(output);
-  const scratch=mkdtempSync(join(tmpdir(),'smt-preview-'));
-  remove.push(()=>rmSync(scratch,{recursive:true,force:true}));
   const options={root:web,logLevel:'warn',build:{outDir:join(scratch,'dist'),emptyOutDir:true},
     cacheDir:join(scratch,'cache'),define:{'import.meta.env.VITE_API_BASE_URL':'""'}};
   await build({...options,plugins:[instrument]});
   const login={identifier:'smt-test',password:secret()};
-  const local=await stores(remove);
+  const local=await stores(remove,tools);
   local.env.ALLOWED_ORIGINS=origin;
   const setup=await launchJava(tools,local,[],remove);
-  const [id,aux]=await prepare(local,login,config);
+  const [id,aux]=await prepare(local,login,config,model);
   await setup.stop();
   const stream=await feed(curves,remove);
   await launchJava(tools,local,[{tenant:'local',project:id,...stream.config,...stream.auth}],remove);
@@ -89,11 +92,14 @@ async function run(remove) {
     const {revision}=await (await client.get(path,{failOnStatusCode:true})).json();
     await client.put(path,{data:{expectedRevision:revision,config},headers:{Origin:origin},failOnStatusCode:true});
   } finally {await client.dispose();}
-  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  const chrome=process.env.CHROME_PATH ? {executablePath:process.env.CHROME_PATH} : {channel:'chrome'};
+  const browser=await chromium.launch({...chrome,
     headless:true,args:['--disable-background-timer-throttling','--disable-renderer-backgrounding']});
   remove.push(()=>browser.close());
   await measure({browser,session,stream,origin,id,aux});
-  execFileSync('python3',[join(import.meta.dirname,'stats.py'),output,join(output,'证据')],{stdio:'inherit'});
+  execFileSync(pythonCommand(),[join(import.meta.dirname,'stats.py'),output,join(output,'证据')],{
+    windowsHide:true, stdio:'inherit', env:{...process.env, PYTHONUTF8:'1'}
+  });
 }
 
 const remove=[];

@@ -1,11 +1,11 @@
-const { chromium } = require('playwright');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright');
 const assert = require('node:assert/strict');
 const { join } = require('node:path');
 
 async function verify() {
   const { origin, host } = await import('./demo.mjs');
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    ...(process.env.CHROME_PATH ? {executablePath:process.env.CHROME_PATH} : {channel:'chrome'}),
     headless: true,
   });
   try {

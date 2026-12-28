@@ -1,5 +1,5 @@
 // Independent CV-01 simulator. IPC supplies startup credentials only, never commands.
-import { connect, feedback, maxAgeMs } from './wire.mjs';
+import { connect, feedback, maxAgeMs, tickMs } from './wire.mjs';
 
 const state = { running: false, speed: 60, interlocked: false, position: 0 };
 const travel = 3.36; // metres, with a nominal maximum speed of 1 m/s
@@ -19,9 +19,9 @@ const queue = [];
 const replies = new Map();
 
 function execute(command) {
-  const { action, id, sentAt } = command;
-  const age = Date.now() - sentAt;
-  if (age < 0 || age > maxAgeMs) return { id, reason: '指令过期', executedAt: null };
+  const { action, id, sentAt, tick } = command;
+  const age = tickMs() - tick;
+  if (!Number.isSafeInteger(age) || age < 0 || age > maxAgeMs) return { id, reason: '指令过期', executedAt: null };
   if (state.interlocked && (action === 'start' || action === 'speed')) {
     return { id, reason: '防护门联锁，禁止启动和调速', executedAt: null };
   }
@@ -33,7 +33,7 @@ function execute(command) {
     case 'stop': state.running = false; break;
     default: throw new Error('未知模拟设备指令');
   }
-  return { id, executedAt: Date.now() };
+  return { id, executedAt: sentAt + (tickMs() - tick) };
 }
 
 process.once('disconnect', () => process.exit(0));

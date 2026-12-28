@@ -13,7 +13,7 @@ export LINE_TOKEN="$(node -p 'crypto.randomUUID()')"
 node scripts/line-control/start.mjs
 ```
 
-看见「CV-01 模拟设备 MQTT 已就绪」后就能访问网关。按 Ctrl+C 关闭网关、代理和设备进程。重启后回到初始停机状态，内存中的指令历史清空。测试使用操作系统分配的独立端口和新设备，macOS 和 Linux 上还验证设备进程冻结后的超时和恢复。
+看见「CV-01 模拟设备 MQTT 已就绪」后就能访问网关。按 Ctrl+C 关闭网关、代理和设备进程。重启后回到初始停机状态，内存中的指令历史清空。测试使用操作系统分配的独立端口和新设备，通过独立测试进程在 Windows、macOS 和 Linux 模拟设备扫描暂停，验证超时、恢复和过期启动指令的拒绝。
 
 ## 接口和反馈
 
@@ -26,4 +26,4 @@ node scripts/line-control/start.mjs
 
 ## 计时口径
 
-按指令编号关联同一台计算机上的三个 Unix 毫秒时间戳。网关在 MQTT 发布前记录 `sentAt`，模拟设备在应用状态变更后记录 `executedAt`，网关收到设备反馈时记录 `receivedAt`。仅对 `executed` 计算下发至执行时长 `executedAt - sentAt`，以及下发至回读时长 `receivedAt - sentAt`。代理确认收包不能证明设备执行。拒绝和超时单列，执行时间为空。计时不包含浏览器请求、真实 PLC 扫描及机械机构到位时间。现场控制时延仍需接入真实设备复验。
+按指令编号关联同一台计算机上的三个 Unix 毫秒时间戳。发送时记录系统时间和单调时钟读数，执行、回执按同一主机的单调时钟增量换算，避免进程间毫秒取整差异造成负延迟。网关在 MQTT 发布前记录 `sentAt`，模拟设备在应用状态变更后记录 `executedAt`，网关收到设备反馈时记录 `receivedAt`。仅对 `executed` 计算下发至执行时长 `executedAt - sentAt`，以及下发至回读时长 `receivedAt - sentAt`。代理确认收包不能证明设备执行。拒绝和超时单列，执行时间为空。计时不包含浏览器请求、真实 PLC 扫描及机械机构到位时间。现场控制时延仍需接入真实设备复验。

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Select } from "../components/Select";
 import { mountStation, type SwitchRecord } from "./line-stage";
 import { commands, send, useFeed, type Action, type Receipt, type State, type Video } from "./line-telemetry";
 import "./run-station.css";
@@ -83,6 +84,8 @@ export default function RunStation({ isAdmin }: { isAdmin: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>();
   const [failure, setFailure] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [hasSources, setHasSources] = useState(false);
   const [locked, setLocked] = useState(false);
   const [grid, setGrid] = useState(true);
   const [switches, setSwitches] = useState<SwitchRecord[]>([]);
@@ -104,11 +107,23 @@ export default function RunStation({ isAdmin }: { isAdmin: boolean }) {
 
   useEffect(() => {
     const abort = new AbortController();
+    if (import.meta.env.DEV) {
+      void fetch("/__line/sources", { signal: abort.signal })
+        .then(response => response.ok ? response.json() : null)
+        .then(result => { if (!abort.signal.aborted) setHasSources(result?.available === true); })
+        .catch(() => { /* The isolated engineering sandbox is optional. */ });
+    }
     mountStation(host.current!, abort.signal, r => setSwitches(s => [r, ...s.slice(0, 99)]))
       .then(view => { if (!abort.signal.aborted) setStage(view); })
-      .catch(e => { if (!abort.signal.aborted) setFailure(String(e)); });
+      .catch(e => {
+        if (!abort.signal.aborted) {
+          console.error("U2 初始化失败", e);
+          setFailure(/HTTP 40[13]/.test(String(e)) ? "请重新登录并确认 3D 访问权限。" :
+            import.meta.env.DEV ? "运行台未就绪，请启动 U2 模拟服务后重试。" : "请检查模拟服务与模型版本后重试。");
+        }
+      });
     return () => abort.abort();
-  }, []);
+  }, [attempt]);
   useEffect(() => {
     if (data?.online) stage?.move(data.position);
   }, [stage, data?.position, online]);
@@ -139,18 +154,24 @@ export default function RunStation({ isAdmin }: { isAdmin: boolean }) {
 
   return <section className="workspace-content pl-shell u2-run" aria-label="SMT-U2 运行台">
     <div className="pl-bar">
-      <a href="#/plant-lines">← 仿真项目</a><h2>SMT-U2 折返贴装线</h2><span className="u2-tag">本机模拟</span>
+      <a href="#/plant-lines">← 仿真项目</a><h2>SMT-U2 折返贴装线</h2><span className="u2-tag">模拟产线</span>
       <div className="pl-spacer" />
       {stage && <a href="/__line/viewer" target="_blank" rel="noreferrer">拆解与追板 ↗</a>}
-      <a href="http://127.0.0.1:18874/sources" target="_blank" rel="noreferrer">MQTT / JDBC 联调 ↗</a>
+      {hasSources && <a href="http://127.0.0.1:18874/sources" target="_blank" rel="noreferrer">MQTT / JDBC 联调 ↗</a>}
       {isAdmin && stage && <ScenePaths stage={stage} />}
       <button className="secondary-button" disabled={!stage || pending} onClick={download}>导出记录</button>
     </div>
-    {failure && <p className="pl-error" role="alert">{failure}。请检查登录权限，启动 scripts/line-demo/start.mjs 后刷新。</p>}
+    {failure && <div className="pl-error" role="alert">{failure}
+      <button className="secondary-button" onClick={() => { setFailure(""); setAttempt(n => n + 1); }}>重新连接</button>
+    </div>}
     <div className="u2-layout">
       <section className="pl-panel u2-scene">
         <header><h3>{!last?.detail ? "整线总览" : last.station === "transfer" ? "CV-01 横移接驳台" : station?.deviceId + " " + stationLabel}</h3>
           <div className="pl-spacer" />
+          {stage && !last?.detail && <Select aria-label="工位导航" value="" onValueChange={name => stage.openStation(name)}>
+            <option value="" disabled>工位导航</option>
+            {stage.manifest.stations.map(item => <option key={item.nodeName} value={item.nodeName}>{item.label}</option>)}
+          </Select>}
           <button disabled={!stage} aria-pressed={grid} onClick={() => { stage?.grid(!grid); setGrid(!grid); }}>网格图层</button>
           <button disabled={!stage} aria-pressed={locked} onClick={() => { stage?.lock(!locked); setLocked(!locked); }}>{locked ? "解锁视角" : "锁定视角"}</button>
           <button disabled={!stage} onClick={() => stage?.reset()}>复位</button>

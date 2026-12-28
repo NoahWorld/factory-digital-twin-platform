@@ -2,11 +2,13 @@ import { once } from 'node:events';
 import { appendFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
+import { pathToFileURL } from 'node:url';
 import { host, sourceConfig } from '../line-sources/demo.mjs';
 import { secret } from '../line-sources/stores.mjs';
 import { sample } from './fixture.mjs';
 
-const { Aedes } = await import(createRequire(new URL('../line-control/package.json',import.meta.url)).resolve('aedes'));
+const aedes = createRequire(new URL('../line-control/package.json',import.meta.url)).resolve('aedes');
+const { Aedes } = await import(pathToFileURL(aedes));
 
 export async function feed(curves, remove) {
   const auth = {username:'smt-u2',password:secret()};

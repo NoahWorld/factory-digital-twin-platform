@@ -1,3 +1,4 @@
+import {pythonCommand} from '../../../line-demo/python.mjs';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {writeFileSync} from 'node:fs';
@@ -69,7 +70,7 @@ for(let i=0;i<slots;i++){
 }
 const clip=new T.AnimationClip('U2_Assembly',30,tracks);
 const gltf=await new GLTFExporter().parseAsync(scene,{binary:true,animations:[clip],trs:true});
-const atlas=execFileSync('python3',[fileURLToPath(new URL('../../atlas.py',import.meta.url)),...stations.map(s=>s.name),'--u2'],{maxBuffer:4*1024*1024});
+const atlas=execFileSync(pythonCommand(),[fileURLToPath(new URL('../../atlas.py',import.meta.url)),...stations.map(s=>s.name),'--u2'],{maxBuffer:4*1024*1024});
 const glb=embedSurfaceTextures(Buffer.from(gltf),atlas);
 writeFileSync(process.argv[2],glb);
 console.log(process.argv[2],{bytes:glb.length,tracks:tracks.length});

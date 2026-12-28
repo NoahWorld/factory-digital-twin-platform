@@ -3,14 +3,15 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {chromium} = require('playwright');
-const base = 'http://127.0.0.1:5173';
+const dev = 'http://127.0.0.1:5173';
+const base = process.env.LINE_PREVIEW === '1' ? 'http://127.0.0.1:4173' : dev;
 const auth = 'http://127.0.0.1:18080/api/v1/auth/';
 const out = process.env.LINE_RESULTS;
 const loginFile = process.env.LINE_ADMIN;
 async function verify() {
   if (!out || !loginFile) throw Error('请指定 LINE_RESULTS 和 LINE_ADMIN');
   fs.mkdirSync(out,{recursive:true,mode:0o700});
-  const {identifier,password} = JSON.parse(fs.readFileSync(loginFile,'utf8'));
+  const {identifier,password} = JSON.parse(fs.readFileSync(loginFile,'utf8').replace(/^\uFEFF/,''));
   const browser = await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
   const context = await browser.newContext({viewport:{width:1430,height:980},deviceScaleFactor:1.5,
     locale:'zh-CN',colorScheme:'light',reducedMotion:'reduce'});
@@ -40,13 +41,18 @@ async function verify() {
   };
   let started=false;
   try {
-    const login = await context.request.post(auth+'login',{maxRedirects:0,headers:{Origin:base},data:{identifier,password}});
+    const login = await context.request.post(auth+'login',{maxRedirects:0,headers:{Origin:dev},data:{identifier,password}});
     assert.ok(login.ok(),'本机登录失败');
     await page.goto(base+'/#/plant-lines');
+    await page.route('**/__line/project.json', route => route.fulfill({status:503,body:''}));
     await page.getByText('SMT-U2 运行台',{exact:true}).click();
+    await button('重新连接').waitFor();
+    await page.unroute('**/__line/project.json');
+    await click('重新连接');
     await page.getByText('工程已加载',{exact:true}).waitFor();
     await page.locator('.u2-camera img').waitFor();
-    assert.equal((await read('project.json')).lineId,'SMT-U2');
+    const project = await read('project.json');
+    assert.equal(project.lineId,'SMT-U2');
     const state = await read('state');
     assert.ok(state.online && !state.running && !state.interlocked && state.history.length===0,'请使用新启动且空闲的演示服务');
     const video = await read('status');
@@ -98,6 +104,7 @@ async function verify() {
       started=false;
     }
     await shot('receipts','.u2-log');
+    await shot('console','.u2-run');
     const download = page.waitForEvent('download');
     await click('导出记录');
     await (await download).saveAs(file('records.json'));
@@ -118,6 +125,15 @@ async function verify() {
     assert.ok(switches.every(r=>r.ms<=2000));
     assert.ok(executed.every(r=>r.executedAt-r.sentAt<=1000 && r.clickToReplyMs<=1000));
     // Measure the default route first. Exercise edited paths in the isolated browser afterwards.
+    assert.equal(project.stations.length,8);
+    for (const station of project.stations) {
+      await page.getByLabel('工位导航',{exact:true}).click();
+      await page.getByRole('option',{name:station.label,exact:true}).click();
+      await page.getByText('按钮跳转 · 全线 → '+(station.nodeName==='transfer'?'接驳台':station.label),{exact:false}).waitFor();
+      await click('返回全线');
+      await page.getByText(/按钮跳转 · .+ → 全线/).waitFor();
+    }
+    console.log('工位导航通过', project.stations.length);
     await click('跳转路径');
     const dialog = page.getByRole('dialog',{name:'跳转路径'});
     const target = dialog.getByLabel('横移接驳目标场景');
@@ -141,7 +157,7 @@ async function verify() {
     assert.deepEqual(errors,[]);
   } finally {
     if (started) await click('停止').catch(e=>console.error('请检查本机模拟设备状态',e));
-    try { await context.request.post(auth+'logout',{maxRedirects:0,headers:{Origin:base},data:{}}); }
+    try { await context.request.post(auth+'logout',{maxRedirects:0,headers:{Origin:dev},data:{}}); }
     finally { await browser.close(); }
   }
 }

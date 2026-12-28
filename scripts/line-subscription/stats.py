@@ -5,7 +5,7 @@ if not __debug__:
 source = Path(sys.argv[1])
 
 def rd(name):
-    return json.loads((source / (name + '.json')).read_text())
+    return json.loads((source / (name + '.json')).read_text(encoding='utf-8'))
 
 def tm(t):
     return datetime.datetime.fromtimestamp(t / 1000, tz=datetime.timezone(datetime.timedelta(hours=8))).strftime('%H:%M:%S.%f')[:-3]
@@ -18,7 +18,7 @@ def emit(name, headers, data):
         w.writerow(headers.split('|'))
         w.writerows(data)
 d = rd('frames')
-evts = [r for r in map(json.loads, (source / 'smt.jsonl').open()) if r['kind'] == 'publish' and r['trial'] == d['tag'] and (r['n'] >= 0)]
+evts = [r for r in map(json.loads, (source / 'smt.jsonl').open(encoding='utf-8')) if r['kind'] == 'publish' and r['trial'] == d['tag'] and (r['n'] >= 0)]
 assert len(evts) == 241 and [r['n'] for r in evts] == list(range(241))
 g = collections.defaultdict(list)
 for r in d['frames']:
@@ -76,7 +76,7 @@ print(output)
 emit('04-中断恢复', '轮次|中断前Z（mm）|恢复目标Z（mm）|中断时刻|端口恢复时刻|重新订阅时刻|模型到位时刻|中断长度（ms）|端口恢复至重订阅（ms）|端口恢复至到位（ms）|中断期间观察帧数|最大重试次数', output)
 emit('05-中断期间逐帧记录', '轮次|渲染时刻|源采样时刻|状态|质量|Z目标值（mm）|托架相对Z位移（mm）|电路板相对Z位移（mm）|重试次数', rseries)
 s['rec'] = output
-(root / 'summary.json').write_text(json.dumps(s))
+(root / 'summary.json').write_text(json.dumps(s), encoding='utf-8')
 c = rd('smt-config')
 assert len(c['points']) == 15 and len(c['bindings']) == 21
 emit('06-测点与节点', 'MQTT主题|测点|名称|单位|模型节点|部件|动作类型', ([c['connection']['topic'], p['id'], p['label'], p['unit'], b['target']['nodeName'], b['label'], b['kind']] for p in c['points'] for b in c['bindings'] if b['pointId'] == p['id']))

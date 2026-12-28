@@ -115,7 +115,7 @@ export async function mountStation(host: HTMLElement, signal: AbortSignal, onSwi
   let active = line;
   const camera = new T.OrthographicCamera(-5, 5, 5, -5, .02, 80);
   const canvas = renderer.domElement;
-  canvas.setAttribute("aria-label", "左键旋转，右键平移，滚轮缩放。点选横移接驳台进入设备场景。");
+  canvas.setAttribute("aria-label", "左键旋转，右键平移，滚轮缩放。点选工位进入设备场景。");
   host.append(canvas);
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -158,10 +158,10 @@ export async function mountStation(host: HTMLElement, signal: AbortSignal, onSwi
     reset();
   }
   let pending = 0;
-  function switchView(source?: string, start = performance.now()) {
+  function switchView(source?: string, start = performance.now(), target = "transfer") {
     if (pending) return;
     if (active === line) {
-      station = source ? paths[source] : "transfer";
+      station = source ? paths[source] : target;
       for (const [key, view] of views) view.copy.visible = key === station;
     }
     active = active === line ? unit : line;
@@ -206,6 +206,9 @@ export async function mountStation(host: HTMLElement, signal: AbortSignal, onSwi
   }, { once: true });
   return {
     manifest, paths, savePaths, reset, switchView,
+    openStation(name: string) {
+      if (active === line && views.has(name)) switchView(undefined, performance.now(), name);
+    },
     lock(locked: boolean) { orbit.enabled = !locked; },
     grid(show: boolean) { line.grid.visible = unit.grid.visible = show; draw(); },
     move(position: number) {

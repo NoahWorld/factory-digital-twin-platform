@@ -1,6 +1,9 @@
 """Single-viewer camera for our OpenCV client. H.264 on RTSP/TCP, loopback only."""
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
+from functools import lru_cache
+import os
 import select
+import shutil
 import socket
 import struct
 import subprocess
@@ -9,6 +12,7 @@ import time
 from scene import FPS
 
 HOST = '127.0.0.1'
+RTP_BUFFER = 1024 * 1024
 SDP = '\r\n'.join([
     'v=0', f'o=- 1 1 IN IP4 {HOST}', 's=SMT-U2 simulation', f'c=IN IP4 {HOST}',
     't=0 0', 'a=control:*', 'm=video 0 RTP/AVP 96', 'a=rtpmap:96 H264/90000',
@@ -58,19 +62,48 @@ def respond(stream, conn):
     return method
 
 
+@lru_cache(maxsize=1)
+def ffmpeg_path():
+    explicit = os.environ.get('LINE_FFMPEG')
+    if explicit:
+        if not os.path.isabs(explicit) or not os.path.isfile(explicit):
+            raise FileNotFoundError('LINE_FFMPEG 必须指向有效的 ffmpeg 可执行文件绝对路径')
+        return explicit
+    installed = shutil.which('ffmpeg')
+    if installed:
+        return installed
+    try:
+        from imageio_ffmpeg import get_ffmpeg_exe
+    except ImportError as exc:
+        raise FileNotFoundError('请设置 LINE_FFMPEG 或在当前 Python 环境安装 imageio-ffmpeg') from exc
+    return get_ffmpeg_exe()
+
+
+def check_encoder():
+    # A multimedia application's FFmpeg on PATH may not include H.264 encoding.
+    encoders = subprocess.check_output(
+        [ffmpeg_path(), '-hide_banner', '-encoders'], timeout=5, stdin=subprocess.DEVNULL,
+        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    if b'libx264' not in encoders.split():
+        raise RuntimeError('当前 FFmpeg 不支持 libx264，请将 LINE_FFMPEG 指向支持 libx264 的版本')
+
+
 @contextmanager
 def encoder(port):
     process = subprocess.Popen([
-        'ffmpeg', '-hide_banner', '-nostdin', '-loglevel', 'error',
+        ffmpeg_path(), '-hide_banner', '-nostdin', '-loglevel', 'error',
         '-analyzeduration', '1', '-probesize', '32', '-f', 'image2pipe', '-framerate', str(FPS), '-c:v', 'mjpeg', '-i', 'pipe:0',
         '-an', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-tune', 'zerolatency', '-preset', 'veryfast',
         '-x264-params', 'repeat-headers=1', '-g', str(FPS), '-f', 'rtp', '-payload_type', '96',
-        '-rtpflags', 'skip_rtcp', f'rtp://{HOST}:{port}?pkt_size=1250'
-    ], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+        '-seq', '0', '-rtpflags', 'skip_rtcp', f'rtp://{HOST}:{port}?pkt_size=1250'
+    ], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     try:
         yield process
     finally:
-        process.stdin.close()
+        # Windows may raise EINVAL instead of BrokenPipeError if the encoder exits.
+        with suppress(OSError):
+            process.stdin.close()
         if process.poll() is None:
             process.terminate()
         try:
@@ -79,6 +112,32 @@ def encoder(port):
             process.kill()
             process.wait()
             raise
+
+
+class RtpFrames:
+    """Forward complete H.264 access units only, including at shutdown."""
+    def __init__(self):
+        self.seq = 0  # Initial value set by the encoder's -seq option.
+        self.timestamp = None
+        self.pending = bytearray()
+
+    def push(self, packet):
+        if len(packet) <= 12 or packet[0] >> 6 != 2 or packet[1] & 127 != 96:
+            raise ConnectionError('invalid RTP video packet')
+        seq, timestamp = struct.unpack_from('!HI', packet, 2)
+        if seq != self.seq:
+            raise ConnectionError(f'RTP sequence gap: expected {self.seq}, received {seq}')
+        if self.pending and self.timestamp != timestamp:
+            raise ConnectionError('RTP frame ended without a marker')
+        self.seq = (seq + 1) & 0xffff
+        self.timestamp = timestamp
+        self.pending.extend(b'$\x00' + struct.pack('!H', len(packet)) + packet)
+        if len(self.pending) > RTP_BUFFER:
+            raise ConnectionError('oversized RTP frame')
+        if packet[1] & 128:  # Marker bit on the last packet of this frame.
+            frame, self.pending = self.pending, bytearray()
+            return frame
+        return None
 
 
 def publish(conn, frame, stop):
@@ -90,7 +149,13 @@ def publish(conn, frame, stop):
                 break
             if method == 'TEARDOWN':
                 return
+        else:
+            return
+        # Windows defaults to 64 KiB. A single local keyframe can overflow it
+        # while this thread is fetching a position sample or writing to TCP.
+        rtp.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, RTP_BUFFER)
         rtp.bind((HOST, 0))
+        frames = RtpFrames()
         tick = time.monotonic()
         with encoder(rtp.getsockname()[1]) as process:
             while not stop.is_set():
@@ -104,8 +169,9 @@ def publish(conn, frame, stop):
                 if conn in ready and respond(stream, conn) == 'TEARDOWN':
                     return
                 if rtp in ready:
-                    packet = rtp.recv(4096)
-                    conn.sendall(b'$\x00' + struct.pack('!H', len(packet)) + packet)
+                    complete = frames.push(rtp.recv(4096))
+                    if complete:
+                        conn.sendall(complete)
 
 
 def serve(listener, frame, stop):
@@ -118,5 +184,5 @@ def serve(listener, frame, stop):
         with conn:
             try:
                 publish(conn, frame, stop)
-            except (ConnectionError, socket.timeout, ValueError, KeyError) as exc:
+            except (OSError, ValueError, KeyError) as exc:
                 print(f'RTSP: {exc}', flush=True)

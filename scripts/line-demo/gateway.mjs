@@ -7,20 +7,33 @@ const files = new Map([
   ['/SMT-U2.glb', ['SMT-U2.glb','model/gltf-binary']],
   ['/viewer', ['打开产线.html','text/html; charset=utf-8']],
 ]);
-const local = 'http://127.0.0.1:5173';
-export function route(method, path, user, origin) {
+export const local = 'http://127.0.0.1:5173';
+
+// Single trusted browser origin. Never infer it from a forwarded request.
+export function platformOrigin(value = local) {
+  const url = new URL(value);
+  if (url.origin !== value || (url.protocol !== 'https:' &&
+      !(url.protocol === 'http:' && url.hostname === '127.0.0.1'))) {
+    throw Error('LINE_ORIGIN 仅支持完整的 HTTPS 站点源或 HTTP 127.0.0.1 端口，请勿包含路径或末尾斜杠');
+  }
+  return url;
+}
+
+export function route(method, path, user, origin, expected = local) {
   if (!user) return 401;
   if (!user.modules?.includes('3d')) return 403;
   if (method === 'POST' && path === '/commands') {
-    return origin === local && user.roles?.includes('platform_admin') ? 'control' : 403;
+    return origin === expected && user.roles?.includes('platform_admin') ? 'control' : 403;
   }
   if (method !== 'GET') return 404;
+  if (path === '/sources' && expected === local) return 'sources';
   if (files.has(path)) return 'asset';
   if (path === '/state') return 'control';
   return path === '/frame.jpg' || path === '/status' ? 'video' : 404;
 }
 
-export function gateway(root,token) {
+export function gateway(root,token,site = local) {
+  const {origin, host} = platformOrigin(site);
   let last;
   async function identity(cookie, write) {
     if (!cookie) return null;
@@ -38,14 +51,21 @@ export function gateway(root,token) {
     res.setHeader('cache-control','no-store');
     res.setHeader('cross-origin-resource-policy','same-origin');
     const error=(code,message)=>res.writeHead(code,{'content-type':'application/json'}).end(JSON.stringify({error:message}));
-    if (req.headers.host !== '127.0.0.1:5173' ||
-        req.headers.origin && req.headers.origin !== local ||
-        req.headers['sec-fetch-site'] === 'cross-site') return error(403,'仅限本机平台');
+    if (req.headers.host !== host ||
+        req.headers.origin && req.headers.origin !== origin ||
+        req.headers['sec-fetch-site'] === 'cross-site') return error(403,'仅限已配置的平台站点');
     try {
       const write = req.method === 'POST';
       const path=req.url.replace(/^\/__line(?=\/)/,'');
-      const access = route(req.method,path,await identity(req.headers.cookie,write),req.headers.origin);
-      if (typeof access === 'number') return error(access,'请核对本机登录、3D 访问和控制权限');
+      const access = route(req.method,path,await identity(req.headers.cookie,write),req.headers.origin,origin);
+      if (typeof access === 'number') return error(access,'请核对平台登录、3D 访问和控制权限');
+      if (access === 'sources') {
+        // No cookies or tokens are forwarded to the optional temporary project.
+        const available = await fetch('http://127.0.0.1:18874/sources',{
+          redirect:'error', signal:AbortSignal.timeout(800),
+        }).then(async r=>r.ok && (await r.text()).includes('运行发布版')).catch(()=>false);
+        return res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({available}));
+      }
       if (access === 'asset') {
         const [name,mime]=files.get(path);
         const data=await readFile(join(root,name));
@@ -67,7 +87,7 @@ export function gateway(root,token) {
       res.writeHead(response.status,{'content-type':response.headers.get('content-type') || 'application/json'}).end(data);
     } catch(err) {
       console.error(req.method,req.url,err.message,err.cause?.code ?? '');
-      error(503,'本机演示服务暂不可用，请检查启动窗口');
+      error(503,'模拟服务暂不可用，请检查运行台服务');
     }
   });
 }

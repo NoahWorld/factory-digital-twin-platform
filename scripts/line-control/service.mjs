@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import http from 'node:http';
 import net from 'node:net';
 import { Aedes } from 'aedes';
-import { commands, feedback, connect, maxAgeMs } from './wire.mjs';
+import { commands, feedback, connect, maxAgeMs, tickMs } from './wire.mjs';
 
 const host = '127.0.0.1';
 const actions = new Set(['start', 'stop', 'speed', 'lock', 'unlock']);
@@ -38,14 +38,14 @@ function controller() {
   function online() { return performance.now() - lastSeen <= maxAgeMs; }
 
   function finish(reply) {
-    const { id, action, sentAt, resolve, timer } = pending;
+    const { id, action, sentAt, tick, resolve, timer } = pending;
     clearTimeout(timer);
     pending = undefined;
     const status = !reply ? 'timeout' : reply.reason ? 'rejected' : 'executed';
     const { running, speed, interlocked } = lastState;
     const record = {
       id, action, status, sentAt, executedAt: reply?.executedAt ?? null,
-      receivedAt: reply ? Date.now() : null, running, speed, interlocked
+      receivedAt: reply ? sentAt + (tickMs() - tick) : null, running, speed, interlocked
     };
     if (!reply) record.reason = '模拟设备执行反馈超时，结果未确认';
     else if (reply.reason) record.reason = reply.reason;
@@ -72,10 +72,10 @@ function controller() {
     if (pending) throw fail(409, '上一条指令仍在执行');
     if (journal.size >= 10000) throw fail(409, '演示会话已满，请重启');
     const { promise, resolve } = Promise.withResolvers();
-    const sentAt = Date.now();
+    const sentAt = Date.now(), tick = tickMs();
     journal.set(id, { ...command, promise });
-    pending = { id, action, sentAt, resolve, timer: setTimeout(finish, 1600) };
-    client.publish(commands, JSON.stringify({ ...command, sentAt }), { qos: 1 }, error => {
+    pending = { id, action, sentAt, tick, resolve, timer: setTimeout(finish, 1600) };
+    client.publish(commands, JSON.stringify({ ...command, sentAt, tick }), { qos: 1 }, error => {
       if (error) console.error('CV-01 MQTT 下发失败', id, error.message);
     });
     return promise;
@@ -101,7 +101,7 @@ function api(token, control, gateway) {
   });
 }
 
-export async function serve(token, port = 18867) {
+export async function serve(token, port = 18867, deviceModule = new URL('./device.mjs', import.meta.url)) {
   if (!token?.trim()) throw new Error('必须配置 LINE_TOKEN');
   const keys = new Map([['gateway', randomUUID()], ['device', randomUUID()]]);
   const broker = await Aedes.createBroker({
@@ -132,7 +132,7 @@ export async function serve(token, port = 18867) {
     const config = role => ({ role, password: keys.get(role), port: mqtt.address().port });
     const control = controller();
     gateway = await connect(config('gateway'), control.receive);
-    device = fork(new URL('./device.mjs', import.meta.url), { env: {}, execArgv: [] });
+    device = fork(deviceModule, { env: {}, execArgv: [], windowsHide: true });
     device.send(config('device'));
     const timeout = AbortSignal.timeout(5000);
     await Promise.race([control.ready, once(timeout, 'abort').then(() => { throw new Error('模拟设备启动超时'); })]);

@@ -1,3 +1,4 @@
+import {tmpdir} from 'node:os';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -22,7 +23,7 @@ globalThis.FileReader=class {
 };
 
 async function build(t,edit) {
-  const dir=mkdtempSync('/tmp/smt-u2-export-');
+  const dir=mkdtempSync(join(tmpdir(),'smt-u2-export-'));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const input=join(dir,'SMT-U2.glb'), dest=join(dir,'工程数据');
   const model=scene.clone();

@@ -1,12 +1,14 @@
-"""Black-box simulation test on separate loopback ports, isolated from the demo."""
+"""Camera integration test on separate loopback ports, isolated from the demo."""
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
-import signal
+import struct
 import subprocess
 import sys
 import time
 import unittest
+from unittest.mock import patch
 import urllib.error
 import urllib.request
 from uuid import uuid4
@@ -16,10 +18,11 @@ import numpy as np
 
 
 ROOT = Path(__file__).resolve().parent
+LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def get(route):
-    with urllib.request.urlopen("http://127.0.0.1:18968/" + route, timeout=2) as resp:
+    with LOCAL.open("http://127.0.0.1:18968/" + route, timeout=2) as resp:
         return resp.read()
 
 
@@ -41,7 +44,71 @@ def terminate(process):
         process.wait(timeout=8)
 
 
+def close_camera(camera):
+    camera.stdin.close()
+    try:
+        camera.wait(timeout=8)
+    finally:
+        terminate(camera)
+
+
+def camera_fixture():
+    # Inject a single encoder outage, without pgrep or touching any other process.
+    import video
+    current = None
+    encoder, watch_stdin = video.rtsp.encoder, video.watch_stdin
+
+    @contextmanager
+    def track_encoder(port):
+        nonlocal current
+        with encoder(port) as process:
+            current = process
+            yield process
+
+    def break_stream(stop):
+        if os.read(sys.stdin.fileno(), 1) == b'!':
+            current.terminate()
+        watch_stdin(stop)
+
+    video.rtsp.encoder = track_encoder
+    video.watch_stdin = break_stream
+    video.main(18968, 18969, 18967)
+
+
 class CameraTest(unittest.TestCase):
+    def test_rtp_delivery(self):
+        import rtsp
+
+        def packet(seq, tick=42, end=False):
+            return struct.pack('!BBHII', 128, 96 | (128 if end else 0), seq, tick, 1) + b'V'
+
+        frames = rtsp.RtpFrames()
+        self.assertIsNone(frames.push(packet(0)))
+        self.assertEqual(frames.push(packet(1, end=True)),
+                         b'$\x00\x00\r' + packet(0) + b'$\x00\x00\r' + packet(1, end=True))
+        self.assertIsNone(frames.push(packet(2, 43)))
+        with self.assertRaisesRegex(ConnectionError, 'sequence gap'):
+            frames.push(packet(4, 43, end=True))
+        frames = rtsp.RtpFrames()
+        self.assertIsNone(frames.push(packet(0)))
+        with self.assertRaisesRegex(ConnectionError, 'without a marker'):
+            frames.push(packet(1, 43))
+        frames = rtsp.RtpFrames()
+        frames.seq = 65535
+        self.assertIsNone(frames.push(packet(65535)))
+        self.assertIsNotNone(frames.push(packet(0, end=True)))
+
+    def test_encoder_requirements(self):
+        import rtsp
+        self.addCleanup(rtsp.ffmpeg_path.cache_clear)
+        with patch.dict(os.environ, LINE_FFMPEG='relative/ffmpeg'):
+            with self.assertRaisesRegex(FileNotFoundError, 'LINE_FFMPEG'):
+                rtsp.ffmpeg_path()
+        with patch.dict(os.environ, LINE_FFMPEG=sys.executable), \
+                patch.object(subprocess, 'check_output', return_value=b'libx264rgb'):
+            with self.assertRaisesRegex(RuntimeError, 'libx264'):
+                rtsp.check_encoder()
+
     def test_live_stream(self):
         token = str(uuid4())
         env = dict(os.environ, LINE_TOKEN=token)
@@ -50,9 +117,9 @@ class CameraTest(unittest.TestCase):
             'const controller=await serve(process.env.LINE_TOKEN,18967);'
             'process.on("SIGTERM",()=>controller.close());'], cwd=ROOT, env=env)
         self.addCleanup(terminate, control)
-        camera = subprocess.Popen([sys.executable, '-c', 'import video; video.main(18968,18969,18967)'],
-                                  cwd=ROOT, env=env)
-        self.addCleanup(terminate, camera)
+        camera = subprocess.Popen([sys.executable, '-B', __file__, '--camera'],
+                                  cwd=ROOT, env=dict(env, LINE_WATCH_STDIN='1'), stdin=subprocess.PIPE)
+        self.addCleanup(close_camera, camera)
         start = time.monotonic()
         while time.monotonic() - start < 45:
             self.assertIsNone(control.poll(), "test controller exited")
@@ -61,7 +128,7 @@ class CameraTest(unittest.TestCase):
             try:
                 status = json.loads(get("status"))
             except urllib.error.URLError as e:
-                if isinstance(e.reason, ConnectionRefusedError):
+                if isinstance(e.reason, (ConnectionRefusedError, TimeoutError)):
                     continue
                 raise
             if status["online"]:
@@ -78,7 +145,7 @@ class CameraTest(unittest.TestCase):
             request = urllib.request.Request('http://127.0.0.1:18967/commands',
                 data=json.dumps(dict(id=str(uuid4()), action=action)).encode(),
                 headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
-            with urllib.request.urlopen(request, timeout=2) as reply:
+            with LOCAL.open(request, timeout=2) as reply:
                 self.assertEqual(json.load(reply)['status'], 'executed')
 
         command('start')
@@ -88,8 +155,8 @@ class CameraTest(unittest.TestCase):
         self.assertLess(motion(1), 200, 'shuttle must stop')
         steady = json.loads(get("status"))["frames"]
         self.assertGreater(steady, status["frames"] + 8)
-        child = subprocess.check_output(["pgrep", "-P", str(camera.pid), "-x", "ffmpeg"])
-        os.kill(int(child.strip()), signal.SIGTERM)
+        camera.stdin.write(b'!')
+        camera.stdin.flush()
         offline = False
         for _ in range(100):
             time.sleep(.1)
@@ -107,7 +174,12 @@ class CameraTest(unittest.TestCase):
         terminate(control)
         time.sleep(2)
         self.assertFalse(json.loads(get('status'))['online'])
+        camera.stdin.close()
+        self.assertEqual(camera.wait(timeout=8), 0, 'camera must exit when launcher closes its pipe')
 
 
 if __name__ == '__main__':
-    unittest.main()
+    if sys.argv[1:] == ['--camera']:
+        camera_fixture()
+    else:
+        unittest.main()

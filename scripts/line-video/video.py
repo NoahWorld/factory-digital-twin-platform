@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import signal
 import socket
+import sys
 import tempfile
 import threading
 import time
@@ -87,12 +88,26 @@ def pull(frames, stop):
             stop.wait(1)
 
 
+def watch_stdin(stop):
+    # Node closes this private pipe on shutdown. Avoid buffered I/O locks at exit.
+    try:
+        while os.read(sys.stdin.fileno(), 4096):
+            pass
+    finally:
+        stop.set()
+
+
 def main(http_port=18868, camera_port=18869, control_port=18867):
     token = os.environ.pop('LINE_TOKEN', None)
     stop = threading.Event()
+    if os.environ.pop('LINE_WATCH_STDIN', None) == '1':
+        threading.Thread(target=watch_stdin, args=(stop,), daemon=True).start()
+    rtsp.check_encoder()  # Fail early, before rendering or opening the local ports.
     with tempfile.TemporaryDirectory(prefix='smt-camera-') as scratch:
         folder = Path(scratch)
-        frame = scene.pose_reader(folder, control_port, token)
+        frame = scene.pose_reader(folder, control_port, token, stop)
+        if stop.is_set():
+            return
         with socket.create_server((rtsp.HOST, camera_port)) as listener, ThreadingHTTPServer((rtsp.HOST, http_port), Preview) as http:
             http.frames = Frames(camera_port)
             signal.signal(signal.SIGTERM, lambda *_: stop.set())

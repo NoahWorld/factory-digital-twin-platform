@@ -1,10 +1,27 @@
 import { execFileSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { copyFileSync, existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pythonCommand } from '../line-demo/python.mjs';
 
-export const model = resolve(import.meta.dirname,'../../deploy/local/.local/line-demo/SMT-U2.glb');
+const override = process.env.LINE_MODEL;
+export const model = override ? resolve(override) : resolve(import.meta.dirname,'../../deploy/local/.local/line-demo/SMT-U2.glb');
+
+// Verify and upload the same private copy even if the local demo is restarted.
+export function prepareModel(directory, {generate = false} = {}) {
+  const path = join(directory, 'SMT-U2.glb');
+  if (!generate && (override || existsSync(model))) {
+    copyFileSync(model, path);
+  } else {
+    const generator = resolve(import.meta.dirname, '../plant-demo/local-c1/u2/generate.mjs');
+    execFileSync(process.execPath, [generator, path], {windowsHide:true, stdio:'pipe'});
+  }
+  return path;
+}
 
 export function loadFixture(path=model) {
-  return JSON.parse(execFileSync('python3',[resolve(import.meta.dirname,'mapping.py'),path],{encoding:'utf8',stdio:'pipe'}));
+  return JSON.parse(execFileSync(pythonCommand(), [resolve(import.meta.dirname,'mapping.py'), path], {
+    encoding:'utf8', stdio:'pipe', windowsHide:true, env:{...process.env, PYTHONUTF8:'1'}
+  }));
 }
 
 export function sample(curves,sequence,at,n,fixed=-1680) {
@@ -13,11 +30,11 @@ export function sample(curves,sequence,at,n,fixed=-1680) {
     ...Object.fromEntries(Object.entries(curves).map(([name,curve])=>[name,curve[sequence%120]]))};
 }
 
-const marker="renderSceneFrame();\n      frameCount++;";
+const marker=/renderSceneFrame\(\);\r?\n      frameCount\+\+;/;
 export const instrument={
  name:"c2-read-after-render",enforce:'pre',transform(code,id){
- if (!id.endsWith('/src/scene/scene-runtime.ts')) return;
- if (!code.includes(marker)) throw Error('render event missing');
+ if (!id.replaceAll('\\','/').endsWith('/src/scene/scene-runtime.ts')) return;
+ if (!marker.test(code)) throw Error('render event missing');
  const changed=code.replace(marker,'renderSceneFrame();\n      if(twinRuntime && window.c2Read)window.c2Read(twinRuntime, renderer.info.render.calls);\n      frameCount++;');
  return {code:changed,map:null};
  }};
