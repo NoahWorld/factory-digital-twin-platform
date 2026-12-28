@@ -915,6 +915,8 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
           <RoomAlarmStatusPanel rules={renderExtras.current.roomAlarms} statuses={roomStatuses} />
           {linkedCanvas ? <CanvasSurface
             document={linkedCanvas} editable={false} presentation="overlay"
+            dashboardScope={publicView ? "public" : "workspace"}
+            datasetMode={publicView ? "disabled" : "preview"}
             iotRuntimeNodes={linkedIotRuntime.nodes}
             runtimeSelection={selectedInstanceId ? { projectId, instanceId: selectedInstanceId } : null}
             selectedNodeId={null} selectedModelSceneNodePath={null}

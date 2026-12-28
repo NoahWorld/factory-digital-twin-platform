@@ -83,6 +83,13 @@ window.inspect=async()=>{
   delete boardOnly.snapshot.projects.scene;
   boardOnly.snapshot.projects.board.document.nodes=[];
   boardOnly.snapshot.resources=[];
+  const embedded=structuredClone(boardOnly);
+  embedded.snapshot.projects.board.document.nodes=["external","panel","project"].map(source=>
+    node("dashboard-embed",{source,target:source==="external" ? "https://example.invalid/private" : "private-record",
+      refreshSeconds:60,interactive:true,allowFullscreen:true}));
+  const cleaned=portableVersion(embedded).snapshot.projects.board.document.nodes;
+  if(cleaned.length!==3 || cleaned.some(n=>n.props.target!=="" || n.props.refreshSeconds || n.props.interactive || n.props.allowFullscreen))
+    throw Error("Offline boards must strip private references and disable online controls");
   const productFile=await createOfflinePackage(boardOnly,()=>{});
   const productOnly=await openOfflinePackage(productFile,()=>{});
   const productModel=productOnly.resources.get(model);

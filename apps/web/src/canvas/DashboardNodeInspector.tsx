@@ -1,3 +1,4 @@
+import { datasetBinding } from "../datasets/projection";
 import { Select } from "../components/Select";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -201,10 +202,10 @@ export function DashboardNodeInspector({
           <label><span>列数</span><input disabled={!editable} max={6} min={1} onChange={(event) => setField("columns", event.target.value === "" ? "" : Number(event.target.value))} type="number" value={inputValue(draft.columns)} /></label>
         ) : null}
 
-        <label className="inspector-check-row">
+        {!datasetBinding(node) && <label className="inspector-check-row">
           <input checked={draft.sample === true} disabled={!editable} onChange={(event) => setField("sample", event.target.checked)} type="checkbox" />
           <span>标记为示例数据</span>
-        </label>
+        </label>}
       </section>
 
       {itemLimit > 0 ? (
@@ -258,7 +259,7 @@ export function DashboardNodeInspector({
         </section>
       ) : null}
 
-      {nodeType === "data-table" ? (
+      {nodeType === "data-table" && !datasetBinding(node) ? (
         <section className="inspector-section inspector-data-section">
           <div className="inspector-section-title"><strong>表格列</strong><span>{columns.length}/8</span></div>
           <div className="dashboard-table-column-editor">
@@ -297,7 +298,7 @@ export function DashboardNodeInspector({
         {!validation.ok ? <p className="inspector-validation-error" role="alert">{validation.message}</p> : null}
       </section>
 
-      <div className="inspector-note"><strong>数据边界</strong><p>模板只提供明确标识的示例值。接入实时数据后取消“示例数据”标记，并通过数据绑定 ID 关联标准指标。</p></div>
+      {!datasetBinding(node) && <div className="inspector-note"><strong>数据边界</strong><p>模板只提供明确标识的示例值。接入实时数据后取消“示例数据”标记，并通过数据绑定 ID 关联标准指标。</p></div>}
     </aside>
   );
 }

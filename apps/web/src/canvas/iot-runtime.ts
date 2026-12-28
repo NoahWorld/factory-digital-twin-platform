@@ -12,7 +12,7 @@ export type IotRuntimeState = {
   values: Record<string, IotPointValue>;
 };
 export const initialIotRuntimeState = (): IotRuntimeState => ({ sessionId: null, status: "connecting", retryCount: 0, error: null, values: Object.create(null) });
-export type IotRuntimeNode = { temperature?: number | null; node: CanvasNode; unavailable: string | null; stateColor?: string; stateLabel?: string; visible?: boolean };
+export type IotRuntimeNode = { sample?: IotPointValue; temperature?: number | null; node: CanvasNode; unavailable: string | null; stateColor?: string; stateLabel?: string; visible?: boolean };
 
 /** Source and origin are checked before parsing or accepting a new session. */
 export const isTrustedIotEvent = (event: { source: unknown; origin: string }, parent: unknown, origin: string) => event.source === parent && event.origin === origin;

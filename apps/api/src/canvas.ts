@@ -3,8 +3,10 @@ export { type ShapeProps } from "../../../shared/canvas-primitives";
 import { isOpeningTitle, isCanvasIntro, type CanvasIntro } from "../../../shared/canvas-intro";
 import { findBuiltinModel } from "../../../shared/builtin-models";
 import { findBuiltinImage } from "../../../shared/builtin-images";
+import { COMPONENT_FUNCTION_LIMIT } from "../../../shared/component-function";
 import { parseCanvasNodeInteraction, type CanvasNodeInteraction } from "../../../shared/twin-actions";
 import { parseIotBinding, type IotBinding } from "../../../shared/iot-embed";
+import { parseDashboardEmbedProps, type DashboardEmbedProps } from "../../../shared/dashboard-embed";
 import { parsePipeProps, parseStateBinding, type PipeProps, type StateBinding } from "../../../shared/process-control";
 import { validateTwinActionReferences } from "./twin-action-references";
 import { parseModelPresentation, type ModelPresentation } from "../../../shared/model-presentation";
@@ -72,6 +74,7 @@ export type CanvasNodeType =
   | ShapeNodeType
   | DecorationNodeType
   | PanelFrameNodeType
+  | "dashboard-embed"
   | DashboardNodeType
   | BasicNodeType
   | Model3DNodeType
@@ -401,6 +404,7 @@ export type AssetDetailProps = {
 };
 
 export type CanvasNode = {
+  componentFunction?: import("../../../shared/component-function").ComponentFunction;
   interaction?: CanvasNodeInteraction;
   iotBinding?: IotBinding;
   stateBinding?: StateBinding;
@@ -411,7 +415,7 @@ export type CanvasNode = {
   width: number;
   height: number;
   zIndex: number;
-  props: ChartProps | ShapeProps | DecorationProps | PanelFrameProps | DashboardProps | BasicProps | Model3DProps | Scene3DProps | AssetDetailProps | OrnamentProps | WidgetProps | MachineProps | PipeProps;
+  props: ChartProps | ShapeProps | DecorationProps | PanelFrameProps | DashboardEmbedProps | DashboardProps | BasicProps | Model3DProps | Scene3DProps | AssetDetailProps | OrnamentProps | WidgetProps | MachineProps | PipeProps;
   resourceRefs: string[];
   dataBindingRefs: string[];
 };
@@ -522,6 +526,7 @@ const minimumNodeSizes: Record<CanvasNodeType, { width: number; height: number }
   "card-background": { width: 160, height: 100 },
   "icon-background": { width: 64, height: 64 },
   "panel-frame": { width: 260, height: 180 },
+  "dashboard-embed": { width: 260, height: 160 },
   "metric-card": { width: 200, height: 120 },
   "radial-gauge": { width: 240, height: 220 },
   "progress-list": { width: 280, height: 220 },
@@ -1001,6 +1006,7 @@ const isCanvasNodeType = (value: unknown): value is CanvasNodeType =>
   value === "circle" ||
   isDecorationNodeType(value) ||
   isPanelFrameNodeType(value) ||
+  value === "dashboard-embed" ||
   isDashboardNodeType(value) ||
   isBasicNodeType(value) ||
   isModel3DNodeType(value) ||
@@ -1020,6 +1026,10 @@ const validateNode = (value: unknown): CanvasNode => {
 
   if (type === "process-pipe") {
     const parsed = parsePipeProps(props);
+    if (!parsed.ok) throw new AppError(400, "invalid_canvas_node", parsed.message);
+    validatedProps = parsed.value;
+  } else if (type === "dashboard-embed") {
+    const parsed = parseDashboardEmbedProps(props);
     if (!parsed.ok) throw new AppError(400, "invalid_canvas_node", parsed.message);
     validatedProps = parsed.value;
   } else if (isWidgetType(type)) {
@@ -1483,7 +1493,7 @@ const validateNode = (value: unknown): CanvasNode => {
   if (isWidgetType(type) && (resourceRefs.length || dataBindingRefs.length)) {
     invalid("invalid_canvas_node", "This widget uses embedded table rows only.");
   }
-  if ((isMachineType(type) || isPathShape(type) || type === "process-pipe" || isOrnamentNodeType(type) || isAnimatedDecorationNodeType(type)) && (resourceRefs.length > 0 || dataBindingRefs.length > 0)) {
+  if ((isMachineType(type) || isPathShape(type) || type === "process-pipe" || type === "dashboard-embed" || isOrnamentNodeType(type) || isAnimatedDecorationNodeType(type)) && (resourceRefs.length > 0 || dataBindingRefs.length > 0)) {
     invalid("invalid_canvas_node", "These components do not accept external resources or data bindings.");
   }
   if ((isScene3DNodeType(type) || isAssetDetailNodeType(type)) && (resourceRefs.length > 0 || dataBindingRefs.length > 0)) {
@@ -1548,6 +1558,17 @@ const validateNode = (value: unknown): CanvasNode => {
     const binding = parseIotBinding(node.iotBinding, type);
     if (!binding.ok) invalid("invalid_canvas_iot_binding", `Node ${validated.id}: ${binding.message}`);
     if (binding.ok) validated.iotBinding = binding.value;
+  }
+  if (Object.hasOwn(node, "componentFunction")) {
+    const fn = requireObject(node.componentFunction, "node.componentFunction");
+    if (Object.keys(fn).some(key => key !== "code" && key !== "sourceId")) {
+      invalid("invalid_canvas_function", "Unexpected component function field.");
+    }
+    const code = requireString(fn.code, "componentFunction.code", COMPONENT_FUNCTION_LIMIT);
+    if (!code.trim()) invalid("invalid_canvas_function", "Function body cannot be blank.");
+    validated.componentFunction = Object.hasOwn(fn, "sourceId")
+      ? { code, sourceId: requireIdentifier(fn.sourceId, "componentFunction.sourceId") }
+      : { code };
   }
   if (Object.hasOwn(node, "stateBinding")) {
     const binding = parseStateBinding(node.stateBinding);
@@ -1662,6 +1683,9 @@ export const applyCanvasPatch = async (
   user: AuthenticatedUser,
   patch: CanvasPatch,
 ): Promise<CanvasDocument> => {
+  if (patch.upsertNodes.some(node => node.componentFunction)) {
+    throw new AppError(501, "canvas_function_not_supported", "Component functions require the current Java backend.");
+  }
   if (patch.upsertNodes.some(node => isMachineType(node.type))) {
     throw new AppError(501, "canvas_machine_not_supported", "Industrial machines require the current Java backend.");
   }

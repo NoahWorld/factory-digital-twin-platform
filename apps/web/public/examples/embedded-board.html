@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>质量检验看板 · 嵌入示例</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin:0; font-family:system-ui,"Microsoft YaHei",sans-serif; font-variant-numeric:tabular-nums;
+    color:#e7f6ff; background:#08182a; color-scheme:dark }
+  main { padding: 4vmin 5vmin; display:grid; grid-template-rows:auto auto minmax(200px,1fr); gap:4vmin; min-height:100vh; height:100svh }
+  header, nav, .legend { display:flex; align-items:center; gap:1.4vmin }
+  header { justify-content:space-between; flex-wrap:wrap }
+  h1 { font-size:4vmin; margin:0; font-weight:650; letter-spacing:.05em }
+  small { color:#60dcca; font-size:max(12px,2.3vmin); letter-spacing:.08em }
+  button { font:inherit; font-size:max(14px,2.8vmin); padding:1.1vmin 3vmin; background:transparent; border:1px solid #345169; border-radius:1vmin; color:#b8d1e9; cursor:pointer }
+  button[aria-pressed=true] { color:#051c2b; background:#66d7fa; border-color:#66d7fa; font-weight:600 }
+  dl { display:grid; grid-template-columns:repeat(3,1fr); margin:0 }
+  dl div { padding-left:4vmin; border-left:1px solid #2d435a }
+  dl div:first-child { padding-left:0; border:none }
+  dt, .legend { font-size:max(13px,3vmin); color:#a3bed2 }
+  dd { margin:.6vmin 0 0; font-size:8vmin; font-weight:600; line-height:1.3 }
+  dl div:nth-child(2) dd { color:#52e5c8 }
+  section { padding:3vmin; border:1px solid #244460; border-radius:2vmin; background:linear-gradient(135deg,#112e45,#0b2036); display:flex; flex-direction:column; gap:3vmin }
+  .legend { justify-content:space-between }
+  .legend span { font-size:max(12px,2.2vmin) }
+  #plot { display:flex; gap:3%; justify-content:space-around; flex:1; background:repeating-linear-gradient(to top,#33546a75 0 1px,transparent 1px 25%); margin:0 0 4vmin; }
+  #plot div { position:relative; width:7%; align-self:end; background:linear-gradient(#6adefc,#337ce0); border-radius:.8vmin .8vmin 0 0 }
+  #plot div:last-child { background:linear-gradient(#7cf5cc,#118d87) }
+  #plot span, #plot b { position:absolute; left:50%; transform:translateX(-50%); font-size:max(11px,2.4vmin); white-space:nowrap }
+  #plot span { top:calc(100% + .6vmin); color:#a3bed2 }
+  #plot b { bottom:calc(100% + .5vmin); font-weight:500 }
+  @media(max-width:540px){main{height:auto;grid-template-rows:auto auto 50vh}header{gap:10px}h1{font-size:20px}dd{font-size:6vw}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><small>SMT &nbsp; / &nbsp; 模拟数据</small><h1>在线质量检验</h1></div>
+    <nav aria-label="班次"><button type="button">白班</button><button type="button">夜班</button></nav>
+  </header>
+  <dl aria-live="polite">
+    <div><dt>检验总数</dt><dd></dd></div>
+    <div><dt>一次通过率</dt><dd></dd></div>
+    <div><dt>待复检</dt><dd></dd></div>
+  </dl>
+  <section>
+    <div class="legend">每小时检验量<span>单位　件</span></div>
+    <div id="plot"></div>
+  </section>
+</main>
+<script>
+  const shifts = [
+    {start:8, counts:[104,122,113,131,98,127,132,125], recheck:12},
+    {start:20, counts:[98,112,126,117,94,103,115,119], recheck:19}
+  ];
+  const buttons = Array.from(document.querySelectorAll("button"));
+  function show(index) {
+    buttons.forEach((button,i)=>button.setAttribute("aria-pressed",String(i===index)));
+    const {start,counts,recheck} = shifts[index];
+    const total = counts.reduce((n,v)=>n+v,0);
+    const stats = [total, (100*(total-recheck)/total).toFixed(2)+"%", recheck];
+    document.querySelectorAll("dd").forEach((node,i)=>{node.textContent=stats[i]});
+    document.querySelector("#plot").replaceChildren(...counts.map((n,i)=>{
+      const bar = document.createElement("div"), label = document.createElement("span"), value = document.createElement("b");
+      label.textContent = String((start+i)%24).padStart(2,"0")+":00";
+      value.textContent = n;
+      bar.style.height = (n/170*100)+"%";
+      bar.append(label,value);
+      return bar;
+    }));
+  }
+  buttons.forEach((button,i)=>button.addEventListener("click",()=>show(i)));
+  show(0);
+</script>
+</body>
+</html>

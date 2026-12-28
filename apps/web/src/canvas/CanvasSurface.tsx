@@ -1,7 +1,11 @@
 import { useCanvasIntro } from "./CanvasIntro";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
+import { useComponentFunctions } from "./useComponentFunctions";
 import { BasicNode } from "./BasicNode";
 import { ProcessPipe } from "./ProcessPipe";
+import { useDatasetRuntime } from "../datasets/useDatasetRuntime";
+import type { DatasetDisplay } from "../datasets/projection";
+import "../datasets/binding.css";
 import { IotPointUnavailable } from "./IotPointUnavailable";
 import type { IotRuntimeNode } from "./iot-runtime";
 import "./iot-embed.css";
@@ -12,6 +16,7 @@ import { EmbeddedSceneNode, type EmbeddedSceneRuntimeSelection } from "./Embedde
 import { buildSnapTargets, resizeCanvasNode, snapNodePosition, type ResizeDirection, type SnapTargets, type SnappedPosition } from "./geometry";
 import { Model3DNode } from "./Model3DNode";
 import type { ModelSceneSnapshot } from "./model-scene";
+import { DashboardEmbedNode, type DashboardScope } from "./DashboardEmbedNode";
 import { PanelFrameNode } from "./PanelFrameNode";
 import { RuntimeAssetDetailNode } from "./RuntimeAssetDetailNode";
 import { ShapeNode } from "./ShapeNode";
@@ -56,6 +61,8 @@ type ActiveResize = {
 type ActiveInteraction = ActiveDrag | ActiveResize;
 
 type CanvasNodeViewProps = {
+  dashboardScope: DashboardScope;
+  dataset?: DatasetDisplay;
   stateColor?: string;
   stateLabel?: string;
   iotUnavailable?: string | null;
@@ -102,7 +109,7 @@ const hasGeometryChanged = (previous: CanvasNode, next: CanvasNode) => (
 
 const ignoreEmbeddedSceneSelection = () => undefined;
 
-const CanvasNodeView = memo(function CanvasNodeView({ stateColor, stateLabel, iotUnavailable, editable, overlay, previewMode, runtimeControlsEnabled, embeddedSceneSelection, modelInteractionEnabled, node, onEmbeddedSceneSelectionChange, onEmbeddedSceneActions, onNodeActions, modelFocusRequest, onModelSceneChange, onModelSceneNodeSelect, projectId, renderZIndex, runtimeAppearanceOverrides, runtimeAsset, runtimeAssetConnection, runtimeAssetError, runtimeAssetLoading, selected, runtimeModelSelected, selectedModelSceneNodePath, onPointerDown, onResizePointerDown }: CanvasNodeViewProps) {
+const CanvasNodeView = memo(function CanvasNodeView({ dashboardScope, dataset, stateColor, stateLabel, iotUnavailable, editable, overlay, previewMode, runtimeControlsEnabled, embeddedSceneSelection, modelInteractionEnabled, node, onEmbeddedSceneSelectionChange, onEmbeddedSceneActions, onNodeActions, modelFocusRequest, onModelSceneChange, onModelSceneNodeSelect, projectId, renderZIndex, runtimeAppearanceOverrides, runtimeAsset, runtimeAssetConnection, runtimeAssetError, runtimeAssetLoading, selected, runtimeModelSelected, selectedModelSceneNodePath, onPointerDown, onResizePointerDown }: CanvasNodeViewProps) {
   const actionable = previewMode && runtimeControlsEnabled && !editable && (node.interaction?.clickActions.length ?? 0) > 0 && node.props.disabled !== true;
   const keyboardAction = actionable && !runtimeControlNodeTypes.has(node.type);
   return (
@@ -113,7 +120,7 @@ const CanvasNodeView = memo(function CanvasNodeView({ stateColor, stateLabel, io
       data-runtime-interactive={runtimeNodeCapturesPointer(node) || undefined}
       onClickCapture={actionable ? (event) => {
         // Portal menus belong to their control, not to the node's click action.
-        if (event.currentTarget.contains(event.target as Node)) onNodeActions?.(node);
+        if (event.currentTarget.contains(event.target as Node) && !(event.target as Element).closest?.("[data-embed-actions]")) onNodeActions?.(node);
       } : undefined}
       onKeyDown={keyboardAction ? (event) => {
         if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
@@ -126,14 +133,18 @@ const CanvasNodeView = memo(function CanvasNodeView({ stateColor, stateLabel, io
       tabIndex={keyboardAction ? 0 : undefined}
       style={{ height: node.height, transform: `translate3d(${node.x}px, ${node.y}px, 0)`, width: node.width, zIndex: renderZIndex, pointerEvents: overlay ? runtimeNodeCapturesPointer(node) ? "auto" : "none" : undefined, cursor: actionable ? "pointer" : undefined }}
     >
-      {iotUnavailable ? <IotPointUnavailable node={node} message={iotUnavailable} /> : isWidgetType(node.type) ? <WidgetNode node={node} interactive={previewMode && runtimeControlsEnabled && !editable} /> : isMachineType(node.type) ? <MachineNode node={node} live={previewMode && runtimeControlsEnabled && !!node.iotBinding} still={previewMode && !runtimeControlsEnabled} /> : isOrnamentNodeType(node.type) ? <OrnamentNode node={node} /> : isShapeNodeType(node.type)
+      {dataset?.message ? <IotPointUnavailable node={node} message={dataset.message} /> : iotUnavailable ? <IotPointUnavailable node={node} message={iotUnavailable} /> : isWidgetType(node.type) ? <WidgetNode node={node} interactive={previewMode && runtimeControlsEnabled && !editable} /> : isMachineType(node.type) ? <MachineNode node={node} live={previewMode && runtimeControlsEnabled && !!node.iotBinding} still={previewMode && !runtimeControlsEnabled} /> : isOrnamentNodeType(node.type) ? <OrnamentNode node={node} /> : isShapeNodeType(node.type)
         ? <ShapeNode node={node} />
         : isDecorationNodeType(node.type)
           ? <DecorationNode node={node} />
+          : node.type === "dashboard-embed"
+            ? <DashboardEmbedNode node={node} projectId={projectId} scope={dashboardScope}
+                running={previewMode && runtimeControlsEnabled && !editable}
+                connection={runtimeAssetConnection} />
           : isPanelFrameNodeType(node.type)
             ? <PanelFrameNode node={node} />
           : isDashboardNodeType(node.type)
-            ? <DashboardNode node={node} />
+            ? <DashboardNode node={dataset?.node ?? node} />
           : isBasicNodeType(node.type)
             ? <BasicNode editable={editable || !previewMode || !runtimeControlsEnabled} node={node} projectId={projectId} runtimeModelSelected={runtimeModelSelected} />
           : isScene3DNodeType(node.type)
@@ -174,7 +185,8 @@ const CanvasNodeView = memo(function CanvasNodeView({ stateColor, stateLabel, io
                   selectedSceneNodePath={selectedModelSceneNodePath}
                 />
               )
-            : <ChartNode node={node} />}
+            : <ChartNode node={dataset?.node ?? node} />}
+      {dataset?.note && <span className="dataset-limit-note">{dataset.note}</span>}
       {stateLabel ? <span className="process-state-badge" style={{ borderColor: stateColor }}>{stateLabel}</span> : null}
       {editable && selected ? resizeHandles.map(({ direction, label }) => (
         <button
@@ -190,6 +202,10 @@ const CanvasNodeView = memo(function CanvasNodeView({ stateColor, stateLabel, io
 });
 
 type CanvasSurfaceProps = {
+  dashboardScope?: DashboardScope;
+  datasetMode?: "disabled" | "edit" | "preview";
+  datasetGeneration?: number;
+  functionSourcesEnabled?: boolean;
   introReplay?: number;
   introProjectName?: string;
   iotRuntimeNodes?: Record<string, IotRuntimeNode>;
@@ -232,7 +248,7 @@ const isCanvasBackdropNode = (node: CanvasNode, document: CanvasDocument) => (
 
 const defaultVisibility: Record<string, boolean> = {};
 
-export function CanvasSurface({ introProjectName, introReplay = 0, iotRuntimeNodes = {}, children, document, editable, previewMode = !editable, presentation = "canvas", runtimeControlsEnabled = true, runtimeSelection = null, embeddedSceneSelection = null, modelInteractionEnabled = false, selectedNodeId, selectedModelSceneNodePath, onCreateNode, onEmbeddedSceneSelectionChange = ignoreEmbeddedSceneSelection, onEmbeddedSceneActions, onNodeActions, modelFocusRequest, onModelSceneChange, onModelSceneNodeSelect, onNodeChange, onSelectNode, runtimeAppearanceOverrides = {}, runtimeNodeVisibility = defaultVisibility, runtimeTextOverrides = {}, runtimeAsset = null, runtimeAssetConnection, runtimeAssetError = null, runtimeAssetLoading = false }: CanvasSurfaceProps) {
+export function CanvasSurface({ dashboardScope = "static", datasetMode = "disabled", datasetGeneration, functionSourcesEnabled = false, introProjectName, introReplay = 0, iotRuntimeNodes = {}, children, document, editable, previewMode = !editable, presentation = "canvas", runtimeControlsEnabled = true, runtimeSelection = null, embeddedSceneSelection = null, modelInteractionEnabled = false, selectedNodeId, selectedModelSceneNodePath, onCreateNode, onEmbeddedSceneSelectionChange = ignoreEmbeddedSceneSelection, onEmbeddedSceneActions, onNodeActions, modelFocusRequest, onModelSceneChange, onModelSceneNodeSelect, onNodeChange, onSelectNode, runtimeAppearanceOverrides = {}, runtimeNodeVisibility = defaultVisibility, runtimeTextOverrides = {}, runtimeAsset = null, runtimeAssetConnection, runtimeAssetError = null, runtimeAssetLoading = false }: CanvasSurfaceProps) {
   const overlay = presentation === "overlay";
   const fitViewport = presentation === "viewport";
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -250,6 +266,12 @@ export function CanvasSurface({ introProjectName, introReplay = 0, iotRuntimeNod
   const visibleNodes = useMemo(() => document.nodes.filter(node =>
     (!overlay || isOverlayNode(node)) && (!previewMode || isRuntimeNodeVisible(node, runtimeNodeVisibility))),
   [document.nodes, overlay, previewMode, runtimeNodeVisibility]);
+  const datasetDisplay = useDatasetRuntime(visibleNodes, document.projectId, datasetMode, datasetGeneration);
+  const functions = useComponentFunctions(visibleNodes, document.projectId, previewMode && runtimeControlsEnabled && !editable,
+    functionSourcesEnabled && dashboardScope === "workspace" && datasetMode === "preview", datasetDisplay, iotRuntimeNodes);
+  const pipeDocument = functions.size
+    ? { ...document, nodes: document.nodes.map(n => functions.get(n.id)?.node ?? n) }
+    : document;
   const pipeErrors = previewMode ? document.nodes.filter(node => node.type === "process-pipe" && (!overlay || isOverlayNode(node)) && isRuntimeNodeVisible(node, runtimeNodeVisibility) && iotRuntimeNodes[node.id]?.unavailable).map(node => ({ id: node.id, label: String(node.props.label), message: iotRuntimeNodes[node.id].unavailable })) : [];
   const hasPipeErrors = pipeErrors.length > 0;
   const surfaceStyle = {
@@ -457,15 +479,20 @@ export function CanvasSurface({ introProjectName, introReplay = 0, iotRuntimeNod
           <WidgetSession nodes={visibleNodes} sessionId={document.projectId + (previewMode && runtimeControlsEnabled && !editable ? "/run" : "/edit")}>
           {visibleNodes.map((sourceNode) => {
             const iotNode = previewMode && Object.prototype.hasOwnProperty.call(iotRuntimeNodes, sourceNode.id) ? iotRuntimeNodes[sourceNode.id] : undefined;
-            const node = iotNode ? iotNode.node : previewMode ? projectRuntimeNode(sourceNode, runtimeTextOverrides) : sourceNode;
-            if (iotNode?.visible === false) return null;
-            if (node.type === "process-pipe") return <ProcessPipe temperature={iotNode?.temperature} key={node.id} node={node} document={movingNode ? { ...document, nodes: document.nodes.map(n => n.id === movingNode.id ? movingNode : n) } : document} editable={editable} selected={node.id === selectedNodeId} onSelect={() => onSelectNode(node.id)} onChange={onNodeChange} error={iotNode?.unavailable} stateLabel={iotNode?.stateLabel} />;
+            const output = functions.get(sourceNode.id);
+            const dataset = datasetDisplay.get(sourceNode.id);
+            const current = output?.node ?? iotNode?.node ?? sourceNode;
+            const node = previewMode && !iotNode ? projectRuntimeNode(current, runtimeTextOverrides) : current;
+            if (!output?.error && (iotNode?.visible === false || output?.visible === false)) return null;
+            if (node.type === "process-pipe") return <ProcessPipe temperature={iotNode?.temperature} key={node.id} node={node} document={movingNode ? { ...document, nodes: document.nodes.map(n => n.id === movingNode.id ? movingNode : n) } : pipeDocument} editable={editable} selected={node.id === selectedNodeId} onSelect={() => onSelectNode(node.id)} onChange={onNodeChange} error={output?.error ?? iotNode?.unavailable} stateLabel={iotNode?.stateLabel} />;
             return (
             <CanvasNodeView
+              dashboardScope={dashboardScope}
+              dataset={output && dataset?.node ? { ...dataset, node } : dataset}
               stateColor={iotNode?.stateColor}
               stateLabel={iotNode?.stateLabel}
-              iotUnavailable={previewMode && runtimeControlsEnabled && !iotNode && sourceNode.iotBinding && isMachineType(sourceNode.type)
-                ? "等待 IoT 连接" : iotNode?.unavailable}
+              iotUnavailable={output?.error ?? (previewMode && runtimeControlsEnabled && !iotNode && sourceNode.iotBinding && isMachineType(sourceNode.type)
+                ? "等待 IoT 连接" : iotNode?.unavailable)}
               editable={editable}
               previewMode={previewMode}
               overlay={overlay}

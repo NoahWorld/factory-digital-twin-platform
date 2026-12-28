@@ -3,12 +3,35 @@ import test from 'node:test';
 import { validateCanvasPatch, applyCanvasPatch } from '../src/canvas';
 import { validateStandaloneScenePatch, applyStandaloneScenePatch } from '../src/standalone-scenes';
 import { renderProjectCoverSvg } from '../src/project-covers';
+import { dashboardEmbedDefaults } from '../../../shared/dashboard-embed';
 import { createPipeProps } from '../../../shared/process-control';
 import { createFluidDefinition } from '../../../shared/fluids';
 
 const binding = (type = 'number') => ({ pointKey: '生产线 温度', valueType: type, staleAfterSeconds: 30, states: [{ label: '运行', operator: 'eq', value: type === 'number' ? 1 : type === 'boolean' ? true : 'run', color: '#00ff88', visible: true, flowing: true, direction: 'forward', speed: 1 }] });
 const pipe = () => ({ id: 'water', type: 'process-pipe', x: 0, y: 0, width: 1, height: 1, zIndex: 0, props: createPipeProps(100, 100), resourceRefs: [], dataBindingRefs: [], stateBinding: binding() });
 const patch = node => ({ expectedRevision: 0, upsertNodes: [node], deleteNodeIds: [] });
+
+test('embedded boards preserve the configured reference and reject unsafe or unrelated inputs', () => {
+  const board = (source, target, overrides = {}) => ({
+    id: 'dashboard', type: 'dashboard-embed', x: 0, y: 0, width: 260, height: 160, zIndex: 0,
+    resourceRefs: [], dataBindingRefs: [], props: { ...dashboardEmbedDefaults, source, target, ...overrides },
+  });
+  for (const node of [
+    board('project', ''), board('panel', 'assembly-1'), board('project', 'p_2'),
+    board('external', 'https://example.test/看板?area=1#/week', {fit:'cover',refreshSeconds:10}),
+  ]) assert.deepEqual(validateCanvasPatch(patch(node)).upsertNodes, [node]);
+  const embed = board('external', 'https://example.test/private', { title: '<A&B>' });
+  const cover = renderProjectCoverSvg({ width: 1920, height: 1080, theme: { panelRadius: 0, backgroundPattern: 'none' }, nodes: [embed] });
+  assert.match(cover, /&lt;A&amp;B&gt;/);
+  assert.doesNotMatch(cover, /example\.test|<iframe|<A&B>/);
+  for (const node of [
+    board('project', '../p'), board('panel', 'https://example.test'), board('external', 'javascript:alert(1)'),
+    board('external', 'https://user:pass@example.test'), board('external', '//host/'),
+    board('panel', 'p', {refreshSeconds:9}), board('panel', 'p', {viewportHeight:179}),
+    board('panel', 'p', {extra:true}), { ...board('project', ''), width:259 },
+    { ...board('panel', ''), dataBindingRefs:['bad'] }, { ...board('panel', ''), resourceRefs:['bad'] },
+  ]) assert.throws(() => validateCanvasPatch(patch(node)), error => error.status === 400);
+});
 
 test('authoring contract preserves process pipes and generic point state rules exactly', () => {
   const node = pipe();

@@ -157,6 +157,23 @@ const server = createServer(async (request, response) => {
       return;
     }
 
+    if (request.method === "GET" && url.pathname === "/factory/stations") {
+      if (device.outage) {
+        responseStatus = 503;
+        writeJson(response, responseStatus, { code: "simulated_outage" });
+        return;
+      }
+      const { devices, timestamp } = factorySnapshot();
+      const items = Object.entries(devices)
+        .filter(([, asset]) => typeof asset.outputCount === "number")
+        .map(([station, asset]) => ({
+          station, qty: asset.outputCount, active: asset.status === "running", temperature: asset.temperature,
+        }));
+      responseStatus = 200;
+      writeJson(response, responseStatus, { timestamp, simulation: true, items });
+      return;
+    }
+
     if (request.method === "GET" && url.pathname === "/factory/demo-workshop") {
       responseStatus = 200;
       writeJson(response, responseStatus, factorySnapshot());
@@ -253,6 +270,7 @@ server.listen(port, HOST, () => {
     deviceUrl: `http://${HOST}:${port}/device/DEVICE-001`,
     event: "mock_device_server_started",
     factoryDemoUrl: `http://${HOST}:${port}/factory/demo-workshop`,
+    datasetUrl: `http://${HOST}:${port}/factory/stations`,
     host: HOST,
     port,
   }));

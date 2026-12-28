@@ -1,6 +1,7 @@
 import { findBuiltinImage } from "../../../../shared/builtin-images";
 import { findBuiltinModel } from "../../../../shared/builtin-models";
 import { isCanvasIntro, isOpeningTitle } from "../../../../shared/canvas-intro";
+import { parseDashboardEmbedProps } from "../../../../shared/dashboard-embed";
 import { isOrnamentNodeType, parseOrnamentProps } from "../../../../shared/canvas-ornaments";
 import { parseFluids } from "../../../../shared/fluids";
 import { isMachineType, parseMachineProps } from "../../../../shared/industrial/registry";
@@ -73,6 +74,7 @@ function validProperties({ type, props }: CanvasNode) {
   if (isDashboardNodeType(type)) return parseDashboardProps(type, props).ok;
   if (isBasicNodeType(type)) return parseBasicProps(type, props).ok;
   if (type === "model-3d") return parseModel3DProps(props).ok;
+  if (type === "dashboard-embed") return parseDashboardEmbedProps(props).ok;
   if (type === "panel-frame") return parsePanelFrameProps(props).ok;
   if (type === "scene-3d") return parseScene3DProps(props).ok;
   if (type === "asset-detail") return parseAssetDetailProps(props).ok;
@@ -93,9 +95,19 @@ function portableNode(node: CanvasNode): CanvasNode {
     delete props.openInNewTab;
     Object.assign(props, { scrollMode: "none", scrollDuration: 10 });
   }
+  if (type === "dashboard-embed") {
+    check(parseDashboardEmbedProps(props).ok, "看板嵌入配置无效");
+    props.target = "";
+    props.refreshSeconds = 0;
+    props.interactive = false;
+    props.allowFullscreen = false;
+  }
   if (type === "button") props.href = "";
   check(!props.href);
-  const copy = { id, type, props, x, y, width, height, zIndex, resourceRefs, interaction, iotBinding, stateBinding, dataBindingRefs: [] };
+  // Preserve the disconnected state without exporting dataset IDs, fields or sampled values.
+  const disconnected = Array.isArray(node.dataBindingRefs) && node.dataBindingRefs.some(ref => typeof ref === "string" && ref.startsWith("dataset:"));
+  const copy = { id, type, props, x, y, width, height, zIndex, resourceRefs, interaction, iotBinding, stateBinding,
+    dataBindingRefs: disconnected ? ["dataset:offline"] : [] };
   check(validProperties(copy), "部分组件属性不兼容，请在当前版本中保存并重新发布。");
   check(interaction === undefined || parseCanvasNodeInteraction(interaction).ok);
   check(iotBinding === undefined || parseIotBinding(iotBinding, type).ok);

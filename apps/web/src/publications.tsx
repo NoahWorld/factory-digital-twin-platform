@@ -252,7 +252,7 @@ export function PublicationRunPage({ projectId, versionId, offline }: {
         <div><span>发布运行版本</span><strong>{root.project.name} · {response.version.title}</strong></div>
         <a className="secondary-button compact-button" href={isCanvas ? `#/projects/${encodeURIComponent(projectId)}/canvas` : `#/projects/${encodeURIComponent(projectId)}/scene`}>编辑草稿</a>
       </header>}
-      {isCanvas && canvas ? <CanvasSurface introProjectName={root.project.name}
+      {isCanvas && canvas ? <CanvasSurface dashboardScope={offline ? "offline" : "published"} introProjectName={root.project.name}
         document={canvas} editable={false} presentation={offline ? "viewport" : "canvas"} modelInteractionEnabled runtimeControlsEnabled
         iotRuntimeNodes={iotRuntime.nodes}
         selectedNodeId={null} selectedModelSceneNodePath={null}
@@ -288,7 +288,7 @@ export function PublicationRunPage({ projectId, versionId, offline }: {
           onSceneNodeSelect: ignore, projectId, runtimeControlsEnabled: false,
           selectedModelInstanceId: selectedInstanceId, selectedSceneNodePath: null,
           modelFocusRequest: focus?.projectId === projectId ? focus : null }} />
-        {canvas ? <CanvasSurface document={canvas} editable={false} presentation="overlay"
+        {canvas ? <CanvasSurface dashboardScope={offline ? "offline" : "published"} document={canvas} editable={false} presentation="overlay"
           iotRuntimeNodes={iotRuntime.nodes}
           runtimeSelection={selectedInstanceId ? { projectId, instanceId: selectedInstanceId } : null}
           selectedNodeId={null} selectedModelSceneNodePath={null}

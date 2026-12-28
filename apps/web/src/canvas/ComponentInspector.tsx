@@ -1,5 +1,7 @@
 import { diagramPaths, isDiagramPath, isOpenPath, polygonSides } from "../../../../shared/diagram-paths";
 import { isAccent, isPathShape, pathDefaults } from "../../../../shared/canvas-primitives";
+import { DatasetInspector, type DatasetCatalog } from "../datasets/DatasetInspector";
+import { datasetBinding } from "../datasets/projection";
 import { InspectorGroup } from "../components/InspectorGroup";
 import { Select } from "../components/Select";
 import { IotBindingInspector } from "./IotBindingInspector";
@@ -9,6 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BasicNodeInspector } from "./BasicNodeInspector";
 import { AssetDetailInspector } from "./AssetDetailInspector";
 import { DashboardNodeInspector } from "./DashboardNodeInspector";
+import { DashboardEmbedInspector } from "./DashboardEmbedInspector";
 import { PanelFrameInspector } from "./PanelFrameInspector";
 import { Scene3DInspector } from "./Scene3DInspector";
 import { isMachineType } from "../../../../shared/industrial/registry";
@@ -44,6 +47,7 @@ import {
 } from "./types";
 
 type ComponentInspectorProps = {
+  datasetCatalog?: DatasetCatalog;
   canvasDocument?: CanvasDocument | null;
   actionAssets?: readonly ProjectAsset[];
   actionScenes?: readonly TwinActionScene[];
@@ -256,7 +260,7 @@ function ValidChartInspector({ editable, node, props, onNodeChange, onValidation
         </div>
       </section>
 
-      <section className="inspector-section inspector-data-section">
+      {!datasetBinding(node) && <section className="inspector-section inspector-data-section">
         <div className="inspector-section-title"><strong>静态数据</strong><span>{draft.categories.length}/{MAX_POINTS}</span></div>
         <div className="inspector-data-head"><span>分类</span><span>数值</span><span /></div>
         <div className="inspector-data-list">
@@ -270,9 +274,7 @@ function ValidChartInspector({ editable, node, props, onNodeChange, onValidation
         </div>
         <button className="secondary-button inspector-add-point" disabled={!editable || draft.categories.length >= MAX_POINTS} onClick={addPoint} type="button">＋ 添加数据</button>
         {!validation.ok ? <p className="inspector-validation-error" role="alert">{validation.message}</p> : null}
-      </section>
-
-      <div className="inspector-note"><strong>实时数据绑定</strong><p>当前先配置组件静态数据。REST 轮询和 WebSocket 将通过数据绑定 ID 接入，不会把持续变化的数据写进画布配置。</p></div>
+      </section>}
     </aside>
   );
 }
@@ -540,6 +542,9 @@ function ComponentConfigurationInspector({
     return <aside className="component-inspector is-empty"><div><span>⌖</span><strong>选择一个组件</strong><p>选中画布中的组件后，可在这里修改数据或外观。</p></div></aside>;
   }
 
+  if (node.type === "dashboard-embed") {
+    return <DashboardEmbedInspector key={node.id} projectId={projectId} editable={editable} node={node} onChange={onNodeChange} onValidationChange={onValidationChange} />;
+  }
   if (isWidgetType(node.type)) {
     return <WidgetInspector key={node.id} canvasDocument={canvasDocument} editable={editable} node={node} onNodeChange={onNodeChange} onValidationChange={onValidationChange} />;
   }
@@ -662,9 +667,11 @@ export function ComponentInspector(props: ComponentInspectorProps) {
   if (!node) return <ComponentConfigurationInspector {...props} onValidationChange={setComponentError} />;
   return (
     <div className="component-inspector-stack">
+      {props.datasetCatalog && (node.type === "data-table" || isChartNodeType(node.type)) &&
+        <DatasetInspector catalog={props.datasetCatalog} node={node} editable={editable && !componentError && !iotError && !stateError} onChange={onNodeChange} />}
       {node.type === "process-pipe" && props.canvasDocument ? <PipeInspector key={`pipe-${node.id}`} node={node} document={props.canvasDocument} editable={editable} onChange={onNodeChange} onValidationChange={setComponentError} /> : <ComponentConfigurationInspector {...props} onValidationChange={setComponentError} />}
-      <IotBindingInspector key={`iot-${node.id}`} node={node} document={props.canvasDocument} editable={editable} onNodeChange={onNodeChange} onValidationChange={setIotError} />
-      <StateBindingEditor key={`state-${node.id}`} binding={node.stateBinding} pipeControls={node.type === "process-pipe"} flowControls={node.type === "process-pipe"} disabled={!editable} onChange={stateBinding => { const next = { ...node }; if (stateBinding) next.stateBinding = stateBinding; else delete next.stateBinding; onNodeChange(next); }} onValidationChange={setStateError} />
+      {!datasetBinding(node) && <IotBindingInspector key={`iot-${node.id}`} node={node} document={props.canvasDocument} editable={editable} onNodeChange={onNodeChange} onValidationChange={setIotError} />}
+      {!datasetBinding(node) && <StateBindingEditor key={`state-${node.id}`} binding={node.stateBinding} pipeControls={node.type === "process-pipe"} flowControls={node.type === "process-pipe"} disabled={!editable} onChange={stateBinding => { const next = { ...node }; if (stateBinding) next.stateBinding = stateBinding; else delete next.stateBinding; onNodeChange(next); }} onValidationChange={setStateError} />}
       <InspectorGroup title={node.type === "process-pipe" ? "分组与可见性" : "联动事件"} className="canvas-interaction-inspector"
         collapsible={node.type === "process-pipe"} summary={node.type === "process-pipe" ? node.interaction?.hiddenInPreview ? "默认隐藏" : "默认显示" : "预览态生效"}>
         {node.type !== "model-3d" && node.type !== "scene-3d" ? <>

@@ -6,6 +6,7 @@ import { type CanvasIntro } from "../../../../shared/canvas-intro";
 import { createUuid } from "../uuid";
 import { createPipeProps, type StateBinding } from "../../../../shared/process-control";
 import { defaultModelPresentation, parseModelPresentation, type ModelPresentation } from "../../../../shared/model-presentation";
+import { dashboardEmbedDefaults } from "../../../../shared/dashboard-embed";
 import { createWidgetProps, isWidgetType, widgetLabels, widgetMinimumSizes, widgetSizes, type WidgetType } from "../../../../shared/widgets/registry";
 import { createMachineProps, isMachineType, machineDefaultSizes, machineLabels, machineMinimumSizes, type MachineType } from "../../../../shared/industrial/registry";
 import { isOrnamentNodeType, ornamentDefaults, ornamentDefaultSizes, ornamentMinimumSizes, type OrnamentNodeType } from "../../../../shared/canvas-ornaments";
@@ -64,6 +65,7 @@ export type BasicNodeType =
 export type CanvasNodeType =
   | "process-pipe"
   | WidgetType
+  | "dashboard-embed"
   | MachineType
   | OrnamentNodeType
   | ChartNodeType
@@ -434,6 +436,7 @@ export type AssetDetailProps = {
 };
 
 export type CanvasNode = {
+  componentFunction?: import("../../../../shared/component-function").ComponentFunction;
   stateBinding?: StateBinding;
   iotBinding?: import("../../../../shared/iot-embed").IotBinding;
   interaction?: CanvasNodeInteraction;
@@ -969,6 +972,7 @@ const basicDefaults: Record<BasicNodeType, BasicProps> = {
 
 export const componentLabels: Record<CanvasNodeType, string> = {
   ...widgetLabels,
+  "dashboard-embed": "看板嵌入",
   ...machineLabels,
   "process-pipe": "工艺管路",
   "card-title": "卡片标题",
@@ -1032,6 +1036,7 @@ export const componentLabels: Record<CanvasNodeType, string> = {
 export const defaultNodeSizes: Record<CanvasNodeType, { width: number; height: number }> = {
   "process-pipe": { width: 280, height: 140 },
   ...widgetSizes,
+  "dashboard-embed": { width: 720, height: 444 },
   ...machineDefaultSizes,
   ...ornamentDefaultSizes,
   "line-chart": { width: 520, height: 300 },
@@ -1094,6 +1099,7 @@ export const minimumNodeSizes: Record<CanvasNodeType, { width: number; height: n
   "process-pipe": { width: 1, height: 1 },
   ...primitiveMinimumSizes,
   ...widgetMinimumSizes,
+  "dashboard-embed": { width: 260, height: 160 },
   ...machineMinimumSizes,
   ...ornamentMinimumSizes,
   "line-chart": { width: 240, height: 160 },
@@ -1222,7 +1228,7 @@ export const createCanvasNode = (
   zIndex: number,
 ): CanvasNode => {
   const size = defaultNodeSizes[type];
-  const props = isWidgetType(type) ? createWidgetProps(type) : isMachineType(type) ? createMachineProps(type) : type === "process-pipe" ? { ...createPipeProps(x, y) } : isOrnamentNodeType(type) ? { ...ornamentDefaults[type] } : isChartNodeType(type)
+  const props = type === "dashboard-embed" ? { ...dashboardEmbedDefaults } : isWidgetType(type) ? createWidgetProps(type) : isMachineType(type) ? createMachineProps(type) : type === "process-pipe" ? { ...createPipeProps(x, y) } : isOrnamentNodeType(type) ? { ...ornamentDefaults[type] } : isChartNodeType(type)
     ? (() => {
         const defaults = chartDefaults[type];
         return { ...defaults, categories: [...defaults.categories], values: [...defaults.values] };
@@ -1277,6 +1283,7 @@ export const createCanvasNode = (
 
 export const isCanvasNodeType = (value: string): value is CanvasNodeType =>
   value === "process-pipe" ||
+  value === "dashboard-embed" ||
   isWidgetType(value) ||
   isMachineType(value) ||
   isOrnamentNodeType(value) ||

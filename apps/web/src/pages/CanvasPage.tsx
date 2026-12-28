@@ -19,7 +19,9 @@ import { TemplateDialog } from "../canvas/TemplateDialog";
 import { getCanvasTemplate, instantiateCanvasTemplate, type CanvasTemplateId } from "../canvas/templates";
 import { ThemeDialog } from "../canvas/ThemeDialog";
 import { applyCanvasThemeToNode, applyCanvasThemeToNodes, canvasThemePresetLabels } from "../canvas/themes";
-import { CANVAS_DRAG_TYPE, componentLabels, createCanvasNode, isAssetDetailNodeType, isBackgroundNodeType, isModel3DNodeType, isScene3DNodeType, parseScene3DProps, type CanvasDocument, type CanvasNode, type CanvasNodeType, type CanvasPatchResponse, type CanvasResponse, type CanvasTheme, type ModelNodeAppearance } from "../canvas/types";
+import { CANVAS_DRAG_TYPE, componentLabels, createCanvasNode, isAssetDetailNodeType, isChartNodeType, isBackgroundNodeType, isModel3DNodeType, isScene3DNodeType, parseScene3DProps, type CanvasDocument, type CanvasNode, type CanvasNodeType, type CanvasPatchResponse, type CanvasResponse, type CanvasTheme, type ModelNodeAppearance } from "../canvas/types";
+import { DatasetPanel } from "../datasets/DatasetPanel";
+import { useDatasetCatalog } from "../datasets/useDatasetCatalog";
 import { DataSourcePanel } from "../DataSourcePanel";
 import { PublicationPanel } from "../publications";
 import { ThemeToggle } from "../theme/ThemeToggle";
@@ -34,6 +36,9 @@ import { useTwinActions } from "../twin/useTwinActions";
 import { useLinkedTwinScenes } from "../twin/useLinkedTwinScenes";
 import { TwinActionFeedback } from "../twin/TwinActionFeedback";
 import { publishTwinActions, subscribeTwinActions } from "../twin/action-events";
+
+const showsAssetDetail = (node: CanvasNode) => isAssetDetailNodeType(node.type) ||
+  (node.type === "dashboard-embed" && node.props.source === "panel" && !!node.props.target);
 
 type CanvasPageProps = {
   initialAssetId?: string;
@@ -64,6 +69,12 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
   const notify = useNotifications();
   const [configurationError, setConfigurationError] = useState<string | null>(null);
   const [showDataSources, setShowDataSources] = useState(false);
+  const [showDatasets, setShowDatasets] = useState(false);
+  const selectedNode = selectedNodeId ? document?.nodes.find(node => node.id === selectedNodeId) ?? null : null;
+  const acceptsDatasets = selectedNode && (isChartNodeType(selectedNode.type) || selectedNode.type === "data-table");
+  const datasets = useDatasetCatalog(projectId, document,
+    mode === "edit" && canEdit && (showDatasets || !!acceptsDatasets));
+  const openDatasets = () => { datasets.reload(); setShowDatasets(true); };
   const [showTemplates, setShowTemplates] = useState(false);
   const [showThemes, setShowThemes] = useState(false);
   const [themeNotice, setThemeNotice] = useState<string | null>(null);
@@ -286,7 +297,7 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
     [document],
   );
   const hasComposableRuntime = useMemo(
-    () => document?.nodes.some((node) => isScene3DNodeType(node.type) || isAssetDetailNodeType(node.type)) ?? false,
+    () => document?.nodes.some((node) => isScene3DNodeType(node.type) || showsAssetDetail(node)) ?? false,
     [document],
   );
   const mappedRuntimeAssets = useMemo(
@@ -594,7 +605,6 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
   }
 
   const editable = mode === "edit" && canEdit && !saving;
-  const selectedNode = selectedNodeId ? document.nodes.find((node) => node.id === selectedNodeId) ?? null : null;
   return (
     <main aria-label={`${projectName}${mode === "preview" ? "预览" : "编辑"}`} className={`canvas-page canvas-page-${mode}`}>
       {mode === "edit" ? <header className="canvas-toolbar">
@@ -614,6 +624,7 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
               <button className="secondary-button compact-button canvas-theme-button" disabled={!canEdit || saving} onClick={() => setShowThemes(true)} type="button"><span aria-hidden="true" className="canvas-theme-swatch" style={{ backgroundColor: document.theme.accentColor }} />主题</button>
               <button className="secondary-button compact-button" type="button" title="打开画布开屏动画设置" onClick={() => selectCanvasNode(null)}>开屏动画</button>
               <button className="secondary-button compact-button" onClick={() => setShowDataSources(true)} type="button"><ToolbarIcon name="data" />数据源</button>
+              {canEdit && <button className="secondary-button compact-button" disabled={saving} onClick={openDatasets} type="button">数据集</button>}
             </div>
           </div>
           <div aria-label="组件操作" className="canvas-toolbar-group" role="group">
@@ -641,6 +652,10 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
         <CanvasSurface
           introProjectName={projectName}
           introReplay={introReplay}
+          dashboardScope={publicView ? "public" : "workspace"}
+          datasetMode={publicView ? "disabled" : mode}
+          functionSourcesEnabled={canEdit && !publicView && mode === "preview"}
+          datasetGeneration={datasets.generation}
           iotRuntimeNodes={iotRuntime.nodes}
           document={document}
           editable={editable}
@@ -686,7 +701,7 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
                 <button aria-label="关闭提示" onClick={() => setRuntimeSelectionMessage(null)} type="button">×</button>
               </div>
             ) : null}
-            {!document.nodes.some((node) => isAssetDetailNodeType(node.type) && isRuntimeNodeVisible(node, actionRuntime.nodeVisibility)) && (selectedEmbeddedAsset || selectedRuntimeAsset) ? (
+            {!document.nodes.some((node) => showsAssetDetail(node) && isRuntimeNodeVisible(node, actionRuntime.nodeVisibility)) && (selectedEmbeddedAsset || selectedRuntimeAsset) ? (
               <AssetRuntimeDetailPanel
                 asset={(selectedEmbeddedAsset || selectedRuntimeAsset)!}
                 connection={selectedEmbeddedAsset ? embeddedRuntimeConnection : selectedRuntimeConnection}
@@ -709,13 +724,27 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
             setIntroReplay(0);
             setDocument({ ...document, theme: { ...document.theme, intro } });
             setDirty(true);
-          }} /> : mode === "edit" ? <ComponentInspector actionAssets={projectAssets} actionScenes={actionCatalog.scenes} actionLoading={actionCatalog.loading || assetListLoading} actionError={actionCatalog.error ?? assetLoadError} canvasDocument={document} editable={editable} node={selectedNode} onModelEditorOpen={(nodeId) => void openModelEditor(nodeId)} onNodeChange={updateNode} onValidationChange={setConfigurationError} projectId={projectId} /> : null}
+          }} /> : mode === "edit" ? <ComponentInspector datasetCatalog={canEdit ? { ...datasets, open: openDatasets } : undefined} actionAssets={projectAssets} actionScenes={actionCatalog.scenes} actionLoading={actionCatalog.loading || assetListLoading} actionError={actionCatalog.error ?? assetLoadError} canvasDocument={document} editable={editable} node={selectedNode} onModelEditorOpen={(nodeId) => void openModelEditor(nodeId)} onNodeChange={updateNode} onValidationChange={setConfigurationError} projectId={projectId} /> : null}
       </div>
+      {showDatasets && !showDataSources && editable && (
+        datasets.loading || datasets.error ? (
+          <div className="data-source-panel-backdrop" role="dialog" aria-modal="true" aria-label="项目数据集">
+            <section className="dataset-load-state">
+              <p role={datasets.error ? "alert" : "status"}>{datasets.error ?? "正在读取项目数据集…"}</p>
+              {datasets.error && <button className="primary-button" type="button" onClick={datasets.reload}>重试</button>}
+              <button className="secondary-button" type="button" onClick={() => setShowDatasets(false)}>关闭</button>
+            </section>
+          </div>
+        ) : <DatasetPanel key={projectId} projectId={projectId} datasets={datasets.items} canDelete={canDelete}
+          draftUsage={datasets.draftUsage} onChange={datasets.change} onClose={() => setShowDatasets(false)}
+          onOpenSources={() => setShowDataSources(true)} />
+      )}
       {showDataSources ? (
         <DataSourcePanel
           key={projectId}
           editable={canEdit && !saving}
           onClose={() => setShowDataSources(false)}
+          onSaved={datasets.invalidateSamples}
           projectId={projectId}
         />
       ) : null}

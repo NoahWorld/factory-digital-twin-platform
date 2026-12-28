@@ -33,7 +33,13 @@ export function useIotEmbed(document: CanvasDocument | null, preview: boolean) {
   const { state, now, setupError, hasBindings } = useIotPoints(document, preview, manifest);
   const nodes = useMemo(() => {
     const result: Record<string, IotRuntimeNode> = Object.create(null);
-    if (preview) for (const node of document?.nodes ?? []) if (node.iotBinding !== undefined || node.stateBinding !== undefined || pipeTemperatureBinding(node)) result[node.id] = projectIotRuntimeNode(node, state, now, setupError);
+    if (preview) for (const node of document?.nodes ?? []) {
+      const binding = node.iotBinding ?? node.stateBinding ?? pipeTemperatureBinding(node);
+      if (!binding) continue;
+      const projected = projectIotRuntimeNode(node, state, now, setupError);
+      if (node.componentFunction && !projected.unavailable) projected.sample = state.values[binding.pointKey];
+      result[node.id] = projected;
+    }
     return result;
   }, [document?.nodes, preview, state, now, setupError]);
   return { nodes, error: preview && hasBindings && (setupError || state.error) };

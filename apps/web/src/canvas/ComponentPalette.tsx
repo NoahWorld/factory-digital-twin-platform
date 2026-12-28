@@ -94,7 +94,16 @@ const widgetGroups: PaletteGroup[] = [...new Set(widgetTypes.map(type => widgets
 }));
 
 export const componentPaletteGroups: readonly PaletteGroup[] = [
-  ...widgetGroups,
+  ...widgetGroups.map((group): PaletteGroup => group.label === "容器布局" ? {
+    ...group,
+    items: [{
+      type: "dashboard-embed", description: "在画布内展示其他项目、网页或设备面板",
+      keywords: "网页 外部链接 看板 面板库 项目 嵌入 iframe dashboard URL",
+      icon: <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">
+        <rect x="2.5" y="4" width="19" height="16" rx="2" /><path d="M3 8h18M6 6h.2m2.7 0h.2M9 11l-3 3 3 3m6-6 3 3-3 3m-2-6-2 6" />
+      </svg>,
+    }, ...group.items],
+  } : group),
   ...equipment,
   { id: "model", label: "3D 场景", items: [
       { type: "scene-3d", description: "引用已搭建的独立场景", icon: "◫" },

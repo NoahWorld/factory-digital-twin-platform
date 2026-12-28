@@ -52,7 +52,6 @@ for(const name of exports)schema(aliases.get(name));
 definitions.DataSourceCreateInput=schema(aliases.get('DataSourceInput'),true);
 // Data-driven motion uses one generated structural/range contract in both repositories.
 const twinField=(type,key,limits)=>Object.assign(definitions[type].properties[key],limits);
-for(const [field,maxItems] of Object.entries({points:128,bindings:128,colliders:64,collisionRules:128,procedures:16}))twinField('TwinDriveConfig',field,{maxItems});
 twinField('TwinDriveConfig','description',{maxLength:4000});
 for(const type of ['TwinPoint','TwinMotionBinding','TwinCollider','TwinCollisionRule','TwinProcedure','TwinProcedureStep']){
  twinField(type,'id',{minLength:1,maxLength:120,pattern:'^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$'});
@@ -87,7 +86,6 @@ twinField('TwinTarget','nodeName',{minLength:1,maxLength:256});
 for(const key of ['valueScale','valueOffset'])twinField('TwinMotionBinding',key,{minimum:-1e6,maximum:1e6});
 twinField('TwinMotionBinding','poses',{maxItems:64});
 twinField('TwinProcedure','steps',{minItems:1,maxItems:64});
-twinField('TwinProcedureStep','targets',{minItems:1,maxItems:128});
 twinField('TwinProcedureStep','tolerance',{minimum:0,maximum:1e6});
 twinField('TwinProcedureStep','timeoutMs',{type:'integer',minimum:1000,maximum:600000});
 twinField('TwinDrivePatch','expectedRevision',{type:'integer',minimum:0,maximum:Number.MAX_SAFE_INTEGER});
@@ -99,6 +97,7 @@ definitions.TwinVector.items.forEach(item=>Object.assign(item,{minimum:-1e6,maxi
 const groups={
  ChartProps:['line-chart','bar-chart','area-chart','pie-chart','donut-chart','radar-chart'],ShapeProps:['rectangle','circle'],
  DecorationProps:['screen-title','background-decoration','datetime','section-title','card-background','icon-background','radar-sweep','data-stream','circuit-pulse','energy-core','industrial-flow','scan-grid'],
+ DashboardEmbedProps:['dashboard-embed'],
  PanelFrameProps:['panel-frame'],MetricCardProps:['metric-card'],RadialGaugeProps:['radial-gauge'],ProgressListProps:['progress-list'],StatusGridProps:['status-grid'],RankingListProps:['ranking-list'],AlarmListProps:['alarm-list'],DataTableProps:['data-table'],EventTimelineProps:['event-timeline'],PlainTextProps:['plain-text'],TextLinkProps:['text-link'],ImageProps:['image'],CarouselProps:['carousel'],ButtonProps:['button'],FullscreenToggleProps:['fullscreen-toggle'],SwitchProps:['switch'],CheckboxGroupProps:['checkbox-group'],RadioGroupProps:['radio-group'],SelectProps:['select'],Model3DProps:['model-3d'],Scene3DProps:['scene-3d'],AssetDetailProps:['asset-detail'],CardTitleProps:['card-title'],VectorIconProps:['vector-icon'],PipeProps:['process-pipe']
 };
 // Validate props only against the declared kind. Validating the entire props union as well
@@ -112,7 +111,10 @@ function write(name,value){const contents=JSON.stringify(value,null,2)+'\n';cons
 write('handling-cell-geometry.json',JSON.parse(readFileSync(join(root,'shared/handling-cell-geometry.json'),'utf8')));
 const temp=mkdtempSync(join(tmpdir(),'twin-contracts-'));
 try{
- execFileSync(process.execPath,[require.resolve('typescript/bin/tsc'),'--target','ES2022','--module','commonjs','--moduleResolution','node','--strict','--skipLibCheck','--rootDir',root,'--outDir',temp,join(root,'shared/workshop-layout.ts'),join(root,'apps/web/src/canvas/templates.ts'),join(root,'shared/builtin-models.ts'),join(root,'shared/standalone-3d.ts'),join(root,'apps/api/src/canvas.ts'),join(root,'apps/api/src/standalone-scenes.ts')],{stdio:'inherit'});
+ execFileSync(process.execPath,[require.resolve('typescript/bin/tsc'),'--target','ES2022','--module','commonjs','--moduleResolution','node','--strict','--skipLibCheck','--rootDir',root,'--outDir',temp,join(root,'shared/twin-drive.ts'),join(root,'shared/workshop-layout.ts'),join(root,'apps/web/src/canvas/templates.ts'),join(root,'shared/builtin-models.ts'),join(root,'shared/standalone-3d.ts'),join(root,'apps/api/src/canvas.ts'),join(root,'apps/api/src/standalone-scenes.ts')],{stdio:'inherit'});
+ const {TWIN_DRIVE_LIMITS}=require(join(temp,'shared/twin-drive.js'));
+ for(const field of ['points','bindings','colliders','collisionRules','procedures'])twinField('TwinDriveConfig',field,{maxItems:TWIN_DRIVE_LIMITS[field]});
+ twinField('TwinProcedureStep','targets',{minItems:1,maxItems:TWIN_DRIVE_LIMITS.stepTargets});
  const {machineTypes,mapMachines,machineMinimumSizes}=require(join(temp,'shared/industrial/registry.js'));
  groups.MachineProps=machineTypes;
  const {widgetTypes,mapWidgets,widgetMinimumSizes}=require(join(temp,'shared/widgets/registry.js'));
@@ -177,6 +179,9 @@ try{
  const idPattern='^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}(?![\\s\\S])';
  const printable='^[^\\u0000-\\u001f\\u007f-\\u009f]*(?![\\s\\S])';
  const field=(type,key,bounds)=>constrain(definitions[type].properties[key],bounds);
+ const {COMPONENT_FUNCTION_LIMIT}=require(join(temp,'shared/component-function.js'));
+ field('ComponentFunction','code',{minLength:1,maxLength:COMPONENT_FUNCTION_LIMIT});
+ field('ComponentFunction','sourceId',{minLength:1,maxLength:120,pattern:idPattern});
  const {IOT_BINDING_LIMITS,IOT_BINDABLE_NODE_TYPES}=require(join(temp,'shared/iot-embed.js'));
  // Match JS trim(), including Unicode spaces; Java regex \s has a narrower default set.
  const iotWhitespace='\\u0009-\\u000d\\u0020\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff';
@@ -186,6 +191,11 @@ try{
  field('ShapeProps','borderWidth',{minimum:0,maximum:20});
  field('ShapeProps','borderRadius',{minimum:0,maximum:200});
  for(const name of ['ShapeProps','DecorationProps']) field(name,'opacity',{minimum:0.05,maximum:1});
+ field('DashboardEmbedProps','title',{minLength:1,maxLength:64,pattern:'^(?!['+iotWhitespace+'])[^\\u0000-\\u001f\\u007f-\\u009f]*[^'+iotWhitespace+'\\u0000-\\u001f\\u007f-\\u009f](?![\\s\\S])'});
+ field('DashboardEmbedProps','target',{maxLength:2048,pattern:printable});
+ field('DashboardEmbedProps','viewportWidth',{type:'integer',minimum:320,maximum:7680});
+ field('DashboardEmbedProps','viewportHeight',{type:'integer',minimum:180,maximum:4320});
+ field('DashboardEmbedProps','refreshSeconds',{type:'integer',anyOf:[{const:0},{minimum:10,maximum:86400}]});
  field('WidgetProps','title',{minLength:1,maxLength:48,pattern:printable});
  field('WidgetProps','group',{maxLength:32,pattern:printable});
  field('WidgetProps','accentColor',{pattern:'^#[0-9a-fA-F]{6}$'});
