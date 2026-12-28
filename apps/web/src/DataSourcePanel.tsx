@@ -2,8 +2,8 @@ import { useNotifications } from "./components/NotificationProvider";
 import { Select } from "./components/Select";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { errorMessage, request } from "./api";
-import { draftFromSource, draftPayload, emptyDraft, type DataSourceDraft } from "./data-source-draft";
-import { checkedProbe, startDataSourceProbe } from "./data-source-probe";
+import { draftFromSource, draftPayload, emptyDraft, webSocketExampleDraft, type DataSourceDraft } from "./data-source-draft";
+import { checkedProbe, previewIntervalSeconds, startDataSourceProbe } from "./data-source-probe";
 import {
   dataSourceProbePath,
   dataSourcePath,
@@ -19,6 +19,7 @@ import {
 type DataSourcePanelProps = {
   editable: boolean;
   onClose: () => void;
+  onSaved?: () => void;
   projectId: string;
 };
 
@@ -45,6 +46,7 @@ const formatSample = (value: number | string | boolean | null): string => {
 export function DataSourcePanel({
   editable,
   onClose,
+  onSaved,
   projectId,
 }: DataSourcePanelProps) {
   const [dataSources, setDataSources] = useState<ProjectDataSource[]>([]);
@@ -96,6 +98,10 @@ export function DataSourcePanel({
     event.preventDefault();
     if (!editable || saving || loading || loadError || probeMode) return;
 
+    if (draft.sourceType === "websocket" && draft.credentialRef) {
+      notify.warning("此 WebSocket 接口暂不支持凭据引用，请清空后重试。");
+      return;
+    }
     setSaving(true);
     try {
       const result = await request<DataSourceResponse>(
@@ -112,6 +118,7 @@ export function DataSourcePanel({
         ...current.filter((source) => source.id !== result.dataSource.id),
       ]);
       setDraft(draftFromSource(result.dataSource));
+      onSaved?.();
       notify.success(draft.id ? "数据源配置已更新。" : "数据源已创建。");
     } catch (reason) {
       notify.error(reason);
@@ -128,9 +135,10 @@ export function DataSourcePanel({
     ? !draftsMatch(draft, draftFromSource(selectedSource))
     : false;
   const authorizedSource = draft.sourceType === "mqtt" || draft.sourceType === "jdbc";
+  const websocket = draft.sourceType === "websocket";
   const previewing = probeMode === "preview";
   const probeDisabled = formDisabled || probeMode !== null || !selectedSource
-    || selectedSource.sourceType === "websocket" || hasUnsavedChanges;
+    || selectedSource.needsReview === true || hasUnsavedChanges;
 
   useEffect(() => {
     if (selectedSource) formHeading.current?.scrollIntoView({ block: "nearest" });
@@ -143,7 +151,7 @@ export function DataSourcePanel({
   };
 
   useEffect(() => {
-    if (!probeMode || !selectedSource || selectedSource.sourceType === "websocket") return;
+    if (!probeMode || !selectedSource) return;
     if (!editable) {
       setProbeMode(null);
       setProbeResult(null);
@@ -151,9 +159,15 @@ export function DataSourcePanel({
     }
     const path = dataSourceProbePath(projectId, selectedSource.id);
     return startDataSourceProbe({
-      intervalSeconds: probeMode === "preview" ? selectedSource.config.intervalSeconds : undefined,
+      intervalSeconds: probeMode === "preview" ? previewIntervalSeconds(selectedSource) : undefined,
+      reconnectMaxSeconds: selectedSource.sourceType === "websocket" ? selectedSource.config.reconnectMaxSeconds : undefined,
       load: async (signal) => checkedProbe(await request<unknown>(path, { method: "POST", signal }), selectedSource),
+      onReconnect: selectedSource.sourceType === "websocket" ? (reason, attempt, delay) => {
+        setProbeResult(null);
+        setProbeError(errorMessage(reason) + " " + delay + " 秒后进行第 " + attempt + " 次重试。");
+      } : undefined,
       onResult: (probe) => {
+        setProbeError(null);
         setProbeResult(probe);
         if (probeMode === "test") setProbeMode(null);
       },
@@ -219,7 +233,7 @@ export function DataSourcePanel({
                   <strong>{source.name}</strong>
                   <small>{sourceTypeLabel[source.sourceType]}</small>
                 </span>
-                <em>已配置</em>
+                <em>{source.needsReview ? "待确认" : "已配置"}</em>
               </button>
             )) : null}
           </aside>
@@ -231,36 +245,49 @@ export function DataSourcePanel({
                 <h3>{draft.id ? "编辑数据源" : "新建数据源"}</h3>
               </div>
               <div className="data-source-test-actions">
-                {draft.sourceType === "websocket" ? <small>WebSocket 执行尚未开放</small> : (
-                  <>
-                    <div className="data-source-probe-buttons">
-                      <button
-                        className="secondary-button"
-                        disabled={probeDisabled}
-                        onClick={() => probeSource("test")}
-                        type="button"
-                      >
-                        {probeMode === "test" ? "测试中…" : "测试连接并发现字段"}
-                      </button>
-                      <button
-                        className="secondary-button"
-                        disabled={!previewing && probeDisabled}
-                        onClick={() => previewing ? setProbeMode(null) : probeSource("preview")}
-                        type="button"
-                      >
-                        {previewing ? "停止预览" : "持续预览"}
-                      </button>
-                    </div>
-                    {editable && (!draft.id || hasUnsavedChanges) ? <small>保存后可测试连接和预览</small> : null}
-                    {previewing && !probeResult ? <small role="status">正在采集数据…</small> : null}
-                  </>
-                )}
+                <div className="data-source-probe-buttons">
+                  {editable && !draft.id && !draft.url && !authorizedSource && (
+                    <button
+                      className="secondary-button"
+                      disabled={formDisabled}
+                      onClick={() => {
+                        const example = webSocketExampleDraft();
+                        setDraft({ ...example, name: draft.name || example.name });
+                      }}
+                      type="button"
+                    >填写 WebSocket 示例</button>
+                  )}
+                  <button
+                    className="secondary-button"
+                    disabled={probeDisabled}
+                    onClick={() => probeSource("test")}
+                    type="button"
+                  >
+                    {probeMode === "test" ? "测试中…" : "测试连接并发现字段"}
+                  </button>
+                  <button
+                    className="secondary-button"
+                    disabled={!previewing && probeDisabled}
+                    onClick={() => {
+                      if (previewing) {
+                        setProbeMode(null);
+                        setProbeError(null);
+                      } else probeSource("preview");
+                    }}
+                    type="button"
+                  >
+                    {previewing ? "停止预览" : "持续预览"}
+                  </button>
+                </div>
+                {editable && (!draft.id || hasUnsavedChanges) ? <small>保存后可测试连接和预览</small> : null}
+                {previewing && !probeResult && !probeError ? <small role="status">正在采集数据…</small> : null}
               </div>
             </div>
 
+            {selectedSource?.needsReview && <p role="status">采集已暂停。请核对地址、查询参数和授权配置，保存后启用。</p>}
             {probeError ? (
               <div className="data-source-probe-error" role="alert">
-                <strong>数据采集失败</strong>
+                <strong>{previewing ? "预览连接中断" : "数据采集失败"}</strong>
                 <p>{probeError}</p>
               </div>
             ) : null}
@@ -271,7 +298,7 @@ export function DataSourcePanel({
                     <span>{previewing ? "Live preview" : "Connection verified"}</span>
                     <strong>采集成功，已发现 {probeResult.fields.length} 个标量字段</strong>
                   </div>
-                  <em>{previewing ? `采集间隔 ${draft.intervalSeconds} 秒` : "最近一次采样"}</em>
+                  <em>{previewing && selectedSource ? `采样间隔 ${previewIntervalSeconds(selectedSource)} 秒` : "最近一次采样"}</em>
                 </header>
                 <dl>
                   <div><dt>请求耗时</dt><dd>{probeResult.durationMs} ms</dd></div>
@@ -356,7 +383,7 @@ export function DataSourcePanel({
                   }))}
                   placeholder={sourceAddresses[draft.sourceType].example}
                   required
-                  type="url"
+                  type={websocket ? "text" : "url"}
                   value={draft.url}
                 />
               </label>
@@ -387,7 +414,7 @@ export function DataSourcePanel({
                   />
                 </label>
               ) : null}
-              {draft.sourceType !== "websocket" ? (
+              {!websocket ? (
                 <>
                   <label>
                     <span>采集周期（秒）</span>
@@ -420,20 +447,6 @@ export function DataSourcePanel({
                       value={draft.timeoutMs}
                     />
                   </label>
-                  <label className="is-wide">
-                    <span>数据时间戳路径（建议配置）</span>
-                    <input
-                      disabled={formDisabled}
-                      maxLength={256}
-                      onChange={(event) => setDraft((current) => ({
-                        ...current,
-                        timestampPath: event.target.value,
-                      }))}
-                      placeholder="例如：$.timestamp"
-                      value={draft.timestampPath}
-                    />
-                    <small>填写源数据的时间戳路径，可识别采集成功但数据已停止更新的情况。</small>
-                  </label>
                 </>
               ) : (
                 <>
@@ -441,8 +454,8 @@ export function DataSourcePanel({
                     <span>心跳周期（秒）</span>
                     <input
                       disabled={formDisabled}
-                      max={300}
-                      min={5}
+                      max={3600}
+                      min={1}
                       onChange={(event) => setDraft((current) => ({
                         ...current,
                         heartbeatSeconds: event.target.value,
@@ -456,8 +469,8 @@ export function DataSourcePanel({
                     <span>最大重连间隔（秒）</span>
                     <input
                       disabled={formDisabled}
-                      max={300}
-                      min={5}
+                      max={3600}
+                      min={1}
                       onChange={(event) => setDraft((current) => ({
                         ...current,
                         reconnectMaxSeconds: event.target.value,
@@ -470,28 +483,55 @@ export function DataSourcePanel({
                 </>
               )}
               <label className="is-wide">
-                <span>{authorizedSource ? "服务端连接授权名" : "服务端凭据引用（可选）"}</span>
+                <span>数据时间戳路径（建议配置）</span>
                 <input
-                  autoComplete="off"
                   disabled={formDisabled}
-                  maxLength={authorizedSource ? 64 : 120}
+                  maxLength={240}
                   onChange={(event) => setDraft((current) => ({
                     ...current,
-                    credentialRef: event.target.value,
+                    timestampPath: event.target.value,
                   }))}
-                  pattern={authorizedSource ? undefined : "[A-Za-z0-9][A-Za-z0-9._:\\-]*"}
-                  required={authorizedSource}
-                  placeholder={authorizedSource ? "例如：factory-line01" : "例如：factory-a-api"}
-                  value={draft.credentialRef}
+                  placeholder="例如：$.timestamp"
+                  value={draft.timestampPath}
                 />
+                <small>填写源数据的时间戳路径，可识别采集成功但数据已停止更新的情况。</small>
               </label>
+              {(!websocket || draft.credentialRef) && (
+                <label className="is-wide">
+                  <span>{authorizedSource ? "服务端连接授权名" : "服务端凭据引用（可选）"}</span>
+                  <input
+                    autoComplete="off"
+                    disabled={formDisabled}
+                    maxLength={authorizedSource ? 64 : 120}
+                    onChange={(event) => setDraft((current) => ({
+                      ...current,
+                      credentialRef: event.target.value,
+                    }))}
+                    pattern={authorizedSource ? undefined : "[A-Za-z0-9][A-Za-z0-9._:\\-]*"}
+                    required={authorizedSource}
+                    placeholder={authorizedSource ? "例如：factory-line01" : "例如：factory-a-api"}
+                    value={draft.credentialRef}
+                  />
+                </label>
+              )}
             </div>
 
             <div className="data-source-security-note">
-              <strong>{authorizedSource ? "使用服务端已授权的连接" : "凭据由服务端管理"}</strong>
-              <p>{authorizedSource
-                ? "请向管理员获取与该地址匹配的连接授权名。地址中不能包含账号、密码或查询参数。"
-                : "请使用服务端凭据引用，不要在地址中填写账号、密码、Token 或 API Key。"}</p>
+              {websocket ? (
+                <>
+                  <strong>WebSocket 推送</strong>
+                  <p>{draft.url === webSocketExampleDraft().url
+                    ? "内置模拟数据。可在数据集中识别 $.items，将关节名与角度绑定到柱状图。"
+                    : "请使用已授权且连接后直接推送 JSON 对象的 WS(S) 地址，地址中不能包含凭据。"}</p>
+                </>
+              ) : (
+                <>
+                  <strong>{authorizedSource ? "使用服务端已授权的连接" : "凭据由服务端管理"}</strong>
+                  <p>{authorizedSource
+                    ? "请向管理员获取与该地址匹配的连接授权名。地址中不能包含账号、密码或查询参数。"
+                    : "请使用服务端凭据引用，不要在地址中填写账号、密码、Token 或 API Key。"}</p>
+                </>
+              )}
             </div>
 
             {!editable ? <p className="data-source-readonly">当前项目只有查看权限。</p> : null}
@@ -501,7 +541,7 @@ export function DataSourcePanel({
                 disabled={formDisabled || probeMode !== null}
                 type="submit"
               >
-                {saving ? "保存中…" : draft.id ? "保存修改" : "创建数据源"}
+                {saving ? "保存中…" : selectedSource?.needsReview ? "确认并启用" : draft.id ? "保存修改" : "创建数据源"}
               </button>
             </footer>
           </form>

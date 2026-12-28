@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { Group, Matrix4, Vector3 } from 'three';
 import { TwinDriveRuntime } from '../src/scene/twin-drive-runtime';
 import { emptyTwinDriveConfig, twinDriveErrors, twinApiConnectionErrors, twinSourcePathValid } from '../../../shared/twin-drive';
+import { parseTwinDriveConfig } from '../src/twin/twin-config-json';
 import { readTwinSnapshot } from '../src/twin/point-stream';
 import './twin-binding-remap.test.mjs';
 import './twin-source.test.mjs';
@@ -37,6 +38,22 @@ const config = () => ({ ...emptyTwinDriveConfig(), enabled: true, connection: { 
 const legacyConfig = () => { const { connection, ...base } = config(); return { ...base, source: 'simulator' }; };
 const position = node => new Vector3().setFromMatrixPosition(node.matrix).toArray();
 const near = (actual, expected, epsilon = 1e-9) => actual.forEach((value, i) => assert.ok(Math.abs(value - expected[i]) < epsilon, `${actual} != ${expected}`));
+
+// One scene can map a full 1000-point snapshot. Reject overflow at the editor and stream boundaries.
+{
+  const full = config();
+  full.points = Array.from({ length: 1000 }, (_, i) => point('d' + i));
+  full.bindings = full.points.map(({ id }) => binding(id, id));
+  assert.equal(parseTwinDriveConfig(full).bindings.length, 1000);
+  assert.throws(() => parseTwinDriveConfig({ ...full, points: [...full.points, point('more')] }), /1000/);
+  assert.throws(() => parseTwinDriveConfig({ ...full, bindings: [...full.bindings, binding('more', 'more')] }), /1000/);
+  const timestamp = new Date(time).toISOString();
+  const snapshot = { type: 'snapshot', projectId: 'p', source: 'api', revision: 1, sequence: 1, status: 'running', procedure: null, timestamp,
+    points: Object.fromEntries(full.points.map(({ id }) => [id, { value: 1, target: 1, quality: 'good', timestamp }])) };
+  assert.equal(readTwinSnapshot(snapshot, 'p'), snapshot);
+  snapshot.points.more = snapshot.points.d0;
+  assert.throws(() => readTwinSnapshot(snapshot, 'p'), /格式无效/);
+}
 
 // Real interface ranges do not depend on the retired simulator's hidden initial value.
 {

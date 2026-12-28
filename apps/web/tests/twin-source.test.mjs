@@ -104,4 +104,11 @@ for (const [bad, expected] of [[sample(0, 1), /回退/], [sample(1, 24), /时间
   await wait(5);
   assert.deepEqual(samples, [sample(1, 23)], 'A single check must not schedule another request.');
 }
+for (const size of [1002, 1003]) {
+  const fields = Array.from({ length: size }, (_, i) => ({ path: 'line.speed' + i, type: 'number', value: i }));
+  const done = Promise.withResolvers();
+  startTwinSourcePreview({ read: async () => ({ ...sample(1, 23), fields }), onSample: done.resolve, onError: done.reject });
+  if (size === 1002) assert.equal((await done.promise).result.fields.length, size);
+  else await assert.rejects(done.promise, /字段/);
+}
 console.log('Twin source preview: fresh samples, cancellation, serialization, failures and protocol switch passed.');

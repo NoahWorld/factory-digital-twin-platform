@@ -1,6 +1,6 @@
 import { ApiRequestError, errorMessage, errorPresentation, reportError, UserFacingError } from "../errors";
 import { createUuid } from "../uuid";
-import type { TwinDriveCommand, TwinDriveSnapshot, TwinPoint } from "../../../../shared/twin-drive";
+import { TWIN_DRIVE_LIMITS, type TwinDriveCommand, type TwinDriveSnapshot, type TwinPoint } from "../../../../shared/twin-drive";
 
 export type TwinDriveLiveSource = {
   getState(): { connected: boolean; snapshot: TwinDriveSnapshot | null };
@@ -25,7 +25,7 @@ export function readTwinSnapshot(value: unknown, projectId: string, topics?: Rea
   if (!data || data.type !== "snapshot" || data.projectId !== projectId || !["simulator", "api"].includes(data.source)
     || !Number.isSafeInteger(data.revision) || data.revision < 0 || !Number.isSafeInteger(data.sequence) || data.sequence < 0
     || !Number.isFinite(Date.parse(data.timestamp)) || !["idle", "running", "paused", "error"].includes(data.status)
-    || !data.points || typeof data.points !== "object" || Array.isArray(data.points)) {
+    || !data.points || typeof data.points !== "object" || Array.isArray(data.points) || Object.keys(data.points).length > TWIN_DRIVE_LIMITS.points) {
     throw new UserFacingError("点位快照格式无效，已停止接收该连接的数据。");
   }
   if (data.error !== undefined && (typeof data.error !== "string" || !data.error.trim() || data.error.length > 4000)

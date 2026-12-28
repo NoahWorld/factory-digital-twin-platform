@@ -3,7 +3,7 @@ import { parseStateBinding } from "./process-control";
 /** Optional point input. These values never become saved configuration. */
 export const IOT_EMBED_CHANNEL = "kingdom.iot.points" as const;
 export const IOT_EMBED_VERSION = 1 as const;
-export const IOT_MAX_POINTS = 500;
+export const IOT_MAX_POINTS = 1000;
 export const IOT_BINDING_LIMITS = { maxPointKeyLength: 200, maxStaleAfterSeconds: 86400, maxPointCount: IOT_MAX_POINTS } as const;
 export const IOT_BINDABLE_NODE_TYPES = ["plain-text", "metric-card", "radial-gauge", ...machineTypes] as const;
 export type IotValueType = "number" | "string" | "boolean";

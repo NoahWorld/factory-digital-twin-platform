@@ -1,5 +1,10 @@
-import type { DataSourceProbe, DataSourceProbeResponse } from "./data-sources";
-import { UserFacingError } from "./errors";
+import type { DataSourceProbe, DataSourceProbeResponse, ProjectDataSource } from "./data-sources";
+import { ApiRequestError, UserFacingError } from "./errors";
+
+// The Java service owns the upstream socket. The panel only samples its latest frame.
+export function previewIntervalSeconds(source: ProjectDataSource): number {
+  return source.sourceType === "websocket" ? 1 : source.config.intervalSeconds;
+}
 
 const validTime = (value: unknown) => typeof value === "string" && Number.isFinite(Date.parse(value));
 
@@ -20,27 +25,45 @@ export function checkedProbe(response: unknown, source: Pick<DataSourceProbe["da
   return probe;
 }
 
+const recoverable = new Set([
+  "network_error", "source_connection_failed", "source_socket_closed", "source_timeout", "source_busy",
+]);
+
 type ProbeOptions<T> = {
   intervalSeconds?: number;
+  reconnectMaxSeconds?: number;
   load: (signal: AbortSignal) => Promise<T>;
   onResult: (probe: T) => void;
   onError: (reason: unknown) => void;
+  onReconnect?: (reason: ApiRequestError, attempt: number, delaySeconds: number) => void;
 };
 
 /** Schedule only after completion. A cancelled request may still have a queued response. */
-export function startDataSourceProbe<T>({ intervalSeconds, load, onResult, onError }: ProbeOptions<T>) {
+export function startDataSourceProbe<T>({
+  intervalSeconds, reconnectMaxSeconds = 30, load, onResult, onError, onReconnect,
+}: ProbeOptions<T>) {
   const controller = new AbortController();
   const { signal } = controller;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let attempts = 0;
   const poll = async () => {
     let result: T;
     try {
       result = await load(signal);
     } catch (reason) {
-      if (!signal.aborted) onError(reason);
+      if (signal.aborted) return;
+      // Only retry temporary errors during a live preview. Configuration or permission errors require intervention.
+      if (intervalSeconds !== undefined && onReconnect && reason instanceof ApiRequestError && recoverable.has(reason.code)) {
+        const delay = Math.min(reconnectMaxSeconds, 30, 2 ** Math.min(attempts, 5));
+        onReconnect(reason, ++attempts, delay);
+        if (!signal.aborted) timer = setTimeout(poll, delay * 1000);
+      } else {
+        onError(reason);
+      }
       return;
     }
     if (signal.aborted) return;
+    attempts = 0;
     onResult(result);
     if (intervalSeconds !== undefined && !signal.aborted) {
       timer = setTimeout(poll, intervalSeconds * 1000);

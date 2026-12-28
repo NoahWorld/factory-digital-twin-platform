@@ -3,9 +3,11 @@ import {
   twinJdbcViewValid,
   twinMqttTopicValid,
   twinSourceEndpointValid,
+  webSourceErrors,
 } from "../../../shared/twin-drive";
 import type { DataSourceInput, DataSourceType, ProjectDataSource } from "./data-sources";
 import { UserFacingError } from "./errors";
+import { validPath } from "./datasets/discovery";
 
 export type DataSourceDraft = {
   id: string | null;
@@ -37,6 +39,14 @@ export const emptyDraft = (): DataSourceDraft => ({
   view: "",
 });
 
+export const webSocketExampleDraft = (): DataSourceDraft => ({
+  ...emptyDraft(),
+  name: "机械臂推送示例",
+  sourceType: "websocket",
+  url: "/api/v1/test-business/handling-cell/live",
+  timestampPath: "$.timestamp",
+});
+
 export const draftFromSource = (source: ProjectDataSource): DataSourceDraft => ({
   ...emptyDraft(),
   id: source.id,
@@ -44,13 +54,13 @@ export const draftFromSource = (source: ProjectDataSource): DataSourceDraft => (
   name: source.name,
   url: source.config.url,
   credentialRef: source.config.credentialRef ?? "",
+  timestampPath: source.config.timestampPath ?? "",
   ...(source.sourceType === "websocket" ? {
     heartbeatSeconds: String(source.config.heartbeatSeconds),
     reconnectMaxSeconds: String(source.config.reconnectMaxSeconds),
   } : {
     intervalSeconds: String(source.config.intervalSeconds),
     timeoutMs: String(source.config.timeoutMs),
-    timestampPath: source.config.timestampPath ?? "",
   }),
   topic: source.sourceType === "mqtt" ? source.config.topic : "",
   view: source.sourceType === "jdbc" ? source.config.view : "",
@@ -67,13 +77,21 @@ const requiredInteger = (value: string, label: string): number => {
 export function draftPayload(draft: DataSourceDraft): DataSourceInput {
   const { name, sourceType, url, credentialRef, topic, view } = draft;
   if (sourceType === "websocket") {
+    const [issue] = webSourceErrors({ protocol: "websocket", url });
+    if (issue) throw new UserFacingError(issue + "。");
+    if (draft.timestampPath && !validPath(draft.timestampPath)) {
+      throw new UserFacingError("请填写有效的时间戳路径，例如 $.timestamp。");
+    }
+    const heartbeatSeconds = requiredInteger(draft.heartbeatSeconds, "心跳周期");
+    const reconnectMaxSeconds = requiredInteger(draft.reconnectMaxSeconds, "最大重连间隔");
+    if (heartbeatSeconds < 1 || heartbeatSeconds > 3600 || reconnectMaxSeconds < 1 || reconnectMaxSeconds > 3600) {
+      throw new UserFacingError("心跳周期和最大重连间隔应为 1 至 3600 秒。");
+    }
     return {
       name, sourceType,
       config: {
-        url,
-        heartbeatSeconds: requiredInteger(draft.heartbeatSeconds, "心跳周期"),
-        reconnectMaxSeconds: requiredInteger(draft.reconnectMaxSeconds, "最大重连间隔"),
-        credentialRef: credentialRef || null,
+        url, heartbeatSeconds, reconnectMaxSeconds, credentialRef: credentialRef || null,
+        ...(draft.timestampPath ? { timestampPath: draft.timestampPath } : {}),
       },
     };
   }

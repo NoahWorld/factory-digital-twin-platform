@@ -76,7 +76,7 @@ export type TwinCollisionEvent = {
   ruleId: string; phase: "enter" | "exit"; timestamp: string; sequence: number;
   provenance: "browser-obb"; severity: "warning" | "error";
 };
-export const TWIN_DRIVE_LIMITS = { points: 128, bindings: 128, colliders: 64, collisionRules: 128, procedures: 16, steps: 64, poses: 64 } as const;
+export const TWIN_DRIVE_LIMITS = { points: 1000, bindings: 1000, stepTargets: 128, colliders: 64, collisionRules: 128, procedures: 16, steps: 64, poses: 64 } as const;
 export const emptyTwinDriveConfig = (): TwinDriveConfig => ({ version: 1, enabled: false, source: "api", connection: { protocol: "rest", url: "", timestampPath: "timestamp", intervalMs: 500, timeoutMs: 5000 }, points: [], bindings: [], colliders: [], collisionRules: [], procedures: [] });
 export const twinDrivePath = (projectId: string) => `/api/v1/projects/${encodeURIComponent(projectId)}/twin-drive`;
 
@@ -112,7 +112,10 @@ export const twinMqttTopicValid = (value: unknown): value is string =>
 export const twinJdbcViewValid = (value: unknown): value is string =>
   typeof value === "string" && /^[a-zA-Z_][a-zA-Z0-9_]{0,62}\.[a-zA-Z_][a-zA-Z0-9_]{0,62}$/.test(value);
 
-function webSourceErrors(connection: TwinApiConnection, allowEmpty: boolean): string[] {
+export function webSourceErrors(
+  connection: Pick<TwinApiConnection, "protocol" | "url" | "subscribeMessage">,
+  allowEmpty = false,
+): string[] {
   const errors: string[] = [];
   const internal = connection.protocol === "rest" ? "/api/v1/test-business/handling-cell/state" : "/api/v1/test-business/handling-cell/live";
   if (!(allowEmpty && connection.url === "") && connection.url !== internal) {
@@ -253,7 +256,7 @@ export function twinDriveErrors(config: TwinDriveConfig): string[] {
     unique(procedure.steps, `${procedure.id} 工序`, TWIN_DRIVE_LIMITS.steps);
     if (!procedure.steps.length) error(`${procedure.id}：工序不能为空`);
     for (const step of procedure.steps) {
-      if (!finite(step.tolerance) || step.tolerance < 0 || !Number.isInteger(step.timeoutMs) || step.timeoutMs < 1000 || step.timeoutMs > 600000 || !step.targets.length || step.targets.length > TWIN_DRIVE_LIMITS.points) error(`${step.id}：工序容差、超时或目标数量无效`);
+      if (!finite(step.tolerance) || step.tolerance < 0 || !Number.isInteger(step.timeoutMs) || step.timeoutMs < 1000 || step.timeoutMs > 600000 || !step.targets.length || step.targets.length > TWIN_DRIVE_LIMITS.stepTargets) error(`${step.id}：工序容差、超时或目标数量无效`);
       const seen = new Set<string>();
       for (const setpoint of step.targets) { const p = config.points.find(p => p.id === setpoint.pointId); if (!p || seen.has(setpoint.pointId) || !finite(setpoint.value) || setpoint.value < p.min || setpoint.value > p.max) error(`${step.id}：目标点值无效 ${setpoint.pointId}`); seen.add(setpoint.pointId); }
     }

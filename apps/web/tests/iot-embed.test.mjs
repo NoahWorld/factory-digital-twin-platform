@@ -39,8 +39,13 @@ test("manifest deduplicates shared scene variables and rejects conflicts and exc
   assert.deepEqual(buildIotPointManifest([node(), node("plain-text", "shared", binding("temperature", "number", 10))]), { ok: true, value: [{ ...points[0], staleAfterSeconds: 10 }] });
   assert.match(buildIotPointManifest([node(), node("plain-text", "conflict", binding("temperature", "string"))]).message, /数据类型不一致/);
   assert.match(buildIotPointManifest([node("plain-text", "bad-node", null)]).message, /bad-node/);
-  assert.equal(buildIotPointManifest(Array.from({ length: 500 }, (_, i) => node("plain-text", String(i), binding(String(i))))).ok, true);
-  assert.equal(buildIotPointManifest(Array.from({ length: 501 }, (_, i) => node("plain-text", String(i), binding(String(i))))).ok, false);
+  const values = Array.from({ length: 1000 }, (_, i) => point('sensor-' + i, i));
+  for (const type of ['snapshot', 'updates']) {
+    assert.equal(parseIotParentMessage(message(type, { values })).ok, true);
+    assert.equal(parseIotParentMessage(message(type, { values: [...values, point('extra')] })).ok, false);
+  }
+  assert.equal(buildIotPointManifest(Array.from({ length: 1000 }, (_, i) => node("plain-text", String(i), binding(String(i))))).ok, true);
+  assert.equal(buildIotPointManifest(Array.from({ length: 1001 }, (_, i) => node("plain-text", String(i), binding(String(i))))).ok, false);
 });
 
 test("embed is opt-in and accepts only an exact HTTP(S) parent origin", () => {
@@ -217,18 +222,18 @@ test('canvas and embedded scenes share one trusted host handshake, union and str
   assert.equal(fake.listeners.size, 0);
 });
 
-test('cross-scene point conflicts and the combined 500-point budget fail the entire handshake', async () => {
+test('cross-scene point conflicts and the combined 1000-point budget fail the entire handshake', async () => {
   const { IotEmbedSession } = await import('../src/canvas/iot-embed-session');
   for (const extra of [[{ key: 'point-0', valueType: 'string', staleAfterSeconds: 10 }], [{ key: 'extra', valueType: 'number', staleAfterSeconds: 10 }]]) {
     const fake = embedHost(), session = new IotEmbedSession(fake.host, 'https://iot.test');
     let first, second;
-    const offFirst = session.subscribe({ ok: true, value: Array.from({ length: 500 }, (_, i) => ({ key: `point-${i}`, valueType: 'number', staleAfterSeconds: 60 })) }, s => { first = s; });
+    const offFirst = session.subscribe({ ok: true, value: Array.from({ length: 1000 }, (_, i) => ({ key: `point-${i}`, valueType: 'number', staleAfterSeconds: 60 })) }, s => { first = s; });
     const offSecond = session.subscribe({ ok: true, value: extra }, s => { second = s; });
     await Promise.resolve();
     fake.receive(message('hello'));
     assert.equal(first.status, 'error');
     assert.equal(first, second);
-    assert.match(fake.sent.at(-1).data.error, /类型不一致|最多绑定 500/);
+    assert.match(fake.sent.at(-1).data.error, /类型不一致|最多绑定 1000/);
     assert.deepEqual(fake.sent.at(-1).data.points, []);
     offSecond(); offFirst();
   }

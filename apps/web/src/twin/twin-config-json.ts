@@ -33,7 +33,7 @@ const pose = object({ value: number, position: vector, rotation: vector, scale: 
 const binding = object({ ...identity, pointId: text, target, parentBindingId: (value, path) => { if (value !== null) text(value, path); }, useNodeRestPose: boolean, kind: oneOf("translation", "rotation", "pose", "visibility"), axis: vector, pivot: vector, valueScale: number, valueOffset: number, poses: list(pose, TWIN_DRIVE_LIMITS.poses) });
 const collider = object({ ...identity, target, center: vector, size: vector });
 const rule = object({ ...identity, first: text, second: text, severity: oneOf("warning", "error"), enabled: boolean });
-const step = object({ ...identity, targets: list(object({ pointId: text, value: number }), TWIN_DRIVE_LIMITS.points), tolerance: number, timeoutMs: number });
+const step = object({ ...identity, targets: list(object({ pointId: text, value: number }), TWIN_DRIVE_LIMITS.stepTargets), tolerance: number, timeoutMs: number });
 const procedure = object({ ...identity, steps: list(step, TWIN_DRIVE_LIMITS.steps) });
 const configuration = object({ version: oneOf(1), enabled: boolean, source: oneOf("simulator", "api"), points: list(point, TWIN_DRIVE_LIMITS.points), bindings: list(binding, TWIN_DRIVE_LIMITS.bindings), colliders: list(collider, TWIN_DRIVE_LIMITS.colliders), collisionRules: list(rule, TWIN_DRIVE_LIMITS.collisionRules), procedures: list(procedure, TWIN_DRIVE_LIMITS.procedures) }, {
   connection: object({ protocol: oneOf(...Object.keys(TWIN_SOURCE_LABELS)), url: text, timestampPath: text, intervalMs: number, timeoutMs: number }, { subscribeMessage: text, credentialRef: text, topic: text, view: text }),

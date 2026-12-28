@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { ApiRequestError } from "../src/errors";
 import { dataSourceProbePath, sourceTypeLabel } from "../src/data-sources";
-import { draftFromSource, draftPayload, emptyDraft } from "../src/data-source-draft";
-import { checkedProbe, startDataSourceProbe } from "../src/data-source-probe";
+import { draftFromSource, draftPayload, emptyDraft, webSocketExampleDraft } from "../src/data-source-draft";
+import { checkedProbe, previewIntervalSeconds, startDataSourceProbe } from "../src/data-source-probe";
 
 const mqtt = {
   sourceType: "mqtt", url: "mqtts://gateway.internal:8883", topic: "factory/a/机台01",
@@ -69,6 +70,72 @@ test("existing REST and WebSocket drafts retain protocol-specific settings", () 
   assert.equal(dataSourceProbePath("a/b", "c d"), "/api/v1/projects/a%2Fb/data-sources/c%20d/test");
 });
 
+test("WebSocket example uses the Java demo, preserves source time, and samples independently of heartbeat", () => {
+  const example = webSocketExampleDraft();
+  const input = draftPayload(example);
+  assert.deepEqual(input, {
+    sourceType: "websocket", name: "机械臂推送示例",
+    config: {
+      url: "/api/v1/test-business/handling-cell/live", timestampPath: "$.timestamp",
+      heartbeatSeconds: 30, reconnectMaxSeconds: 60, credentialRef: null,
+    },
+  });
+  const saved = { id: "ws", ...input };
+  assert.deepEqual(draftPayload(draftFromSource(saved)), input);
+  assert.equal(previewIntervalSeconds(saved), 1);
+  assert.equal(previewIntervalSeconds(payload(mqtt)), 3);
+  assert.equal(previewIntervalSeconds(payload({ url: "https://example.test" })), 10);
+  const sample = payload({ ...example, url: "wss://gateway.example/live?line=1", heartbeatSeconds: "1", reconnectMaxSeconds: "3600" });
+  assert.equal(sample.config.reconnectMaxSeconds, 3600);
+  assert.equal(sample.config.heartbeatSeconds, 1);
+  assert.equal(previewIntervalSeconds(sample), 1);
+});
+
+test("WebSocket draft blocks unsafe addresses, invalid time paths and unbounded retry or heartbeat values", () => {
+  const draft = webSocketExampleDraft();
+  for (const url of ["https://server/", "/api/v1/private", "ws://u:p@host/stream", "ws://host/?token=secret",
+    "wss://host/?api_key=secret", "wss://host/stream#fragment", "ws://host/?%74oken=secret"]) {
+    assert.throws(() => payload({ ...draft, url }), /地址/);
+  }
+  for (const field of ["heartbeatSeconds", "reconnectMaxSeconds"]) {
+    for (const value of ["", "0", "-1", "1.5", "3601"]) {
+      assert.throws(() => payload({ ...draft, [field]: value }), /心跳|重连/);
+    }
+  }
+  for (const timestampPath of ["timestamp", "$...", "$.*", "$.ts[?]"]) {
+    assert.throws(() => payload({ ...draft, timestampPath }), /时间戳/);
+  }
+});
+
+test("discovered WebSocket fields retain types and source identity across consecutive samples", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const dataSource = { id: "one", ...draftPayload(webSocketExampleDraft()) };
+  let sequence = 0;
+  const seen = [];
+  const load = async () => {
+    const now = new Date(1700000000000 + ++sequence * 1000).toISOString();
+    const probe = {
+      dataSource, sourceTimestamp: now, collectedAt: now, sourceAgeSeconds: 0,
+      durationMs: 2, responseBytes: 60, fieldsTruncated: false,
+      fields: [{ path: '$["robot"]["shoulderDeg"]', valueType: "number", sample: sequence }],
+    };
+    assert.throws(() => checkedProbe({ probe }, { ...dataSource, sourceType: "rest_polling" }), /不符/);
+    return checkedProbe({ probe }, dataSource);
+  };
+  const stop = startDataSourceProbe({
+    intervalSeconds: previewIntervalSeconds(dataSource), load,
+    onResult: result => seen.push(result.fields[0].sample), onError: assert.fail,
+  });
+  await Promise.resolve();
+  t.mock.timers.tick(999);
+  assert.deepEqual(seen, [1]);
+  t.mock.timers.tick(1);
+  await Promise.resolve();
+  stop();
+  t.mock.timers.tick(5000);
+  assert.deepEqual(seen, [1, 2]);
+});
+
 test("continuous preview waits for each response and discards late data after cancellation", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const calls = [];
@@ -131,4 +198,51 @@ test("only probe results matching this source with valid times and typed scalar 
     { ...probe, collectedAt: "invalid" }, { ...probe, sourceTimestamp: probe.collectedAt },
     { ...probe, fields: null }, { ...probe, fields: [{ path: "$.temp", valueType: "number", sample: "bad" }] },
   ]) assert.throws(() => checkedProbe({ probe: bad }, dataSource), /采集结果/);
+});
+
+test("continuous WebSocket preview backs off, resets on a valid sample, and stops on authorization errors", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const waits = [], results = [];
+  const incoming = ["source_socket_closed", "source_timeout", "source_busy", "ok", "network_error", "source_origin_denied"];
+  const stop = startDataSourceProbe({
+    intervalSeconds: 1,
+    reconnectMaxSeconds: 3,
+    load: async () => {
+      const next = incoming.shift();
+      if (next !== "ok") throw new ApiRequestError(next, "id", "upstream details");
+      return next;
+    },
+    onResult: value => results.push(value),
+    onReconnect: (reason, attempt, seconds) => waits.push([reason.code, attempt, seconds]),
+    onError: reason => results.push(reason.code),
+  });
+  await Promise.resolve();
+  for (const delay of [1, 2, 3, 1, 1, 100]) {
+    t.mock.timers.tick(delay * 1000);
+    await Promise.resolve();
+  }
+  stop();
+  assert.deepEqual(waits, [["source_socket_closed", 1, 1], ["source_timeout", 2, 2], ["source_busy", 3, 3], ["network_error", 1, 1]]);
+  assert.deepEqual(results, ["ok", "source_origin_denied"]);
+});
+
+test("one-shot probes never reconnect and stopping a pending retry cancels it", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const intervalSeconds of [undefined, 1]) {
+    const events = [];
+    const stop = startDataSourceProbe({
+      intervalSeconds,
+      load: async () => {
+        events.push("load");
+        throw new ApiRequestError("source_timeout", "id", "timeout");
+      },
+      onResult: assert.fail,
+      onReconnect: () => events.push("retry"),
+      onError: () => events.push("error"),
+    });
+    await Promise.resolve();
+    stop();
+    t.mock.timers.tick(60000);
+    assert.deepEqual(events, ["load", intervalSeconds ? "retry" : "error"]);
+  }
 });

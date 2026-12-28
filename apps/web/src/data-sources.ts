@@ -10,6 +10,7 @@ export type WebSocketConfig = {
   url: string;
   heartbeatSeconds: number;
   reconnectMaxSeconds: number;
+  timestampPath?: string | null;
   credentialRef: string | null;
 };
 
@@ -34,6 +35,7 @@ export const sourceTypeLabel: Record<DataSourceType, string> = {
 };
 
 export type ProjectDataSource = DataSourceInput & {
+  needsReview?: boolean;
   id: string;
   projectId: string;
   createdAt: string;

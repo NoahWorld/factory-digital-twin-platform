@@ -14,11 +14,12 @@ export function twinSourceLabel(connection?: TwinApiConnection): string {
   return (sample ? "测试业务接口 · " : "") + TWIN_SOURCE_LABELS[connection.protocol];
 }
 
+// The probe also returns the acquisition timestamp and optional sequence number.
 function checkedSourceTest(value: unknown): TwinApiSourceTest {
   if (!value || typeof value !== "object") throw new UserFacingError("接口检查返回异常，请联系管理员。");
   const result = value as TwinApiSourceTest;
   if (typeof result.timestamp !== "string" || !Number.isFinite(Date.parse(result.timestamp)) || !Array.isArray(result.fields)
-    || !result.fields.length || result.fields.length > TWIN_DRIVE_LIMITS.points) throw new UserFacingError("接口检查未返回有效时间与字段，请联系管理员。");
+    || !result.fields.length || result.fields.length > TWIN_DRIVE_LIMITS.points + 2) throw new UserFacingError("接口检查未返回有效时间与字段，请联系管理员。");
   if (result.fields.some(field => !field || !twinSourcePathValid(field.path) || !["number", "boolean", "string"].includes(field.type)
     || typeof field.value !== field.type || (field.type === "number" && !Number.isFinite(field.value)))
     || new Set(result.fields.map(field => field.path)).size !== result.fields.length) throw new UserFacingError("接口检查返回了无效字段，请联系管理员。");

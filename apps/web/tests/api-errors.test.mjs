@@ -117,6 +117,10 @@ test("403 distinguishes denied origin configuration from account permissions", a
 test("business-source notices explain the actual cause without exposing source or diagnostic details", async t => {
   for (const [code, pattern] of [
     ["source_timeout", /业务接口响应超时/],
+    ["upstream_websocket_not_implemented", /更新 Java 后端/],
+    ["source_busy", /连接繁忙/],
+    ["credential_provider_not_configured", /凭据提供方/],
+    ["dataset_source_invalid", /REST 或 WebSocket/],
     ["source_origin_denied", /接口地址未获允许/],
     ["source_point_missing", /字段缺失或类型不符/],
     ["source_point_out_of_range", /超出设置范围/],

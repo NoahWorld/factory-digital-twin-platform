@@ -49,6 +49,7 @@
 ## 接口和数据契约
 
 - 单一配置契约为 `shared/twin-drive.ts`，由 `pnpm backend:contracts` 生成 Java JSON Schema。
+- 每个场景支持 1000 个点位和 1000 条运动绑定，配置 JSON 最大 1 MiB。探测预览最多返回 1002 个字段，可容纳 1000 个点及时间戳和序号。完整流程见[本地千测点复测](./industrial-sources.md#本地千测点复测)。
 - `GET /api/v1/projects/{id}/twin-drive` 返回独立配置 revision；`PUT` 使用 `{expectedRevision, config}`，与场景 revision 分开。
 - `POST /api/v1/projects/{id}/twin-drive/test-source` 使用 `{connection}`，需要项目编辑权限；实际读取接口并返回 `{timestamp,fields:[{path,type,value}]}`，不保存整份响应。
 - 新配置为 `source:"api"`，连接字段为 `protocol,url,timestampPath,intervalMs,timeoutMs`；WebSocket 可选 `subscribeMessage`。MQTT 必填 `credentialRef`、`topic`，JDBC 必填 `credentialRef`、`view`。REST 间隔 200–60000 ms，超时 500–30000 ms。
