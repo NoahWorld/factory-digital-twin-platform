@@ -18,6 +18,7 @@ import { ModelAssetCoverSession } from "./canvas/model-asset-covers";
 import { ResourcesPage } from "./pages/ResourcesPage";
 import { OfflineRunPage, PublicationRunPage } from "./publications";
 import { TemplatesPage } from "./pages/TemplatesPage";
+import { ProjectTransferDialog, type TransferTarget } from "./project-transfer/ProjectTransferDialog";
 import { UsersPage } from "./pages/UsersPage";
 import { PRODUCT_NAME } from "./product-config";
 import { readPlantRoute, type PlantRoute } from "./plant-lines/model";
@@ -409,6 +410,7 @@ function AuthPage({ setupRequired, onSuccess }: AuthPageProps) {
 }
 
 type CreateProjectDialogProps = {
+  onImport: () => void;
   allowedModules: ProjectType[];
   initialProjectType: ProjectType;
   onClose: () => void;
@@ -417,6 +419,7 @@ type CreateProjectDialogProps = {
 };
 
 function CreateProjectDialog({
+  onImport,
   allowedModules,
   initialProjectType,
   onClose,
@@ -512,7 +515,9 @@ function CreateProjectDialog({
         </label>
         {creationError ? <p className="error-message" role="alert">{createdExampleProject ? "项目已创建，示例尚未完成。可重试，或打开已创建项目检查。" : ""}{creationError}</p> : null}
         {submitting ? <p role="status">{creationProgress}</p> : null}
-        <div className="dialog-actions">
+        <div className="dialog-actions project-creation-actions">
+          {!template && <button type="button" className="secondary-button" disabled={submitting}
+            onClick={onImport}>导入工程包</button>}
           <button className="secondary-button" disabled={submitting} onClick={close} type="button">
             {createdExampleProject ? "打开已创建项目" : "取消"}
           </button>
@@ -851,13 +856,17 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
   const [projectError, setProjectError] = useState<string | null>(null);
   const [showCreateProject, setShowCreateProject] = useState(false);
   const [createProjectTemplateId, setCreateProjectTemplateId] = useState<ProjectTemplate | null>(null);
+  const [transfer, setTransfer] = useState<TransferTarget | null>(null);
   const [renamingProject, setRenamingProject] = useState<Project | null>(null);
   const [deletingProject, setDeletingProject] = useState<Project | null>(null);
   const [publishingProject, setPublishingProject] = useState<Project | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
-    const updateRoute = () => setRoute(currentWorkspaceRoute());
+    const updateRoute = () => {
+      setTransfer(null);
+      setRoute(currentWorkspaceRoute());
+    };
     window.addEventListener("hashchange", updateRoute);
     return () => window.removeEventListener("hashchange", updateRoute);
   }, []);
@@ -1144,6 +1153,7 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
         <AccessDenied module="资源库" />
       ) : route.kind === "templates" ? (
         <TemplatesPage
+          isAdmin={isPlatformAdmin}
           canCreateProject={user.capabilities.canCreateProject}
           allowedModules={user.modules}
           onCreateFromTemplate={openTemplateProjectDialog}
@@ -1333,6 +1343,18 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
                     <footer>
                       <span>更新于 {formatDate(project.updatedAt)}</span>
                       <div className="project-card-actions">
+                        {canRename && <button
+                          type="button"
+                          aria-label={`项目操作 ${project.name}`}
+                          title={user.capabilities.canCreateProject ? "复制、导出或存为模板" : "导出工程包"}
+                          className="icon-button project-action"
+                          onClick={() => setTransfer({ kind: "project", project })}
+                        >
+                          <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
+                            <rect x="8" y="8" width="13" height="13" rx="2"/>
+                            <path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/>
+                          </svg>
+                        </button>}
                         {canRename && project.status !== "archived" ? (
                           <button
                             aria-label={`${project.status === "published" ? "管理" : "发布"} ${project.name} 的公开链接`}
@@ -1395,8 +1417,12 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
         <span className="workspace-footer-caption">2D 看板<span aria-hidden="true"> / </span>3D 场景</span>
       </footer>
 
+      {transfer && route.kind === "projects" && <ProjectTransferDialog
+        isAdmin={isPlatformAdmin} allowedModules={user.modules} canCreateProject={user.capabilities.canCreateProject}
+        target={transfer} onClose={() => setTransfer(null)} />}
       {showCreateProject ? (
         <CreateProjectDialog
+          onImport={() => { setShowCreateProject(false); setTransfer({ kind: "import" }); }}
           allowedModules={user.modules}
           initialProjectType={createProjectTemplateId?.projectType ?? projectTypeFilter}
           onClose={() => setShowCreateProject(false)}

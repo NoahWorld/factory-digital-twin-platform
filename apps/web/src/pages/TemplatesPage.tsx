@@ -1,26 +1,34 @@
 import { useState, type KeyboardEvent } from "react";
+import { PersonalTemplates } from "../project-transfer/PersonalTemplates";
 import { CanvasTemplateGallery } from "../canvas/CanvasTemplateGallery";
 import { canvasTemplates } from "../canvas/templates";
 import { SceneTemplateGallery } from "../scene/SceneTemplateGallery";
 import { sceneTemplates, type ProjectTemplate } from "../scene/scene-templates";
 
 type TemplatesPageProps = {
+  isAdmin: boolean;
   canCreateProject: boolean;
   allowedModules: Array<"2d" | "3d">;
   onCreateFromTemplate: (template: ProjectTemplate) => void;
 };
 
 export function TemplatesPage({
+  isAdmin,
   canCreateProject,
   allowedModules,
   onCreateFromTemplate,
 }: TemplatesPageProps) {
   const templateCategories = ["全部", ...new Set(canvasTemplates.map((template) => template.category))];
   const [activeCategory, setActiveCategory] = useState("全部");
-  const [projectType, setProjectType] = useState<"2d" | "3d">(() => allowedModules.includes("2d") ? "2d" : "3d");
+  const tabs: ("2d" | "3d" | "custom")[] = (["2d", "3d"] as const).filter(type => allowedModules.includes(type));
+  if (canCreateProject) tabs.push("custom");
+  const [projectType, setProjectType] = useState(tabs[0]);
   const changeTabWithKeyboard = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const type = event.key === "ArrowLeft" || event.key === "Home" ? "2d" : event.key === "ArrowRight" || event.key === "End" ? "3d" : null;
-    if (!type || !allowedModules.includes(type)) return;
+    const index = tabs.indexOf(projectType);
+    const type = event.key === "Home" ? tabs[0] : event.key === "End" ? tabs[tabs.length - 1]
+      : event.key === "ArrowLeft" ? tabs[(index + tabs.length - 1) % tabs.length]
+      : event.key === "ArrowRight" ? tabs[(index + 1) % tabs.length] : null;
+    if (!type) return;
     event.preventDefault();
     setProjectType(type);
     document.getElementById(`template-kind-${type}`)?.focus();
@@ -39,13 +47,17 @@ export function TemplatesPage({
       ) : null}
 
       <div aria-label="模板类型" className="template-kind-tabs" role="tablist">
-        {(["2d", "3d"] as const).filter((type) => allowedModules.includes(type)).map((type) => <button
+        {tabs.map((type) => <button
           aria-controls={`template-panel-${type}`} aria-selected={projectType === type}
           id={`template-kind-${type}`} key={type} onClick={() => setProjectType(type)}
           onKeyDown={changeTabWithKeyboard} role="tab" tabIndex={projectType === type ? 0 : -1} type="button"
-        >{type === "2d" ? `2D 看板模板 · ${canvasTemplates.length}` : `3D 场景模板 · ${sceneTemplates.length}`}</button>)}
+        >{type === "custom" ? "我的模板" : type === "2d" ? `2D 看板模板 · ${canvasTemplates.length}` : `3D 场景模板 · ${sceneTemplates.length}`}</button>)}
       </div>
 
+      <div aria-labelledby="template-kind-custom" hidden={projectType !== "custom"} id="template-panel-custom" role="tabpanel">
+        {projectType === "custom" && canCreateProject && <PersonalTemplates
+          canCreateProject={canCreateProject} allowedModules={allowedModules} isAdmin={isAdmin} />}
+      </div>
       {allowedModules.includes("2d") ? <div aria-labelledby="template-kind-2d" hidden={projectType !== "2d"} id="template-panel-2d" role="tabpanel">
       <div className="template-category-toolbar">
         <div>
