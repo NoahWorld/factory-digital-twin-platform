@@ -3,7 +3,7 @@ import { ornamentDefaults, type CardTitleProps } from "../../../../shared/canvas
 import type { IconId } from "../../../../shared/icon-catalog";
 import type { CanvasNode, CanvasNodeType, DashboardBaseProps, PanelFrameProps } from "./types";
 
-type Box = [x: number, y: number, width: number, height: number];
+export type Box = [x: number, y: number, width: number, height: number];
 type Palette = { background: string; fill: string; border: string; accent: string; text: string };
 const palettes = {
   production: { background: "#031718", fill: "#082b29", border: "#1b7466", accent: "#35edbf", text: "#e6fff8" },
@@ -13,7 +13,7 @@ const palettes = {
 } satisfies Record<string, Palette>;
 
 /** Artwork is one replaceable image node. Every label, KPI, chart and table remains authored data. */
-function composer(p: Palette) {
+export function composer(p: Palette) {
   const nodes: CanvasNode[] = [];
   const base: DashboardBaseProps = { title: "", textColor: p.text, accentColor: p.accent, fillColor: p.fill, borderColor: p.border, sample: true };
   const add = (type: CanvasNodeType, [x, y, width, height]: Box, props: Record<string, unknown>, zIndex = 10) => {
@@ -53,9 +53,13 @@ function composer(p: Palette) {
     label([1130, 38, 370, 36], "运营总览  /  数据分析  /  设备状态", 15, { textColor: p.accent, align: "right" });
     add("datetime", [1540, 15, 358, 82], { text: "当前时间", subtitle: "", textColor: p.text, accentColor: p.accent, fillColor: p.background, borderColor: p.border, opacity: 1, align: "right", showDate: true, showSeconds: true }, 10);
   };
-  const metrics = (items: [string, string, string, string, string][]) => {
-    const width = (1884 - (items.length - 1) * 12) / items.length;
-    items.forEach(([title, value, unit, subtitle, icon], i) => dashboard("metric-card", [18 + i * (width + 12), 108, width, 124], title, { value, unit, subtitle, icon }));
+  const metrics = (items: [string, string, string, string, string][], {
+    x = 18, y = 108, width = 1884, columns = items.length,
+  } = {}) => {
+    const cell = (width - (columns - 1) * 12) / columns;
+    items.forEach(([title, value, unit, subtitle, icon], i) => dashboard("metric-card",
+      [x + (i % columns) * (cell + 12), y + Math.floor(i / columns) * 136, cell, 124],
+      title, { value, unit, subtitle, icon }));
   };
   const callout = (x: number, y: number, title: string, detail: string, icon: IconId, width = 214) => {
     label([x, y, width, 38], title, 18, { icon, iconSize: 22, padding: 9, variant: "corner", backgroundOpacity: 0.94, fontWeight: 600 });
@@ -106,32 +110,37 @@ export function warehouseTemplate(): CanvasNode[] {
   const c = composer(palettes.logistics);
   c.header("智慧仓储物流运营中心", "WAREHOUSE & LOGISTICS CONTROL CENTER", "warehouse");
   c.metrics([
-    ["库存总量", "128,640", "件", "SKU 3,826 种  ↑ +5.7%", "库"], ["库容利用率", "78.3", "%", "可用库位 35,920", "位"],
-    ["今日入库", "6,420", "件", "较昨日  ↑ +12.6%", "入"], ["今日出库", "5,986", "件", "较昨日  ↑ +8.3%", "出"],
-    ["待执行任务", "36", "单", "18 单拣选 · 6 单搬运", "单"], ["订单准时率", "96.2", "%", "已完成 1,195 单", "质"],
-  ]);
-  c.chart("bar-chart", [18, 246, 420, 280], "各库区库容利用率", ["A 区", "B 区", "C 区", "D 区", "E 区"], [92, 78, 68, 55, 43], "%");
-  c.ranking([18, 540, 420, 286], "库区作业量 TOP 5", ["A 区 · 成品库", "B 区 · 原料库", "C 区 · 半成品库", "D 区 · 电商备货", "E 区 · 退货暂存"], [12480, 9620, 7860, 6380, 4210], "件");
-  c.frame([452, 246, 1016, 580], "全链路可视 · 智能调度 · 高效流转", "入库路径 / 库内流转 / 出库路径");
-  c.image([458, 301, 1004, 519], "logistics");
-  c.callout(478, 529, "01 收货月台", "42 辆 / 今日到场", "truck", 211);
-  c.callout(614, 326, "02 入库上架", "B 区 · 上架 98.6%", "warehouse", 220);
-  c.callout(877, 367, "03 库位管理", "可用库位 35,920", "boxes", 221);
-  c.callout(1203, 350, "04 拣选复核", "18 单 / 执行中", "search", 235);
-  c.callout(850, 728, "05 自动搬运", "AGV 在线 26 / 28", "forklift", 226);
-  c.callout(1212, 672, "06 发货月台", "45 辆 / 已发运", "truck", 228);
-  c.dashboard("status-grid", [1482, 246, 420, 220], "车辆调度 · 月台状态", { columns: 3, items: [
+    ["库存总量", "128,640", "件", "SKU 3,826 种  ↑ +5.7%", "库"],
+    ["库容利用率", "78.3", "%", "可用库位 35,920", "位"],
+    ["待执行任务", "36", "单", "18 单拣选 · 6 单搬运", "单"],
+  ], { width: 1016, y: 700 });
+  c.metrics([
+    ["今日入库", "6,420", "件", "较昨日   ↑ +12.6%", "入"],
+    ["今日出库", "5,986", "件", "较昨日   ↑ +8.3%", "出"],
+    ["订单准时率", "96.2", "%", "已完成 1,195 单", "质"],
+  ], { x: 1050, width: 852 });
+  c.chart("bar-chart", [1050, 524, 418, 262], "各库区库容利用率", ["A 区", "B 区", "C 区", "D 区", "E 区"], [92, 78, 68, 55, 43], "%");
+  c.ranking([1484, 524, 418, 262], "库区作业量 TOP 5", ["A 区 · 成品库", "B 区 · 原料库", "C 区 · 半成品库", "D 区 · 电商备货", "E 区 · 退货暂存"], [12480, 9620, 7860, 6380, 4210], "件");
+  c.frame([18, 108, 1016, 578], "全链路可视 · 智能调度 · 高效流转", "入库路径 / 库内流转 / 出库路径");
+  c.image([24, 163, 1004, 519], "logistics");
+  c.callout(44, 391, "01 收货月台", "42 辆 / 今日到场", "truck", 211);
+  c.callout(180, 188, "02 入库上架", "B 区 · 上架 98.6%", "warehouse", 220);
+  c.callout(443, 229, "03 库位管理", "可用库位 35,920", "boxes", 221);
+  c.callout(769, 212, "04 拣选复核", "18 单 / 执行中", "search", 235);
+  c.callout(416, 590, "05 自动搬运", "AGV 在线 26 / 28", "forklift", 226);
+  c.callout(778, 534, "06 发货月台", "45 辆 / 已发运", "truck", 228);
+  c.dashboard("status-grid", [1050, 248, 418, 260], "车辆调度 · 月台状态", { columns: 3, items: [
     { label: "01 月台", value: "使用中", tone: "normal" }, { label: "02 月台", value: "使用中", tone: "normal" },
     { label: "03 月台", value: "空闲", tone: "normal" }, { label: "04 月台", value: "等待", tone: "warning" },
     { label: "05 月台", value: "空闲", tone: "normal" }, { label: "06 月台", value: "维护", tone: "danger" },
   ] });
-  c.chart("line-chart", [1482, 480, 420, 346], "车辆到离趋势 · 今日", hours, [12, 15, 22, 31, 28, 20, 34, 38, 35, 32, 24, 18, 11], "辆", "#60caff");
-  c.table([18, 840, 822, 222], "实时任务 / 波次", ["任务编号", "任务类型", "关联订单", "目标位置", "状态", "预计完成"], [
+  c.chart("line-chart", [1484, 248, 418, 260], "车辆到离趋势 · 今日", hours, [12, 15, 22, 31, 28, 20, 34, 38, 35, 32, 24, 18, 11], "辆", "#60caff");
+  c.table([18, 838, 1016, 224], "实时任务 / 波次", ["任务编号", "任务类型", "关联订单", "目标位置", "状态", "预计完成"], [
     ["T20260924001", "入库", "PO-24581", "A-01-12", "进行中", "10:20"], ["T20260924002", "拣选", "SO-78421", "C-03-05", "进行中", "10:35"],
     ["T20260924003", "搬运", "TASK-9021", "A > C", "等待中", "10:48"], ["T20260924004", "出库", "SO-78422", "月台 3#", "待开始", "11:10"],
   ], 4);
-  c.progress([854, 840, 614, 222], "设备运行效率", ["AGV · 26 / 28 在线", "堆垛机 · 6 / 6 在线", "输送线 · 14 / 16 在线", "提升机 · 8 / 8 在线"], [92.8, 100, 87.5, 100]);
-  c.gauge([1482, 840, 420, 222], "拣选作业效率", 97.6, "目标 95% · 平均等待 18 min");
+  c.progress([1050, 802, 418, 260], "设备运行效率", ["AGV · 26 / 28 在线", "堆垛机 · 6 / 6 在线", "输送线 · 14 / 16 在线", "提升机 · 8 / 8 在线"], [92.8, 100, 87.5, 100]);
+  c.gauge([1484, 802, 418, 260], "拣选作业效率", 97.6, "目标 95% · 平均等待 18 min");
   return c.nodes;
 }
 
@@ -143,33 +152,33 @@ export function energyTemplate(): CanvasNode[] {
     ["今日用电", "28,460", "kWh", "较昨日   ↓ -3.2%", "电"], ["今日用水", "1,286", "m³", "较昨日   ↑ +6.1%", "水"],
     ["天然气", "3,820", "Nm³", "较昨日   ↓ -1.6%", "气"], ["碳排放", "18.6", "tCO₂", "较昨日   ↓ -8.7%", "碳"],
     ["未处置告警", "7", "条", "高优先级 2 条", "!"],
-  ]);
-  c.chart("line-chart", [18, 246, 420, 280], "本周能耗趋势 · kWh", ["09/18", "09/19", "09/20", "09/21", "09/22", "09/23", "09/24"], [31620, 28560, 27900, 30120, 29360, 31080, 28460], "kWh");
-  c.ranking([18, 540, 420, 286], "重点区域能耗排名", ["机加车间", "装配车间", "涂装车间", "动力站房", "办公区域"], [12480, 8320, 6780, 4620, 3210], "kWh");
-  c.frame([452, 246, 1016, 580], "能源流向总览", "能源输入 → 转换分配 → 车间使用");
-  c.image([459, 301, 1002, 519], "energy-flow");
+  ], { width: 340, columns: 1 });
+  c.chart("line-chart", [374, 704, 356, 358], "本周能耗趋势 · MWh", ["09/18", "09/19", "09/20", "09/21", "09/22", "09/23", "09/24"], [31.62, 28.56, 27.9, 30.12, 29.36, 31.08, 28.46], "MWh");
+  c.ranking([746, 704, 306, 358], "重点区域能耗排名", ["机加车间", "装配车间", "涂装车间", "动力站房", "办公区域"], [12480, 8320, 6780, 4620, 3210], "kWh");
+  c.frame([374, 108, 1016, 580], "能源流向总览", "能源输入 → 转换分配 → 车间使用");
+  c.image([381, 163, 1002, 519], "energy-flow");
   const flowNode = (x: number, y: number, title: string, value: string, icon: IconId, color: string, width = 210) => {
     c.label([x, y, width, 42], title, 18, { icon, iconColor: color, iconSize: 30, variant: "corner", padding: 10, backgroundOpacity: 0.96, accentColor: color });
     c.label([x, y + 42, width, 34], value, 20, { padding: 10, backgroundOpacity: 0.92, textColor: color, fontFamily: "mono" });
   };
-  flowNode(482, 354, "市电输入", "32,000 kWh", "zap", "#ffda65");
-  flowNode(482, 456, "市政供水", "2,400 m³", "droplets", "#66cfff");
-  flowNode(482, 558, "天然气", "4,200 Nm³", "flame", "#ffb165");
-  flowNode(482, 662, "压缩空气", "920 m³", "settings", "#63e6b3");
-  flowNode(848, 385, "变电站", "28,800 kWh", "plug", "#ffda65", 186);
-  flowNode(848, 482, "空压站", "860 m³", "gauge", "#66cfff", 186);
-  flowNode(848, 582, "锅炉房", "3,980 Nm³", "flame", "#ffb165", 186);
-  flowNode(848, 682, "水处理站", "2,280 m³", "droplets", "#63e6b3", 186);
-  flowNode(1228, 342, "机加车间", "10,240 kWh", "factory", "#ffda65", 210);
-  flowNode(1228, 439, "装配车间", "8,560 kWh", "cog", "#ffda65", 210);
-  flowNode(1228, 533, "涂装车间", "6,320 kWh", "settings", "#ffb165", 210);
-  flowNode(1228, 629, "成型车间", "4,280 kWh", "factory", "#66cfff", 210);
-  flowNode(1228, 722, "公用辅助", "3,400 kWh", "warehouse", "#63e6b3", 210);
-  c.gauge([1482, 246, 420, 280], "本月能源预算", 76, "实际 286,420 / 预算 380,000 kWh");
-  c.chart("donut-chart", [1482, 540, 420, 286], "能源结构占比", ["电力", "天然气", "水", "压缩空气"], [685, 187, 84, 44], "标准煤指数");
-  c.chart("bar-chart", [18, 840, 536, 222], "分项计量统计 · 本月", ["生产设备", "空调暖通", "照明", "工艺用能", "辅助设施", "其他"], [12480, 8420, 6360, 5280, 3740, 2000], "kWh");
-  c.progress([568, 840, 500, 222], "节能目标达成", ["综合能耗强度", "碳排放强度", "用水单耗"], [76, 68, 82]);
-  c.dashboard("alarm-list", [1082, 840, 820, 222], "安全告警处理", { items: [
+  flowNode(404, 216, "市电输入", "32,000 kWh", "zap", "#ffda65");
+  flowNode(404, 318, "市政供水", "2,400 m³", "droplets", "#66cfff");
+  flowNode(404, 420, "天然气", "4,200 Nm³", "flame", "#ffb165");
+  flowNode(404, 524, "压缩空气", "920 m³", "settings", "#63e6b3");
+  flowNode(770, 247, "变电站", "28,800 kWh", "plug", "#ffda65", 186);
+  flowNode(770, 344, "空压站", "860 m³", "gauge", "#66cfff", 186);
+  flowNode(770, 444, "锅炉房", "3,980 Nm³", "flame", "#ffb165", 186);
+  flowNode(770, 544, "水处理站", "2,280 m³", "droplets", "#63e6b3", 186);
+  flowNode(1150, 204, "机加车间", "10,240 kWh", "factory", "#ffda65", 210);
+  flowNode(1150, 301, "装配车间", "8,560 kWh", "cog", "#ffda65", 210);
+  flowNode(1150, 395, "涂装车间", "6,320 kWh", "settings", "#ffb165", 210);
+  flowNode(1150, 491, "成型车间", "4,280 kWh", "factory", "#66cfff", 210);
+  flowNode(1150, 584, "公用辅助", "3,400 kWh", "warehouse", "#63e6b3", 210);
+  c.gauge([18, 792, 340, 270], "本月能源预算", 76, "实际 286,420 / 预算 380,000 kWh");
+  c.chart("donut-chart", [1406, 108, 496, 260], "能源结构占比", ["电力", "天然气", "水", "压缩空气"], [685, 187, 84, 44], "标准煤指数");
+  c.chart("bar-chart", [1068, 704, 322, 358], "本月分项计量 · MWh", ["生产设备", "空调暖通", "照明", "工艺用能", "辅助设施", "其他"], [12.48, 8.42, 6.36, 5.28, 3.74, 2], "MWh");
+  c.progress([1406, 384, 496, 248], "节能目标达成", ["综合能耗强度", "碳排放强度", "用水单耗"], [76, 68, 82]);
+  c.dashboard("alarm-list", [1406, 648, 496, 414], "安全告警处理", { items: [
     { time: "09:32", source: "空压站 2#", message: "供气压力低于设定值", tone: "danger" },
     { time: "08:56", source: "锅炉房", message: "烟气温度高于阈值", tone: "warning" },
     { time: "07:41", source: "废水处理站", message: "pH 值恢复正常，已闭环", tone: "normal" },
@@ -181,44 +190,45 @@ export function energyTemplate(): CanvasNode[] {
 export function parkTemplate(existingNodes: CanvasNode[]): CanvasNode[] {
   const c = composer(palettes.park);
   c.header("云港智谷 · 园区运营指挥中心", "PARK OPERATION COMMAND CENTER", "factory");
-  c.metrics([
-    ["在线楼宇", "18", "栋", "总计 20 栋 · 运行正常", "楼"], ["今日入园", "3,286", "人次", "较昨日  ↑ +12%", "人"],
-    ["停车占用", "72.6", "%", "已用 1,452 / 2,000", "车"], ["当日能耗", "86.4", "MWh", "较昨日   ↓ -6.8%", "能"],
-    ["待处置事件", "9", "起", "总数 24 起 · 已闭环 15", "!"],
-  ]);
-  c.chart("donut-chart", [18, 246, 420, 280], "园区空间概况", ["生产厂房", "仓储物流", "研发办公", "公共配套", "其他"], [8, 4, 4, 3, 1], "栋");
-  c.progress([18, 540, 420, 286], "园区使用率", ["整体使用率", "生产区", "办公区", "仓储区", "公共配套"], [78, 86, 74, 68, 52]);
-  c.frame([452, 246, 1016, 580], "园区空间总览", "楼宇分布 / 功能分区 / 运行态势");
+  c.dashboard("status-grid", [18, 108, 540, 200], "园区值班概况", { columns: 3, items: [
+    { label: "在线楼宇", value: "18 / 20 栋", tone: "normal" },
+    { label: "今日入园", value: "3,286 人次", tone: "normal" },
+    { label: "当日用水", value: "25.6 t", tone: "normal" },
+    { label: "当日能耗", value: "86.4 MWh", tone: "normal" },
+    { label: "待处置事件", value: "9 起", tone: "warning" },
+    { label: "当日碳排", value: "26.7 t", tone: "normal" },
+  ] });
+  c.frame([574, 108, 1328, 698], "园区空间总览", "楼宇分布 / 功能分区 / 运行态势");
+  const view: Box = [580, 163, 1316, 637];
   const existingModel = existingNodes.find(node => node.type === "model-3d");
   if (existingModel) {
-    const model = c.add("model-3d", [458, 301, 1004, 519], { ...existingModel.props }, 6);
+    const model = c.add("model-3d", view, { ...existingModel.props }, 6);
     model.resourceRefs = [...existingModel.resourceRefs];
     model.dataBindingRefs = [...existingModel.dataBindingRefs];
   } else {
-    c.image([458, 301, 1004, 519], "park");
-    c.callout(777, 316, "B1 研发中心", "入驻率 92%", "factory", 216);
-    c.callout(548, 460, "A1 智造厂房", "运行中 · 产线 12 条", "factory", 226);
-    c.callout(989, 427, "A2 智造厂房", "运行中 · 产线 8 条", "factory", 228);
-    c.callout(1218, 540, "C1 仓储中心", "库存利用率 68%", "warehouse", 228);
-    c.callout(766, 659, "D1 综合服务中心", "今日访客 186 人", "users", 256);
-    c.callout(545, 732, "P 园区停车场", "空余车位 548 个", "truck", 226);
+    c.image(view, "park");
+    c.callout(1035, 185, "B1 研发中心", "入驻率 92%", "factory", 216);
+    c.callout(715, 350, "A1 智造厂房", "运行中 · 产线 12 条", "factory", 226);
+    c.callout(1300, 340, "A2 智造厂房", "运行中 · 产线 8 条", "factory", 228);
+    c.callout(1590, 470, "C1 仓储中心", "库存利用率 68%", "warehouse", 228);
+    c.callout(1000, 610, "D1 综合服务中心", "今日访客 186 人", "users", 256);
+    c.callout(689, 688, "P 园区停车场", "空余车位 548 个", "truck", 226);
   }
-  c.dashboard("status-grid", [1482, 246, 420, 280], "重点区域状态", { columns: 2, items: [
+  c.dashboard("status-grid", [18, 324, 540, 200], "重点区域状态", { columns: 3, items: [
     { label: "生产厂房区", value: "8 栋 · 正常", tone: "normal" }, { label: "仓储物流区", value: "4 栋 · 正常", tone: "normal" },
     { label: "办公研发区", value: "4 栋 · 正常", tone: "normal" }, { label: "动力中心", value: "1 座 · 正常", tone: "normal" },
     { label: "污水处理站", value: "巡检处理中", tone: "warning" }, { label: "门禁停车", value: "通行正常", tone: "normal" },
   ] });
-  c.dashboard("event-timeline", [1482, 540, 420, 286], "园区事件闭环", { items: [
+  c.dashboard("event-timeline", [18, 540, 540, 266], "园区事件闭环", { items: [
     { time: "09:32", title: "A 区消防通道异常占用", detail: "待处理 · 安保组", tone: "danger" },
     { time: "08:56", title: "B1 楼空调机组告警", detail: "处理中 · 设施组", tone: "warning" },
     { time: "07:41", title: "东门车辆拥堵", detail: "已处理 · 疏导完成", tone: "normal" },
     { time: "06:18", title: "C 区照明设备故障", detail: "已处理 · 已复检", tone: "normal" },
   ] });
-  c.chart("area-chart", [18, 840, 634, 222], "今日园区人流趋势", hours, [128, 320, 450, 596, 740, 528, 412, 368, 342, 300, 284, 448, 236], "人次");
-  c.gauge([666, 840, 360, 222], "停车使用情况", 72.6, "空余车位 548 / 2,000");
-  c.ranking([1040, 840, 428, 222], "楼宇入驻率 TOP 4", ["B1 研发中心", "A1 智造厂房", "D1 办公楼", "A2 智造厂房"], [92, 88, 85, 78], "%");
-  c.dashboard("status-grid", [1482, 840, 420, 222], "能耗与环境 · 今日", { columns: 3, items: [
-    { label: "总能耗 MWh", value: "86.4", tone: "normal" }, { label: "用水量 t", value: "25.6", tone: "normal" }, { label: "碳排放 tCO₂", value: "18.6", tone: "normal" },
-  ] });
+  c.chart("donut-chart", [18, 822, 342, 240], "园区空间概况", ["生产厂房", "仓储物流", "研发办公", "公共配套", "其他"], [8, 4, 4, 3, 1], "栋");
+  c.progress([374, 822, 348, 240], "园区使用率 · 整体 78%", ["生产区", "办公区", "仓储区", "公共配套"], [86, 74, 68, 52]);
+  c.chart("area-chart", [736, 822, 424, 240], "今日园区人流趋势", hours, [128, 320, 450, 596, 740, 528, 412, 368, 342, 300, 284, 448, 236], "人次");
+  c.gauge([1174, 822, 310, 240], "停车使用情况", 72.6, "空余车位 548 / 2,000");
+  c.ranking([1498, 822, 404, 240], "楼宇入驻率 TOP 4", ["B1 研发中心", "A1 智造厂房", "D1 办公楼", "A2 智造厂房"], [92, 88, 85, 78], "%");
   return c.nodes;
 }

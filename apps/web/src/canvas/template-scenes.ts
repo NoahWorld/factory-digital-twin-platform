@@ -89,7 +89,9 @@ const scenes: Record<SceneKind, Scene> = {
 };
 
 /** All scene elements are ordinary editable canvas nodes; previews never substitute an illustration. */
-export function templateScene(kind: SceneKind, box: Box, palette: DashboardBaseProps): CanvasNode[] {
+export function templateScene(
+  kind: SceneKind, box: Box, palette: DashboardBaseProps, layout: "grid" | "row" = "grid",
+): CanvasNode[] {
   const scene = scenes[kind];
   const make = (type: CanvasNodeType, bounds: Box, props: Record<string, unknown>, zIndex: number): CanvasNode => ({
     id: createUuid(), type, ...bounds, props, zIndex, resourceRefs: [], dataBindingRefs: [],
@@ -108,11 +110,12 @@ export function templateScene(kind: SceneKind, box: Box, palette: DashboardBaseP
     accentColor: palette.accentColor, fillColor: palette.fillColor, borderColor: palette.borderColor,
     opacity: 1, glowStrength: 0.35, headerHeight: 64, cornerSize: 22,
   } satisfies PanelFrameProps, 8)];
-  const cellWidth = (box.width - 100) / 3;
-  const cellHeight = (box.height - 148) / 2;
+  const columns = layout === "row" ? scene.stations.length : 3;
+  const cellWidth = (box.width - 52 - 24 * (columns - 1)) / columns;
+  const cellHeight = layout === "row" ? box.height - 94 : (box.height - 148) / 2;
   scene.stations.forEach((station, index) => {
-    const row = Math.floor(index / 3);
-    const column = row === 1 && scene.flow ? 2 - index % 3 : index % 3;
+    const row = Math.floor(index / columns);
+    const column = row === 1 && scene.flow ? columns - 1 - index % columns : index % columns;
     const x = box.x + 26 + column * (cellWidth + 24);
     const y = box.y + 78 + row * (cellHeight + 36);
     const accent = station.warning ? "#ffbd59" : palette.accentColor;
@@ -126,12 +129,12 @@ export function templateScene(kind: SceneKind, box: Box, palette: DashboardBaseP
       label({ x: x + 88, y: y + 81, width: cellWidth - 98, height: 32 }, station.state, 16, accent),
       label({ x: x + 13, y: y + cellHeight - 39, width: cellWidth - 26, height: 32 }, station.detail, 15),
     );
-    if (scene.flow && index % 3 !== 2) {
+    if (scene.flow && (index + 1) % columns !== 0) {
       const direction = row === 0 ? "→" : "←";
       const arrowX = row === 0 ? x + cellWidth - 48 : x - 72;
       nodes.push(label({ x: arrowX, y: y + cellHeight / 2 - 16, width: 120, height: 32 }, direction, 26, palette.accentColor, "center"));
     }
   });
-  nodes.push(label({ x: box.x + 26, y: box.y + 78 + cellHeight + 2, width: box.width - 52, height: 32 }, scene.route, 15, palette.accentColor, "center"));
+  if (layout === "grid") nodes.push(label({ x: box.x + 26, y: box.y + 78 + cellHeight + 2, width: box.width - 52, height: 32 }, scene.route, 15, palette.accentColor, "center"));
   return nodes;
 }
