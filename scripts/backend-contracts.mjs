@@ -97,6 +97,7 @@ definitions.TwinVector.items.forEach(item=>Object.assign(item,{minimum:-1e6,maxi
 const groups={
  ChartProps:['line-chart','bar-chart','area-chart','pie-chart','donut-chart','radar-chart'],ShapeProps:['rectangle','circle'],
  DecorationProps:['screen-title','background-decoration','datetime','section-title','card-background','icon-background','radar-sweep','data-stream','circuit-pulse','energy-core','industrial-flow','scan-grid'],
+ PlantPanelProps:['plant-panel'],
  DashboardEmbedProps:['dashboard-embed'],
  PanelFrameProps:['panel-frame'],MetricCardProps:['metric-card'],RadialGaugeProps:['radial-gauge'],ProgressListProps:['progress-list'],StatusGridProps:['status-grid'],RankingListProps:['ranking-list'],AlarmListProps:['alarm-list'],DataTableProps:['data-table'],EventTimelineProps:['event-timeline'],PlainTextProps:['plain-text'],TextLinkProps:['text-link'],ImageProps:['image'],CarouselProps:['carousel'],ButtonProps:['button'],FullscreenToggleProps:['fullscreen-toggle'],SwitchProps:['switch'],CheckboxGroupProps:['checkbox-group'],RadioGroupProps:['radio-group'],SelectProps:['select'],Model3DProps:['model-3d'],Scene3DProps:['scene-3d'],AssetDetailProps:['asset-detail'],CardTitleProps:['card-title'],VectorIconProps:['vector-icon'],PipeProps:['process-pipe']
 };
@@ -191,6 +192,7 @@ try{
  field('ShapeProps','borderWidth',{minimum:0,maximum:20});
  field('ShapeProps','borderRadius',{minimum:0,maximum:200});
  for(const name of ['ShapeProps','DecorationProps']) field(name,'opacity',{minimum:0.05,maximum:1});
+ for (const key of ['panelId','ownerId']) field('PlantPanelProps',key,{maxLength:80,pattern:'^[a-zA-Z0-9_-]*$'});
  field('DashboardEmbedProps','title',{minLength:1,maxLength:64,pattern:'^(?!['+iotWhitespace+'])[^\\u0000-\\u001f\\u007f-\\u009f]*[^'+iotWhitespace+'\\u0000-\\u001f\\u007f-\\u009f](?![\\s\\S])'});
  field('DashboardEmbedProps','target',{maxLength:2048,pattern:printable});
  field('DashboardEmbedProps','viewportWidth',{type:'integer',minimum:320,maximum:7680});

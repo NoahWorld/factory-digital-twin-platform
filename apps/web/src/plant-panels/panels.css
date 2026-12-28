@@ -1,0 +1,33 @@
+.pp-dialog { width:min(1110px,94vw); height:min(810px,92vh); padding:0; border:1px solid var(--ui-border); border-radius:16px; color:var(--ui-text); background:var(--ui-surface); }
+.pp-dialog::backdrop { background:#08162988; }
+.pp-dialog>header { height:62px; padding:0 20px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--ui-border); }
+.pp-columns { height:calc(100% - 62px); display:grid; grid-template-columns:320px 1fr; }
+.pp-settings { display:flex; flex-direction:column; gap:14px; padding:18px; min-width:0; overflow:auto; font-size:14px; }
+.pp-settings label { display:block; line-height:1.8; font-size:13px; }
+.pp-settings input:not([type=checkbox]),.pp-settings [role=combobox] { display:flex; width:100%; min-width:0; height:36px; margin-top:4px; padding:0 10px; border:1px solid var(--ui-border); border-radius:6px; background:var(--ui-input-bg); color:inherit; }
+.pp-settings small { color:var(--ui-text-muted); line-height:1.6; overflow-wrap:anywhere; }
+.pp-settings [role=alert] { color:var(--ui-danger); }
+.pp-dialog .pp-settings label:has(input[type=checkbox]) { display:flex; flex-direction:row; align-items:center; gap:8px; }
+.pp-dialog .pp-settings input[type=checkbox] { display:inline-block; width:16px; height:16px; margin:0; vertical-align:middle; accent-color:var(--ui-accent); }
+.pp-demo { display:flex; flex-direction:column; background:#071422; gap:12px; padding:16px; min-width:0; overflow:auto; }
+.pp-demo>.pp-box { flex:1; min-height:180px; }
+.pp-demo>.pp-box:last-child { flex:0 0 92px; min-height:92px; }
+.pp-empty { margin:auto; color:#a4c6df; }
+.pp-box { --edge:#284561; position:relative; display:grid; place-items:center; width:100%; height:100%; overflow:hidden; background:#102339; border:1px solid var(--edge); color:#d8ecff; border-radius:10px; font-size:14px; container-type:inline-size; }
+.pp-clock,.pp-trend { width:100%; height:100%; padding:12px 16px; min-width:0; display:flex; flex-direction:column; gap:8px; justify-content:space-around; font-variant-numeric:tabular-nums; }
+.pp-clock>div,.pp-trend>div:not(.pp-plot) { display:flex; align-items:center; gap:10px; justify-content:space-between; }
+.pp-clock b,.pp-clock span,.pp-trend b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pp-clock span,.pp-trend small { color:#99b7d1; font-size:12px; }
+.pp-clock input { flex:1; min-width:30px; width:0; accent-color:#60d6ff; }
+.pp-clock button { background:#194363; color:#7fe0ff; border:0; border-radius:5px; padding:5px 10px; white-space:nowrap; cursor:pointer; }
+.pp-box .pp-clock .ui-select-trigger { flex:0 0 76px; min-width:0; width:76px; height:30px; padding:4px 7px; background:#194363; color:#a2e6ff; border-color:#305774; }
+.pp-box .pp-clock input[type=range] { flex:1; min-width:24px; width:0; padding:0; height:22px; margin:0; background:transparent; }
+.pp-clock time,.pp-trend time { font-size:13px; color:#73dafa; }
+.pp-trend output { color:#60ebc2; font-size:21px; }
+.pp-plot { position:relative; flex:1; min-height:0; margin:4px 4px 4px 35px; background:repeating-linear-gradient(#38516c 0 1px,transparent 1px 25%); border-bottom:1px solid #38516c; }
+.pp-plot small { position:absolute; right:calc(100% + 6px); white-space:nowrap; top:-6px; }
+.pp-plot small+small { top:auto; bottom:-6px; }
+.pp-plot svg { width:100%; height:100%; position:absolute; inset:0; color:#56d7ff; }
+.pp-plot i { position:absolute; top:0; bottom:0; border-left:1px dashed #8ec6ee; }
+@container (max-width:420px) { .pp-clock time:last-child,.pp-clock span { display:none; } .pp-clock>div {gap:4px;} .pp-clock {padding:8px;} }
+@media(max-width:780px) { .pp-columns {display:block;overflow:auto;} .pp-demo{height:640px;} }

@@ -1,3 +1,4 @@
+import { PanelNode, PanelSessions } from "../plant-panels/Playback";
 import { useCanvasIntro } from "./CanvasIntro";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import { useComponentFunctions } from "./useComponentFunctions";
@@ -137,6 +138,8 @@ const CanvasNodeView = memo(function CanvasNodeView({ dashboardScope, dataset, s
         ? <ShapeNode node={node} />
         : isDecorationNodeType(node.type)
           ? <DecorationNode node={node} />
+          : node.type === "plant-panel"
+            ? <PanelNode node={node} interactive={previewMode && runtimeControlsEnabled && !editable} workspace={dashboardScope==="workspace"}/>
           : node.type === "dashboard-embed"
             ? <DashboardEmbedNode node={node} projectId={projectId} scope={dashboardScope}
                 running={previewMode && runtimeControlsEnabled && !editable}
@@ -476,6 +479,7 @@ export function CanvasSurface({ dashboardScope = "static", datasetMode = "disabl
           style={surfaceStyle}
         >
           {!overlay ? <div aria-hidden="true" className="canvas-theme-pattern" /> : null}
+          <PanelSessions nodes={document.nodes} active={dashboardScope==="workspace"}>
           <WidgetSession nodes={visibleNodes} sessionId={document.projectId + (previewMode && runtimeControlsEnabled && !editable ? "/run" : "/edit")}>
           {visibleNodes.map((sourceNode) => {
             const iotNode = previewMode && Object.prototype.hasOwnProperty.call(iotRuntimeNodes, sourceNode.id) ? iotRuntimeNodes[sourceNode.id] : undefined;
@@ -524,6 +528,7 @@ export function CanvasSurface({ dashboardScope = "static", datasetMode = "disabl
             />
           ); })}
           </WidgetSession>
+          </PanelSessions>
           {editable && document.nodes.length === 0 ? <div className="canvas-empty-hint"><span>↘</span><strong>从左侧拖入组件</strong><p>组件落入后可继续拖动，靠近画布或其他组件边缘时会自动吸附。</p></div> : null}
           <div className="canvas-guide canvas-guide-vertical" ref={verticalGuideRef} />
           <div className="canvas-guide canvas-guide-horizontal" ref={horizontalGuideRef} />

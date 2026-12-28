@@ -586,10 +586,10 @@ const renderNode = (node: CanvasNode, canvas: CanvasDocument): string => {
   ) return renderDashboard(node, canvas);
   if (node.type === "model-3d") return renderModel(node, canvas);
   if (node.type === "scene-3d") return renderSceneReference(node, canvas);
-  if (node.type === "dashboard-embed") {
+  if (node.type === "dashboard-embed" || node.type === "plant-panel") {
     // A cover must not load or disclose the referenced project, panel or URL.
     const { x, y, width, height } = scaledBox(node, canvas);
-    const title = escapeXml(truncate((node.props as DashboardEmbedProps).title, Math.max(2, Math.floor(width / 6) - 1)));
+    const title = node.type==="plant-panel" ? "SMT" : escapeXml(truncate((node.props as DashboardEmbedProps).title, Math.max(2, Math.floor(width / 6) - 1)));
     const accent = safeColor(canvas.theme.accentColor, "#5ad8ff");
     return panel(node, canvas, safeColor(canvas.theme.surfaceColor, "#071525"), accent)
       + `<text x="${x + width / 2}" y="${y + height / 2}" text-anchor="middle" dominant-baseline="middle" fill="${accent}" font-size="6">${title}</text>`;

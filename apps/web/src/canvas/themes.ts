@@ -170,7 +170,7 @@ export const applyCanvasThemeToNode = (
 
   if (node.type === "process-pipe") return { ...node, props: { ...node.props, color: theme.accentColor } };
   // The frame inherits the canvas theme. Linked dashboards keep their own styling.
-  if (node.type === "dashboard-embed") return node;
+  if (node.type === "plant-panel" || node.type === "dashboard-embed") return node;
   const exhaustiveCheck: never = node.type;
   throw new Error(`Unsupported canvas node theme target: ${exhaustiveCheck}`);
 };

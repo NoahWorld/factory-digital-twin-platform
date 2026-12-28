@@ -1,3 +1,4 @@
+import { PanelInspector } from "../plant-panels/Editor";
 import { IntroInspector } from "../canvas/CanvasIntro";
 import { useCanDelete } from "../auth/DeletionPermission";
 import { useNotifications } from "../components/NotificationProvider";
@@ -458,13 +459,39 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
     markNodeDirty(node.id);
   }, [document, markNodeDirty, selectCanvasNode]);
 
+  function addPanelChild(part:string) {
+    if(!document || !selectedNode || !editable || selectedNode.props.part!=="clock") return;
+    const node=createCanvasNode("plant-panel",0,0,1+Math.max(0,...document.nodes.map(n=>n.zIndex)));
+    node.props={part,ownerId:selectedNode.id,panelId:""};
+    node.width=Math.min(560,document.width);
+    node.height=Math.min(part==="animation"?330:250,document.height);
+    const pairWidth=node.width*2+16;
+    const sideBySide=document.width>=pairWidth;
+    const origin=Math.max(0,Math.min(document.width-(sideBySide?pairWidth:node.width),selectedNode.x));
+    node.x=origin+(sideBySide && part==="trend"?node.width+16:0);
+    const below=selectedNode.y+selectedNode.height+16;
+    const top=below+330<=document.height?below:Math.max(0,selectedNode.y-346);
+    node.y=Math.min(document.height-node.height,top+(!sideBySide && part==="trend"?346:0));
+    setDocument({...document,nodes:[...document.nodes,node]});
+    markNodeDirty(node.id);
+  }
+
   const deleteSelectedNode = () => {
     if (!canRemoveNode || !document || !selectedNodeId || !document.nodes.some((node) => node.id === selectedNodeId)) return;
-    const remaining = validatePipeReferences(document.nodes.filter(node => node.id !== selectedNodeId));
+    const ids=new Set([selectedNodeId]);
+    if(selectedNode?.type==="plant-panel" && selectedNode.props.part==="clock"){
+      for(const child of document.nodes) if(child.type==="plant-panel" && child.props.ownerId===selectedNodeId) ids.add(child.id);
+      if(!canDelete && [...ids].some(id=>savedNodeIds.has(id))) {notify.warning("缺少已保存组件的删除权限");return;}
+      if(ids.size>1 && !window.confirm("同时移除本画布中的 "+(ids.size-1)+" 个子组件？面板库和仿真记录会保留。"))return;
+    }
+    const kept=document.nodes.filter(node=>!ids.has(node.id));
+    const remaining = validatePipeReferences(kept);
     if (!remaining.ok) { notify.warning(`无法删除组件：删除后${remaining.message}`); return; }
-    setDocument({ ...document, nodes: document.nodes.filter((node) => node.id !== selectedNodeId) });
-    dirtyNodeIdsRef.current.delete(selectedNodeId);
-    if (savedNodeIds.has(selectedNodeId)) deletedNodeIdsRef.current.add(selectedNodeId);
+    setDocument({ ...document, nodes:kept });
+    for(const id of ids){
+      dirtyNodeIdsRef.current.delete(id);
+      if(savedNodeIds.has(id)) deletedNodeIdsRef.current.add(id);
+    }
     selectCanvasNode(null);
     setDirty(true);
   };
@@ -724,7 +751,10 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
             setIntroReplay(0);
             setDocument({ ...document, theme: { ...document.theme, intro } });
             setDirty(true);
-          }} /> : mode === "edit" ? <ComponentInspector datasetCatalog={canEdit ? { ...datasets, open: openDatasets } : undefined} actionAssets={projectAssets} actionScenes={actionCatalog.scenes} actionLoading={actionCatalog.loading || assetListLoading} actionError={actionCatalog.error ?? assetLoadError} canvasDocument={document} editable={editable} node={selectedNode} onModelEditorOpen={(nodeId) => void openModelEditor(nodeId)} onNodeChange={updateNode} onValidationChange={setConfigurationError} projectId={projectId} /> : null}
+          }} /> : mode==="edit" && selectedNode?.type==="plant-panel" ?
+            <PanelInspector key={selectedNode.id} node={selectedNode} nodes={document.nodes} editable={editable}
+              change={updateNode} add={addPanelChild} focus={selectCanvasNode}/>
+          : mode === "edit" ? <ComponentInspector datasetCatalog={canEdit ? { ...datasets, open: openDatasets } : undefined} actionAssets={projectAssets} actionScenes={actionCatalog.scenes} actionLoading={actionCatalog.loading || assetListLoading} actionError={actionCatalog.error ?? assetLoadError} canvasDocument={document} editable={editable} node={selectedNode} onModelEditorOpen={(nodeId) => void openModelEditor(nodeId)} onNodeChange={updateNode} onValidationChange={setConfigurationError} projectId={projectId} /> : null}
       </div>
       {showDatasets && !showDataSources && editable && (
         datasets.loading || datasets.error ? (

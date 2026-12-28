@@ -3,7 +3,7 @@ import type { CanvasNode } from "./types";
 
 /** Native controls retain their own behavior; decorative nodes pass through to the 3D stage. */
 export const runtimeControlNodeTypes = new Set<CanvasNode["type"]>([
-  ...widgetTypes, "dashboard-embed",
+  ...widgetTypes, "plant-panel", "dashboard-embed",
   "button", "text-link", "fullscreen-toggle", "switch", "checkbox-group", "radio-group", "select", "carousel",
 ]);
 

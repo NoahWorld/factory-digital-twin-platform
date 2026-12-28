@@ -1,3 +1,4 @@
+type PlantPanelProps = { panelId: string; ownerId: string; part: "clock" | "animation" | "trend" };
 import { isAccent, isPathShape, primitiveMinimumSizes, type AccentType, type PathShape, parseShapeProps, type ShapeProps } from "../../../shared/canvas-primitives";
 export { type ShapeProps } from "../../../shared/canvas-primitives";
 import { isOpeningTitle, isCanvasIntro, type CanvasIntro } from "../../../shared/canvas-intro";
@@ -74,6 +75,7 @@ export type CanvasNodeType =
   | ShapeNodeType
   | DecorationNodeType
   | PanelFrameNodeType
+  | "plant-panel"
   | "dashboard-embed"
   | DashboardNodeType
   | BasicNodeType
@@ -415,7 +417,7 @@ export type CanvasNode = {
   width: number;
   height: number;
   zIndex: number;
-  props: ChartProps | ShapeProps | DecorationProps | PanelFrameProps | DashboardEmbedProps | DashboardProps | BasicProps | Model3DProps | Scene3DProps | AssetDetailProps | OrnamentProps | WidgetProps | MachineProps | PipeProps;
+  props: ChartProps | ShapeProps | DecorationProps | PanelFrameProps | PlantPanelProps | DashboardEmbedProps | DashboardProps | BasicProps | Model3DProps | Scene3DProps | AssetDetailProps | OrnamentProps | WidgetProps | MachineProps | PipeProps;
   resourceRefs: string[];
   dataBindingRefs: string[];
 };
@@ -526,6 +528,7 @@ const minimumNodeSizes: Record<CanvasNodeType, { width: number; height: number }
   "card-background": { width: 160, height: 100 },
   "icon-background": { width: 64, height: 64 },
   "panel-frame": { width: 260, height: 180 },
+  "plant-panel": { width: 260, height: 96 },
   "dashboard-embed": { width: 260, height: 160 },
   "metric-card": { width: 200, height: 120 },
   "radial-gauge": { width: 240, height: 220 },
@@ -1006,6 +1009,7 @@ const isCanvasNodeType = (value: unknown): value is CanvasNodeType =>
   value === "circle" ||
   isDecorationNodeType(value) ||
   isPanelFrameNodeType(value) ||
+  value === "plant-panel" ||
   value === "dashboard-embed" ||
   isDashboardNodeType(value) ||
   isBasicNodeType(value) ||
@@ -1028,6 +1032,14 @@ const validateNode = (value: unknown): CanvasNode => {
     const parsed = parsePipeProps(props);
     if (!parsed.ok) throw new AppError(400, "invalid_canvas_node", parsed.message);
     validatedProps = parsed.value;
+  } else if (type === "plant-panel") {
+    const { panelId, ownerId, part } = props;
+    const id = /^[a-zA-Z0-9_-]{0,80}$/;
+    if (Object.keys(props).length !== 3 || typeof panelId !== "string" || !id.test(panelId) ||
+      typeof ownerId !== "string" || !id.test(ownerId) ||
+      !(part === "clock" ? !ownerId : (part === "animation" || part === "trend") && ownerId && !panelId))
+      throw new AppError(400, "invalid_canvas_node", "仿真面板引用无效");
+    validatedProps = {panelId,ownerId,part} as PlantPanelProps;
   } else if (type === "dashboard-embed") {
     const parsed = parseDashboardEmbedProps(props);
     if (!parsed.ok) throw new AppError(400, "invalid_canvas_node", parsed.message);
@@ -1493,7 +1505,7 @@ const validateNode = (value: unknown): CanvasNode => {
   if (isWidgetType(type) && (resourceRefs.length || dataBindingRefs.length)) {
     invalid("invalid_canvas_node", "This widget uses embedded table rows only.");
   }
-  if ((isMachineType(type) || isPathShape(type) || type === "process-pipe" || type === "dashboard-embed" || isOrnamentNodeType(type) || isAnimatedDecorationNodeType(type)) && (resourceRefs.length > 0 || dataBindingRefs.length > 0)) {
+  if ((isMachineType(type) || isPathShape(type) || type === "process-pipe" || type === "plant-panel" || type === "dashboard-embed" || isOrnamentNodeType(type) || isAnimatedDecorationNodeType(type)) && (resourceRefs.length > 0 || dataBindingRefs.length > 0)) {
     invalid("invalid_canvas_node", "These components do not accept external resources or data bindings.");
   }
   if ((isScene3DNodeType(type) || isAssetDetailNodeType(type)) && (resourceRefs.length > 0 || dataBindingRefs.length > 0)) {

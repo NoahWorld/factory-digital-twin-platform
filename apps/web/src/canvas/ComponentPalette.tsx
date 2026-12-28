@@ -97,6 +97,9 @@ export const componentPaletteGroups: readonly PaletteGroup[] = [
   ...widgetGroups.map((group): PaletteGroup => group.label === "容器布局" ? {
     ...group,
     items: [{
+      type: "plant-panel", description: "选择 SMT 面板，按需加入动画和折线图",
+      keywords: "面板库 产线 回放 出库 SMT", icon: "▤",
+    }, {
       type: "dashboard-embed", description: "在画布内展示其他项目、网页或设备面板",
       keywords: "网页 外部链接 看板 面板库 项目 嵌入 iframe dashboard URL",
       icon: <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round">

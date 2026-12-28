@@ -65,6 +65,7 @@ export type BasicNodeType =
 export type CanvasNodeType =
   | "process-pipe"
   | WidgetType
+  | "plant-panel"
   | "dashboard-embed"
   | MachineType
   | OrnamentNodeType
@@ -972,6 +973,7 @@ const basicDefaults: Record<BasicNodeType, BasicProps> = {
 
 export const componentLabels: Record<CanvasNodeType, string> = {
   ...widgetLabels,
+  "plant-panel": "面板",
   "dashboard-embed": "看板嵌入",
   ...machineLabels,
   "process-pipe": "工艺管路",
@@ -1036,6 +1038,7 @@ export const componentLabels: Record<CanvasNodeType, string> = {
 export const defaultNodeSizes: Record<CanvasNodeType, { width: number; height: number }> = {
   "process-pipe": { width: 280, height: 140 },
   ...widgetSizes,
+  "plant-panel": { width: 560, height: 96 },
   "dashboard-embed": { width: 720, height: 444 },
   ...machineDefaultSizes,
   ...ornamentDefaultSizes,
@@ -1099,6 +1102,7 @@ export const minimumNodeSizes: Record<CanvasNodeType, { width: number; height: n
   "process-pipe": { width: 1, height: 1 },
   ...primitiveMinimumSizes,
   ...widgetMinimumSizes,
+  "plant-panel": { width: 260, height: 96 },
   "dashboard-embed": { width: 260, height: 160 },
   ...machineMinimumSizes,
   ...ornamentMinimumSizes,
@@ -1228,7 +1232,7 @@ export const createCanvasNode = (
   zIndex: number,
 ): CanvasNode => {
   const size = defaultNodeSizes[type];
-  const props = type === "dashboard-embed" ? { ...dashboardEmbedDefaults } : isWidgetType(type) ? createWidgetProps(type) : isMachineType(type) ? createMachineProps(type) : type === "process-pipe" ? { ...createPipeProps(x, y) } : isOrnamentNodeType(type) ? { ...ornamentDefaults[type] } : isChartNodeType(type)
+  const props = type === "plant-panel" ? { panelId: "", ownerId: "", part: "clock" } : type === "dashboard-embed" ? { ...dashboardEmbedDefaults } : isWidgetType(type) ? createWidgetProps(type) : isMachineType(type) ? createMachineProps(type) : type === "process-pipe" ? { ...createPipeProps(x, y) } : isOrnamentNodeType(type) ? { ...ornamentDefaults[type] } : isChartNodeType(type)
     ? (() => {
         const defaults = chartDefaults[type];
         return { ...defaults, categories: [...defaults.categories], values: [...defaults.values] };
@@ -1283,6 +1287,7 @@ export const createCanvasNode = (
 
 export const isCanvasNodeType = (value: string): value is CanvasNodeType =>
   value === "process-pipe" ||
+  value === "plant-panel" ||
   value === "dashboard-embed" ||
   isWidgetType(value) ||
   isMachineType(value) ||
