@@ -45,6 +45,7 @@
     "test:twin-actions": "node scripts/test-twin-actions.mjs",
     "test:twin-actions-api": "node scripts/test-twin-actions-api.mjs",
     "test:iot-embed:browser": "node scripts/test-iot-embed-browser.mjs",
+    "test:component-functions:browser": "node scripts/test-component-functions-browser.mjs",
     "test:component-functions": "node --test apps/web/tests/component-script.test.mjs apps/web/tests/component-function-runtime.test.mjs",
     "test:process-control": "node scripts/test-process-control.mjs",
     "test:iot-embed": "node scripts/test-iot-embed.mjs",

@@ -1,0 +1,174 @@
+.function-entry,
+.function-editor > header,
+.function-editor > footer,
+.function-editor .function-row,
+.function-editor .function-buttons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.function-entry {
+  margin: 0 14px;
+  padding: 12px 2px;
+  border-bottom: 1px solid var(--ui-border);
+  justify-content: space-between;
+  color: var(--ui-text-strong);
+  font-size: .82rem;
+}
+
+.function-entry button.compact-button {
+  min-height: 30px;
+  padding: 5px 10px;
+  font-size: .76rem;
+  color: var(--ui-accent);
+}
+
+dialog.function-editor {
+  width: min(1200px, calc(100vw - 32px));
+  height: min(810px, calc(100dvh - 44px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: 14px;
+  box-shadow: 0 22px 88px rgba(var(--ui-shadow-rgb), .26);
+  background: var(--ui-surface);
+  color: var(--ui-text-strong);
+  font-size: .86rem;
+}
+
+dialog.function-editor[open] {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+
+.function-editor::backdrop { background: var(--ui-backdrop); }
+
+.function-editor > header,
+.function-editor > footer,
+.function-editor .function-source {
+  padding: 13px 20px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.function-editor > header h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.function-editor > header span {
+  padding: 4px 9px;
+  border-radius: 6px;
+  color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+  font-size: .76rem;
+}
+
+.function-editor > header .function-link {
+  margin-left: auto;
+  font-size: 1.35rem;
+  line-height: 1;
+  color: var(--ui-text-muted);
+}
+
+.function-editor .function-link {
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--ui-accent);
+  font: inherit;
+  font-weight: 600;
+  font-size: .8rem;
+  background: transparent;
+}
+
+.function-editor .function-link:hover:not(:disabled) { background: var(--ui-hover); }
+
+.function-editor .function-source {
+  display: grid;
+  grid-template-columns: auto minmax(200px, 34%) 1fr;
+  align-items: center;
+  gap: 14px;
+}
+
+.function-editor .function-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.64fr) minmax(300px, 1fr);
+  min-height: 0;
+  overflow: auto;
+}
+
+.function-editor .function-work,
+.function-editor .function-test {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(225px, 1fr) auto auto auto;
+  align-content: start;
+  gap: 10px;
+  padding: 14px 20px;
+  min-height: min-content;
+}
+
+.function-editor .function-test {
+  background: var(--ui-surface-muted);
+  border-left: 1px solid var(--ui-border);
+  grid-template-rows: auto minmax(105px, .75fr) auto auto minmax(110px, 1fr);
+}
+
+.function-editor .function-row {
+  min-height: 28px;
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.function-editor small {
+  color: var(--ui-text-muted);
+  line-height: 1.6;
+  font-size: .74rem;
+  overflow-wrap: anywhere;
+}
+
+.function-editor .function-row .function-link,
+.function-editor > footer .function-buttons { margin-left: auto; }
+
+.function-editor .function-props {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 86px;
+  overflow: auto;
+}
+
+.function-editor .function-props button {
+  border: 1px solid var(--ui-border);
+  border-radius: 5px;
+  font-size: .72rem;
+  color: var(--ui-text);
+  background: var(--ui-surface-muted);
+  padding: 2px 6px;
+}
+
+.function-editor .function-props button:hover:not(:disabled) {
+  color: var(--ui-accent);
+  border-color: var(--ui-accent-border);
+}
+
+.function-editor .function-test .function-buttons > button { flex: 1; }
+.function-editor .function-test .function-buttons { margin-bottom: 8px; }
+.function-editor .function-error { color: var(--ui-danger); }
+.function-editor pre.function-error { border-color: var(--ui-danger-border); background: var(--ui-danger-soft); }
+.function-editor > footer { border-top: 1px solid var(--ui-border); border-bottom: 0; }
+
+@media (max-width: 760px) {
+  dialog.function-editor { width: calc(100vw - 14px); height: calc(100dvh - 16px); }
+  .function-editor .function-source { grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; }
+  .function-editor .function-source small { grid-column: 1 / -1; }
+  .function-editor .function-layout { display: block; }
+  .function-editor .function-work { min-height: 510px; }
+  .function-editor .function-test { min-height: 440px; border: 0; border-top: 1px solid var(--ui-border); }
+  .function-editor .function-work, .function-editor .function-test,
+  .function-editor > header, .function-editor > footer, .function-editor .function-source { padding: 10px 12px; }
+  .function-editor .compact-button { padding: 6px 8px; }
+}

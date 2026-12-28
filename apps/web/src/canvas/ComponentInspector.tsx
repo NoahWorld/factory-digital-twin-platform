@@ -4,6 +4,7 @@ import { DatasetInspector, type DatasetCatalog } from "../datasets/DatasetInspec
 import { datasetBinding } from "../datasets/projection";
 import { InspectorGroup } from "../components/InspectorGroup";
 import { Select } from "../components/Select";
+import { ComponentFunctionEditor } from "./ComponentFunctionEditor";
 import { IotBindingInspector } from "./IotBindingInspector";
 import { StateBindingEditor } from "../components/StateBindingEditor";
 import { PipeInspector } from "./ProcessPipe";
@@ -670,6 +671,8 @@ export function ComponentInspector(props: ComponentInspectorProps) {
       {props.datasetCatalog && (node.type === "data-table" || isChartNodeType(node.type)) &&
         <DatasetInspector catalog={props.datasetCatalog} node={node} editable={editable && !componentError && !iotError && !stateError} onChange={onNodeChange} />}
       {node.type === "process-pipe" && props.canvasDocument ? <PipeInspector key={`pipe-${node.id}`} node={node} document={props.canvasDocument} editable={editable} onChange={onNodeChange} onValidationChange={setComponentError} /> : <ComponentConfigurationInspector {...props} onValidationChange={setComponentError} />}
+      <ComponentFunctionEditor key={node.id} node={node} projectId={props.projectId}
+        editable={editable && !componentError && !iotError && !stateError} onNodeChange={onNodeChange} />
       {!datasetBinding(node) && <IotBindingInspector key={`iot-${node.id}`} node={node} document={props.canvasDocument} editable={editable} onNodeChange={onNodeChange} onValidationChange={setIotError} />}
       {!datasetBinding(node) && <StateBindingEditor key={`state-${node.id}`} binding={node.stateBinding} pipeControls={node.type === "process-pipe"} flowControls={node.type === "process-pipe"} disabled={!editable} onChange={stateBinding => { const next = { ...node }; if (stateBinding) next.stateBinding = stateBinding; else delete next.stateBinding; onNodeChange(next); }} onValidationChange={setStateError} />}
       <InspectorGroup title={node.type === "process-pipe" ? "分组与可见性" : "联动事件"} className="canvas-interaction-inspector"

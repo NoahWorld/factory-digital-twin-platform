@@ -8,7 +8,16 @@
     "check": "tsc -b --pretty false"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "6",
+    "@codemirror/commands": "6",
+    "@codemirror/lang-javascript": "6",
+    "@codemirror/lang-json": "6",
+    "@codemirror/language": "6",
+    "@codemirror/state": "6",
+    "@codemirror/view": "6",
     "@dimforge/rapier3d-compat": "^0.20.0",
+    "@fontsource-variable/jetbrains-mono": "5",
+    "@lezer/highlight": "1",
     "@sparkjsdev/spark": "2.3.1",
     "modern-screenshot": "4.7.0",
     "react": "^19.1.0",

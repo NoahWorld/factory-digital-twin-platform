@@ -1,0 +1,245 @@
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 100 800;
+  font-display: swap;
+  src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+}
+
+.function-editor {
+  --fn-font: "JetBrains Mono", Consolas, "SFMono-Regular", "Microsoft YaHei UI", "PingFang SC", monospace;
+  --fn-size: 15px;
+  --fn-keyword: #d4a5ff;
+  --fn-variable: #8dccff;
+  --fn-property: #8ce1e4;
+  --fn-literal: #ffbf81;
+  --fn-string: #a2e3ae;
+  --fn-comment: #8da6be;
+  --fn-call: #ffe091;
+  --fn-operator: #e2b7f9;
+  --fn-active: #142d45;
+  --fn-selection: #274a68;
+}
+
+[data-ui-theme="light"] .function-editor {
+  --fn-keyword: #8438ac;
+  --fn-variable: #194db6;
+  --fn-property: #075e7c;
+  --fn-literal: #ab470d;
+  --fn-string: #077049;
+  --fn-comment: #60758a;
+  --fn-call: #885017;
+  --fn-operator: #8c3b83;
+  --fn-active: #edf4ff;
+  --fn-selection: #c5dcff;
+}
+
+.function-editor .fn-keyword { color: var(--fn-keyword); font-weight: 600; }
+.function-editor .fn-variable { color: var(--fn-variable); }
+.function-editor .fn-property { color: var(--fn-property); }
+.function-editor .fn-literal { color: var(--fn-literal); }
+.function-editor .fn-string { color: var(--fn-string); }
+.function-editor .fn-call { color: var(--fn-call); font-weight: 600; }
+.function-editor .fn-operator { color: var(--fn-operator); }
+.function-editor .fn-comment { color: var(--fn-comment); }
+
+dialog.function-editor.is-expanded {
+  width: calc(100vw - 24px);
+  height: calc(100dvh - 24px);
+}
+
+.function-editor .function-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--ui-border);
+  border-radius: 7px;
+  padding: 2px;
+  background: var(--ui-surface-muted);
+}
+.function-editor .function-tools:first-of-type { margin-left: auto; }
+.function-editor .function-link + .function-tools { margin-left: 0; }
+.function-editor .function-tools button {
+  display: grid;
+  place-items: center;
+  padding: 0 5px;
+  min-width: 29px;
+  height: 25px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-text);
+  font: 550 12px var(--fn-font);
+}
+.function-editor .function-tools button:hover:not(:disabled),
+.function-editor .function-tools button[aria-pressed="true"] {
+  color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+}
+.function-editor .function-tools button:disabled { opacity: .45; }
+.function-editor .function-tools .function-expand { border-left: 1px solid var(--ui-border); }
+.function-editor .function-work > .function-row:first-child,
+.function-editor .function-test > .function-row:first-child { min-height: 31px; }
+
+.function-editor .function-code,
+.function-editor .function-json,
+.function-editor .function-test pre {
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: 9px;
+  background: var(--ui-input-bg);
+  color: var(--ui-text-strong);
+  font: 450 var(--fn-size)/1.7 var(--fn-font);
+  font-variant-ligatures: none;
+  overflow: hidden;
+}
+
+.function-editor .function-code,
+.function-editor .function-json {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.function-editor .function-code { grid-template-rows: auto minmax(0, 1fr) auto; }
+.function-editor :is(.function-code, .function-json):focus-within {
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 2px var(--ui-accent-soft);
+}
+.function-editor .function-signature,
+.function-editor .function-status {
+  padding: 7px 14px;
+  background: var(--ui-surface-muted);
+  color: var(--ui-text);
+  overflow-wrap: anywhere;
+}
+.function-editor .function-code code { font: inherit; font-variant-ligatures: none; }
+.function-editor .function-signature { border-bottom: 1px solid var(--ui-border); }
+.function-editor .function-status {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-top: 1px solid var(--ui-border);
+  padding-block: 3px;
+}
+.function-editor .function-status code { margin-right: auto; }
+.function-editor .function-status span { font: 12px/1.6 var(--fn-font); color: var(--ui-text-muted); }
+.function-editor .function-cm { min-width: 0; min-height: 0; }
+.function-editor .cm-editor { height: 100%; outline: none; }
+.function-editor .cm-scroller {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  font-variant-ligatures: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.function-editor .cm-content { padding: 10px 0; caret-color: var(--ui-text-strong); }
+.function-editor .cm-line { padding: 0 12px; }
+.function-editor .cm-content ::selection, .function-editor .cm-content::selection {
+  background: var(--fn-selection);
+  color: var(--ui-text-strong);
+}
+.function-editor .cm-placeholder { color: var(--ui-text-subtle); white-space: pre-wrap; }
+.function-editor .cm-gutters {
+  background: var(--ui-surface-muted);
+  color: var(--ui-text-subtle);
+  border-right: 1px solid var(--ui-border);
+}
+.function-editor .cm-lineNumbers .cm-gutterElement {
+  min-width: 3.1em;
+  padding: 0 10px;
+  font-size: .87em;
+  line-height: 1.95;
+  font-variant-numeric: tabular-nums;
+}
+.function-editor .cm-activeLine { background: transparent; }
+.function-editor .cm-focused .cm-activeLine { background: var(--fn-active); }
+.function-editor .cm-activeLineGutter { background: var(--fn-active); color: var(--ui-accent); font-weight: 650; }
+.function-editor .cm-editor .cm-matchingBracket {
+  background: var(--ui-accent-soft);
+  outline: 1px solid var(--ui-accent-border);
+  border-radius: 2px;
+}
+.function-editor .cm-editor .cm-nonmatchingBracket { color: var(--ui-danger); background: var(--ui-danger-soft); }
+.function-editor .cm-tooltip-autocomplete {
+  background: var(--ui-surface);
+  color: var(--ui-text-strong);
+  border: 1px solid var(--ui-border-strong);
+  border-radius: 5px;
+  box-shadow: 0 4px 15px rgba(var(--ui-shadow-rgb), .15);
+}
+.function-editor .cm-tooltip-autocomplete > ul { font: 13px/1.65 var(--fn-font); max-height: 155px; }
+.function-editor .cm-tooltip-autocomplete ul li[aria-selected] { background: var(--ui-accent-soft); color: var(--ui-accent); }
+.function-editor .function-json, .function-editor .function-test pre { font-size: max(13px, var(--fn-size) - 1px); }
+.function-editor .function-test pre {
+  margin: 0;
+  padding: 12px 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.function-editor .function-test pre.function-error { color: var(--ui-danger); border-color: var(--ui-danger-border); background: var(--ui-danger-soft); }
+.function-editor .function-props button { font: 500 12px/1.55 var(--fn-font); }
+
+@media (max-width: 760px) {
+  .function-editor .function-tools .function-expand { display: none; }
+  .function-editor .function-work > .function-row:first-child { column-gap: 6px; }
+  .function-editor .function-work { grid-template-rows: auto minmax(285px, 44dvh) auto auto auto; }
+  .function-editor .function-test { grid-template-rows: auto 170px auto auto 180px; }
+  .function-editor .function-signature { padding: 6px 10px; }
+  .function-editor .cm-line { padding-inline: 7px; }
+  .function-editor .cm-lineNumbers .cm-gutterElement { min-width: 2.3em; padding: 0 5px; }
+}
+
+.function-editor .function-test pre.function-object {
+  padding: 7px 8px;
+  overscroll-behavior: contain;
+}
+.function-editor .function-object > span,
+.function-editor .function-object-field {
+  display: block;
+  padding: 1px 6px;
+}
+.function-editor .function-object-field {
+  position: relative;
+  width: 100%;
+  padding-right: 35px;
+  border: 0;
+  border-radius: 5px;
+  font: inherit;
+  font-variant-ligatures: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.function-editor .function-object-field::after {
+  content: attr(data-note);
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: .78em;
+  color: var(--ui-text-muted);
+}
+.function-editor .function-object-field:is(:hover, :focus-visible) {
+  background: var(--ui-accent-soft);
+  box-shadow: inset 2px 0 var(--ui-accent);
+}
+.function-editor .function-object-field:is(:hover, :focus-visible)::after {
+  content: "↵";
+  color: var(--ui-accent);
+  font-size: 1em;
+}
+.function-editor .function-object-field[data-note]:is(:hover, :focus-visible)::after {
+  content: attr(data-note);
+  font-size: .78em;
+}
+.function-editor .function-row .function-field-hint {
+  margin-left: auto;
+  color: var(--ui-text-muted);
+}
