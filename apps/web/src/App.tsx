@@ -29,6 +29,7 @@ import type { CoverProject } from "./covers/ProjectCoverQueue";
 import { BUSINESS_API_EXAMPLE_ID } from "./twin/business-api-example";
 import { populateBusinessApiExample, prepareBusinessApiExample } from "./twin/create-business-example";
 
+const BehaviorPage = lazy(() => import("./behavior/BehaviorPage"));
 const EquipmentLibraryPage = lazy(() => import("./equipment/EquipmentLibraryPage"));
 const ProjectCoverQueue = lazy(() => import("./covers/ProjectCoverQueue"));
 
@@ -747,6 +748,7 @@ function AccessDenied({ module }: { module: string }) {
 }
 
 type WorkspaceRoute =
+  | { kind: "behavior" }
   | { kind: "products" | "panels" }
   | { kind: "projects"; projectType?: ProjectType }
   | { kind: "templates" }
@@ -760,6 +762,7 @@ type WorkspaceRoute =
   | { kind: "invalid"; message: string };
 
 const currentWorkspaceRoute = (): WorkspaceRoute => {
+  if (window.location.hash === "#/behavior") return { kind: "behavior" };
   if (window.location.hash === "#/products") return { kind: "products" };
   if (window.location.hash === "#/panels") return { kind: "panels" };
   const plant = readPlantRoute(window.location.hash);
@@ -1050,6 +1053,16 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
   const allowDeletion = useCanDelete();
   const isPlatformAdmin = user.roles.includes("platform_admin");
 
+  if (route.kind === "behavior") {
+    return user.modules.includes("3d") ? (
+      <Suspense fallback={<main className="loading-shell">正在打开行为树…</main>}>
+        <BehaviorPage key={user.id} userId={user.id} back={projectListRoutePath(preferredProjectType)}
+          canSave={user.capabilities.canCreateProject} canDelete={allowDeletion}
+          allowLocal={!user.roles.includes("workbench_editor") && !user.roles.includes("guest_editor")} />
+      </Suspense>
+    ) : <AccessDenied module="行为树" />;
+  }
+
   if (route.kind === "plant-lines" && route.params.project && user.modules.includes("3d")) {
     return (
       <Suspense fallback={<main className="loading-shell">正在打开仿真项目…</main>}>
@@ -1081,6 +1094,7 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
               <a aria-current={route.kind === "products" ? "page" : undefined} href="#/products">产品管理</a>
               <a aria-current={route.kind === "panels" ? "page" : undefined} href="#/panels">面板库</a>
             </>}
+            {user.modules.includes("3d") && <a href="#/behavior">行为树</a>}
             {user.modules.includes("3d") ? <a aria-current={route.kind === "plant-lines" ? "page" : undefined} href="#/plant-lines">SMT 产线</a> : null}
             {user.modules.length > 0 ? <a aria-current={route.kind === "resources" && route.tool === "scene-foundation" ? "page" : undefined} className="scene-foundation-nav-link" href="#/resources?tool=scene-foundation"><span aria-hidden="true">✦</span>AI 场景底座</a> : null}
           </nav>
