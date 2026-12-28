@@ -8,7 +8,7 @@ import { findDevice, importedValues, sourceKinds, toDateInput, wholeNumber, type
 export const frameName = (frames: Frame[], id: string) =>
   id === "all" ? "全场景" : frames.find(f => f.id === id)?.path ?? id;
 export const runName = (r: Run) =>
-  (r.changes.length ? "修改 " + r.changes.length + " 项" : "基线方案") + " · " + dateLabel(r) + " · " + r.id.slice(-6);
+  (r.name || (r.changes.length ? "修改 " + r.changes.length + " 项" : "基线方案")) + " · " + dateLabel(r) + " · " + r.id.slice(-6);
 
 export function PlanChanges({ plan, frames }: {plan: Plan; frames: Frame[]}) {
   if (!plan.changes.length) return <p className="ord-hint">沿用 SPP 原始设备参数</p>;

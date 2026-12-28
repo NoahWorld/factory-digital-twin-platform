@@ -238,7 +238,7 @@ export function PlaybackDock({player,monitor,snapshot,readings,clipEnd,runId,ver
           <Icon name={player.playing?"pause":"play"} size={18}/></button>
         <button title={next} aria-label={next} onClick={()=>step(1)}><Icon name="finish" size={17}/></button>
       </div>
-      <Select aria-label="回放倍速" value={player.speed} onValueChange={speed=>player.setSpeed(Number(speed))}>
+      <Select compactOptions aria-label="回放倍速" value={player.speed} onValueChange={speed=>player.setSpeed(Number(speed))}>
         {[.5,1,2,4,8,16,60,240].map(n=><option key={n} value={n}>{n}×</option>)}
       </Select>
       <ReplayTrack player={player} duration={duration} />

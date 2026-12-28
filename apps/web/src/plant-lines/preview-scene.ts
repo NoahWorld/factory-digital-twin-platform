@@ -184,36 +184,37 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
   }
 
   function draw() {
+    if (!raf) raf = requestAnimationFrame(paint);
+  }
+
+  function paint() {
+    raf = 0;
     if (controller.signal.aborted || !model || !width || !height) return;
     // Plant often places lettering only millimetres above its backing.
     // Keep depth precision at the orbit target, including when zooming
     // from an entire factory into a single machine.
     camera.near = orbit.getDistance() * .01;
     camera.updateProjectionMatrix();
-    if (raf) return;
-    raf = requestAnimationFrame(() => {
-      raf = 0;
-      graphics?.faceCamera(readings);
-      try { renderer.render(scene, camera); } catch (error) { fail(error); return; }
-      // Optional local benchmark. Rendering is on demand, so browser rAF alone
-      // cannot tell whether a loaded scene actually submitted any draws.
-      if (document.documentElement.hasAttribute("data-plant-measure")) {
-        const { calls, triangles } = renderer.info.render;
-        canvas.dispatchEvent(new CustomEvent("plant:draw", { bubbles:true,
-          detail:{ projectId, frameId:frame.id, mode:"3d", calls, triangles } }));
-      }
-      pin.hidden = !anchor;
-      if (anchor) {
-        point.copy(anchor).project(camera);
-        const x = (point.x + 1) * width / 2;
-        const y = (1 - point.y) * height / 2;
-        pin.hidden = Math.abs(point.z) > 1 || x < 0 || x > width || y < 0 || y > height;
-        pin.style.transform = "translate(" + x + "px," + y + "px)";
-        pin.dataset.below = String(y < 80);
-        const margin = Math.min(116, width * .36);
-        pin.dataset.edge = x < margin ? "left" : x > width - margin ? "right" : "";
-      }
-    });
+    graphics?.faceCamera(readings);
+    try { renderer.render(scene, camera); } catch (error) { fail(error); return; }
+    // Optional local benchmark. Rendering is on demand, so browser rAF alone
+    // cannot tell whether a loaded scene actually submitted any draws.
+    if (document.documentElement.hasAttribute("data-plant-measure")) {
+      const { calls, triangles } = renderer.info.render;
+      canvas.dispatchEvent(new CustomEvent("plant:draw", { bubbles:true,
+        detail:{ projectId, frameId:frame.id, mode:"3d", calls, triangles } }));
+    }
+    pin.hidden = !anchor;
+    if (anchor) {
+      point.copy(anchor).project(camera);
+      const x = (point.x + 1) * width / 2;
+      const y = (1 - point.y) * height / 2;
+      pin.hidden = Math.abs(point.z) > 1 || x < 0 || x > width || y < 0 || y > height;
+      pin.style.transform = "translate(" + x + "px," + y + "px)";
+      pin.dataset.below = String(y < 80);
+      const margin = Math.min(116, width * .36);
+      pin.dataset.edge = x < margin ? "left" : x > width - margin ? "right" : "";
+    }
   }
 
   function frameBox(box: T.Box3) {
@@ -357,7 +358,9 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
         carriers ??= addWorkpieces(scene, frame, boxes, span);
         carriers.update(pose, readings);
       }
-      draw();
+      // Playback is already frame-paced. Fold pending camera work into this draw.
+      if (raf) cancelAnimationFrame(raf);
+      paint();
     },
     reset: () => frameBox(bounds),
     ground(visible) { lighting?.showGround(visible); draw(); },

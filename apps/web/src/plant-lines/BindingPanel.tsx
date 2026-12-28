@@ -47,7 +47,7 @@ type Store = ReturnType<typeof useBindings>;
 function BoundValue({ link, reading, player }: { link: Binding; reading?: Reading; player: Player }) {
   const t = useSyncExternalStore(player.cursor.subscribe, () => Math.floor(player.cursor.read() * 10) / 10);
   if (!reading) return <small>本次未采到来源数据</small>;
-  const value = valueAt(reading.channel, player.liveTime ?? t, reading.step);
+  const value = valueAt(reading.channel, t, reading.step);
   return <output>{formatBinding(link, value)}</output>;
 }
 

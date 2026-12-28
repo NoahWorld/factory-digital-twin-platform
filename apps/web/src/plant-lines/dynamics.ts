@@ -91,3 +91,51 @@ export function equipmentAt(states: Reading[], seconds: number) {
 export function outletTotal(outputs: {count:number}[]) {
   return outputs.reduce((n,output)=>n+BigInt(output.count),BigInt(0));
 }
+
+// Follow confirmed outgoing edges only. Stop at a branch or the first
+// non-blocked object. Connectivity alone cannot establish a root cause.
+export function downstreamStates(source: Reading, readings: Reading[], time: number) {
+  const { frame, device } = source;
+  const devices = new Map(frame.objects.map(d => [d.id, d]));
+  const states = new Map(uniqueStates(readings).filter(r => r.frame === frame)
+    .map(r => [r.device.id, valueAt(r.channel, time, r.step)]));
+  const edges = new Map<string, Set<string>>();
+  for (const {from, to} of frame.topology?.edges ?? []) {
+    if (!edges.has(from)) edges.set(from, new Set());
+    edges.get(from)!.add(to);
+  }
+  const seen = new Set([device.id]);
+  const rows = [];
+  let from = device.id;
+  while (edges.has(from)) {
+    const next = edges.get(from)!;
+    const previousLength = rows.length;
+    for (const id of next) {
+      const target = devices.get(id);
+      if (!target || seen.has(id)) continue;
+      rows.push({ device: target, state: states.get(id), branch: next.size > 1 });
+      seen.add(id);
+    }
+    const last = rows[previousLength];
+    if (!last || last.branch || last.state !== "blocked") break;
+    from = last.device.id;
+  }
+  return rows;
+}
+
+export const durationStates = ["working", "blocked", "idle", "occupied", "setup", "paused", "failed"] as const;
+export type StateSeconds = Record<typeof durationStates[number], number>;
+
+// State channels are change points. The final value holds until the controller stops.
+// Without the initial sample there is no complete time budget for this device.
+export function stateSeconds(channel: DynamicChannel | undefined, end: number): StateSeconds | undefined {
+  if (!channel || channel.kind !== "state" || channel.points[0]?.[0] !== 0 || !Number.isFinite(end) || end <= 0) return;
+  const totals: StateSeconds = { working:0, blocked:0, idle:0, occupied:0, setup:0, paused:0, failed:0 };
+  for (const [i, [start, value]] of channel.points.entries()) {
+    const stop = channel.points[i+1]?.[0] ?? end;
+    if (typeof value !== "string" || !Object.hasOwn(totals, value) ||
+        !Number.isFinite(stop) || stop < start || stop > end) return;
+    totals[value as keyof StateSeconds] += stop - start;
+  }
+  return totals;
+}

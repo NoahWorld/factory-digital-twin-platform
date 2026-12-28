@@ -274,7 +274,9 @@ export function mountMap(host: HTMLDivElement, { projectId, frame, onSelect }: P
       if (next === pose && readings === values) return;
       pose = next;
       readings = values;
-      draw();
+      // The playback clock already runs inside an animation frame.
+      if (raf) cancelAnimationFrame(raf);
+      paint();
     },
     reset() {
       zoom = 1;

@@ -44,6 +44,13 @@
 }
 .ui-select-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
 .ui-select-option > span:first-child { overflow-wrap: anywhere; white-space: normal; }
+.ui-select-popover[data-compact="true"] .ui-select-option {
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 5px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.ui-select-popover[data-compact="true"] .ui-select-option > span:first-child { white-space: nowrap; }
 .ui-select-option[aria-selected="true"] { color: var(--ui-accent); font-weight: 650; background: var(--ui-accent-soft); }
 .ui-select-option.is-active:not([aria-disabled="true"]) { background: var(--ui-accent-soft); box-shadow: inset 0 0 0 1px var(--ui-accent); }
 .ui-select-option[aria-disabled="true"] { color: var(--ui-text-subtle); background: var(--ui-readonly-bg); cursor: not-allowed; }

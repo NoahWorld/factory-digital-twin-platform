@@ -19,7 +19,7 @@ export type OrderInput = Plan & {
   dueAt?: string | null;
   note?: string | null;
 };
-type Latest = Pick<Run, "id" | "status" | "createdAt"> & { message?: string; count?: number | null };
+type Latest = Pick<Run, "id" | "status" | "createdAt"> & { stage?: string; message?: string; count?: number | null };
 export type Order = OrderInput & {
   id: string; projectId: string; revision: number; createdAt: string; updatedAt: string; latest?: Latest | null;
 };
@@ -29,6 +29,7 @@ export function orderStatus(latest?: Latest | null, quantity = 1) {
   if (!latest) return { label: "待计算", tone: "neutral" };
   if (latest.status === "queued") return { label: "排队中", tone: "active" };
   if (latest.status === "processing") return { label: "计算中", tone: "active" };
+  if (latest.stage === "cancelled") return { label: "已停止", tone: "neutral" };
   if (latest.status === "failed") return { label: "计算失败", tone: "danger" };
   const count = latest.count;
   if (count == null || !Number.isSafeInteger(count) || count < 0)

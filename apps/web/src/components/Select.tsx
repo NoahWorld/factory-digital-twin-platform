@@ -29,10 +29,11 @@ type SelectProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "value" | "onCh
   onValueChange: (value: string) => void;
   children: ReactNode;
   required?: boolean;
+  compactOptions?: boolean;
   renderOptionIcon?: (value: string) => ReactNode;
 };
 
-export function Select({ renderOptionIcon, value, onValueChange, children, disabled, required, name, className = "", id, onKeyDown, onClick, onBlur, ...props }: SelectProps) {
+export function Select({ compactOptions, renderOptionIcon, value, onValueChange, children, disabled, required, name, className = "", id, onKeyDown, onClick, onBlur, ...props }: SelectProps) {
   const generatedId = useId();
   const triggerId = id ?? `select-${generatedId}`;
   const listId = `${triggerId}-options`;
@@ -88,7 +89,7 @@ export function Select({ renderOptionIcon, value, onValueChange, children, disab
       const above = rect.top - margin - 6;
       const upwards = below < Math.min(280, list.scrollHeight) && above > below;
       const maxHeight = Math.max(40, Math.min(320, upwards ? above : below));
-      const width = Math.min(window.innerWidth - margin * 2, Math.max(rect.width, Math.min(380, selectedLabel.length * 10 + 52)));
+      const width = Math.min(window.innerWidth - margin * 2, Math.max(rect.width, compactOptions ? 120 : Math.min(380, selectedLabel.length * 10 + 52)));
       setPlacement({
         left: Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin)),
         top: upwards ? Math.max(margin, rect.top - Math.min(list.scrollHeight, maxHeight) - 6) : rect.bottom + 6,
@@ -124,7 +125,7 @@ export function Select({ renderOptionIcon, value, onValueChange, children, disab
       window.removeEventListener("resize", position);
       if (list.matches(":popover-open")) list.hidePopover();
     };
-  }, [open, selectedLabel]);
+  }, [open, selectedLabel, compactOptions]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -203,7 +204,7 @@ export function Select({ renderOptionIcon, value, onValueChange, children, disab
       onChange={(event) => onValueChange(event.currentTarget.value)}
       onInvalid={(event) => { event.preventDefault(); setInvalid(true); trigger.current?.focus(); }} />}
     {invalid && <span className="ui-select-error" role="alert">请选择一项</span>}
-    {open && portalRoot && createPortal(<div ref={popup} id={listId} className="ui-select-popover" popover="manual" role="listbox"
+    {open && portalRoot && createPortal(<div ref={popup} id={listId} className="ui-select-popover" data-compact={compactOptions} popover="manual" role="listbox"
       aria-label={props["aria-label"] ?? label ?? "选项"} style={placement}
       onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
       onClick={(event) => event.stopPropagation()}>

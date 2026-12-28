@@ -17,6 +17,7 @@ const shapes = {
   play: "M6 4v16l13-8Z", pause: "M7 5h3v14H7zm7 0h3v14h-3z",
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l4 2",
   next: "m9 5 7 7-7 7", close: "M6 6l12 12M6 18 18 6",
+  bolt: "M14 2 4 14h7l-1 8 10-12h-7l1-8Z",
   trend: "M3 18l6-6 4 3 8-9m-6 0h6v6",
   stop: "M5 5h14v14H5z", finish: "M4 5l9 7-9 7V5Zm14 0v14",
   export: "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",

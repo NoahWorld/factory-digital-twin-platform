@@ -16,9 +16,9 @@ export function filterRuns(runs: Run[], text: string, status: string, frame: str
   // Build local calendar boundaries independently so DST days can be 23 or 25 hours.
   const start = from ? Date.parse(from + "T00:00:00") : -Infinity;
   const end = to ? Date.parse(to + "T23:59:59.999") : Infinity;
-  return runs.filter(r => (!status || r.status === status) && (!frame || r.frameId === frame) &&
+  return runs.filter(r => (!status || (r.stage === "cancelled" ? r.stage : r.status) === status) && (!frame || r.frameId === frame) &&
     Date.parse(r.createdAt) >= start && Date.parse(r.createdAt) <= end &&
-    (!key || r.id.toLowerCase().includes(key) || (!r.changes.length && "基线方案".includes(key)) ||
+    (!key || r.name?.toLowerCase().includes(key) || r.id.toLowerCase().includes(key) || (!r.changes.length && "基线方案".includes(key)) ||
       r.changes.some(c => c.objectId.toLowerCase().includes(key) || c.key.toLowerCase().includes(key))));
 }
 

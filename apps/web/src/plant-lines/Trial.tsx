@@ -1,6 +1,8 @@
+import { useNotifications } from "../components/NotificationProvider";
+import type { useLive } from "./useLive";
 import { Select } from "../components/Select";
-import { lazy, useEffect, useMemo, useState, useSyncExternalStore, type ComponentProps, type CSSProperties } from "react";
-import { outletTotal } from "./dynamics";
+import { lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type CSSProperties } from "react";
+import { outletTotal, valueAt } from "./dynamics";
 import { request } from "../api";
 import { problem, useResource } from "./Jobs";
 import { deviceLabel, durationClock, pending, projectPath, runBody, runSummary, type Frame, type Output, type Run } from "./model";
@@ -20,6 +22,8 @@ function checked(projectId: string, body: string, run: Run | null): Match {
 // visible result immediately, even before the debounced lookup runs.
 export function useTrial(projectId: string, body: string | undefined) {
   const path = projectPath(projectId) + "/runs";
+  // Keep only temporary references in this mounted project, never in browser storage.
+  const drafts = useRef(new Map<string, string>());
   const [match, setMatch] = useState<Match>();
   const [revision, refresh] = useState(0);
   const [sending, setSending] = useState(false);
@@ -29,7 +33,37 @@ export function useTrial(projectId: string, body: string | undefined) {
   const latest = detail.data?.run;
   const response = latest && body ? checked(projectId, body, latest) : current;
   const wrongId = latest && latest.id !== observed;
-  const run = wrongId ? undefined : response?.run ?? undefined;
+  const currentRun = wrongId ? undefined : response?.run ?? undefined;
+  const [command, setCommand] = useState<Run>();
+  const [controlling, setControlling] = useState(false);
+  const notify = useNotifications();
+  const run = currentRun && pending(currentRun) && command?.id === currentRun.id &&
+    (command.clockRevision ?? 0) > (currentRun.clockRevision ?? 0) ? command : currentRun;
+
+  async function control(speed: number, paused: boolean) {
+    if (!run?.live || !pending(run) || controlling) return;
+    const revision = run.clockRevision ?? 0;
+    setControlling(true);
+    setCommand({ ...run, speed, paused, clockRevision: revision + 1 });
+    try {
+      const { run: updated } = await request<{run:Run}>(path + "/" + encodeURIComponent(run.id) + "/clock", {
+        method: "POST", body: JSON.stringify({ speed, paused, revision }),
+      });
+      if (updated.id !== run.id || updated.clockRevision !== revision + 1) throw new Error(mismatch);
+      setCommand(updated);
+    } catch {
+      setCommand(undefined);
+      notify.error("实时控制未确认，正在重新查询 Plant 状态。");
+    } finally {
+      setControlling(false);
+      detail.reload();
+    }
+  }
+  useEffect(() => {
+    if (!body || !run) return;
+    if (pending(run) || run.saved === false) drafts.current.set(body, run.id);
+    else drafts.current.delete(body);
+  }, [run, body]);
   const summary = useMemo(() => runSummary(run), [run]);
   const error = wrongId ? mismatch : response?.error || detail.error;
 
@@ -39,25 +73,35 @@ export function useTrial(projectId: string, body: string | undefined) {
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
+        const draftId = drafts.current.get(body);
+        if (draftId) {
+          const { run } = await request<{ run: Run }>(path + "/" + encodeURIComponent(draftId), {
+            signal: controller.signal, cache: "no-store",
+          });
+          if (run.id !== draftId) throw new Error(mismatch);
+          if (!controller.signal.aborted) setMatch(checked(projectId, body, run));
+          return;
+        }
         const { run } = await request<{ run: Run | null }>(path + "/match", {
           method: "POST", body, signal: controller.signal, cache: "no-store",
         });
         if (!controller.signal.aborted) setMatch(checked(projectId, body, run));
       } catch (reason) {
-        if (!controller.signal.aborted) setMatch({ body, error: problem(reason) });
+        if (!controller.signal.aborted) { drafts.current.delete(body); setMatch({ body, error: problem(reason) }); }
       }
     }, 220);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [body, path, projectId, revision]);
 
-  async function submit(live = false) {
+  async function submit(live = false, speed = 1) {
     if (!body || !current || sending || error || (run && pending(run))) return;
     setSending(true);
     try {
       const { run } = await request<{ run: Run }>(path, {
-        method: "POST", body: live ? JSON.stringify({ ...JSON.parse(body), live }) : body,
+        method: "POST", body: live ? JSON.stringify({ ...JSON.parse(body), live, speed }) : body,
       });
       const created = checked(projectId, body, run);
+      if (created.run) drafts.current.set(body, created.run.id);
       setMatch(previous => previous?.body === body ? { ...created, submitted: true } : previous);
       return created.run;
     } catch (reason) {
@@ -68,8 +112,30 @@ export function useTrial(projectId: string, body: string | undefined) {
     }
   }
 
+  async function cancel(target: Run) {
+    if (!target.live || !pending(target) || target.projectId !== projectId) throw new Error(mismatch);
+    const { run: final } = await request<{run:Run}>(path + "/" + encodeURIComponent(target.id) + "/cancel", {
+      method: "POST", body: "{}",
+    });
+    if (final.id !== target.id || final.projectId !== projectId || final.version !== target.version ||
+      pending(final) || runBody(final) !== runBody(target)) throw new Error(mismatch);
+    setMatch(previous => previous?.run?.id === target.id ? { ...previous, run: final } : previous);
+    return final;
+  }
+
   return {
-    run, summary, sending, error, submit, checking: !!body && !current, busy: !!run && pending(run),
+    run, summary, sending, error, submit, cancel, control, controlling, checking: !!body && !current, busy: !!run && pending(run),
+    removed(id: string) {
+      for (const [key, draft] of drafts.current) if (draft === id) drafts.current.delete(key);
+      if (run?.id === id) {
+        setMatch(undefined);
+        refresh(n => n + 1);
+      }
+    },
+    saved(target: Run) {
+      const key = runBody(target);
+      if (drafts.current.get(key) === target.id) drafts.current.delete(key);
+    },
     retry: () => observed ? detail.reload() : refresh(n => n + 1),
     autoPlay: !!observed || !!current?.submitted,
   };
@@ -77,15 +143,28 @@ export function useTrial(projectId: string, body: string | undefined) {
 
 type Trial = ReturnType<typeof useTrial>;
 
-export function Forecast({ trial, frames, modified, valid, runnable, liveOutputs }: {
-  liveOutputs?: Output[];
+export function Forecast({ trial, frames, modified, valid, runnable, player }: {
+  player: Player;
   trial: Trial; frames: Frame[]; modified: boolean; valid: boolean; runnable: boolean;
 }) {
   const { run, summary, sending, checking, busy, error } = trial;
+  const { scope, cursor } = player;
+  // The outlet totals in a packet describe its end, not the frame being shown.
+  const second = useSyncExternalStore(cursor.subscribe, () => scope ? Math.floor(cursor.read()) : 0);
+  const liveOutputs = useMemo(() => {
+    if (!scope) return;
+    const series = new Map(scope.dynamics?.channels.filter(c => c.kind === "count")
+      .map(c => [JSON.stringify([c.frameId, c.objectId]), c]));
+    return scope.outputs.flatMap(output => {
+      const channel = series.get(JSON.stringify([output.frameId, output.objectId]));
+      const count = channel && valueAt(channel, second);
+      return typeof count === "number" ? [{ ...output, count }] : second >= scope.seconds ? [output] : [];
+    });
+  }, [scope, second]);
   const outputs = liveOutputs ?? summary?.outputs ?? [];
   const state = !runnable ? "无法计算" : !valid ? "请检查配置" : error ? "查询失败" :
     sending ? "提交中…" : checking ? "查询中…" : busy ? (run?.status === "queued" ? "等待计算" : "计算中…") :
-    run?.status === "failed" ? "计算失败" : summary ? (!summary.complete ? "未完整运行" : "无出口计数") :
+    run?.stage === "cancelled" ? "已停止" : run?.status === "failed" ? "计算失败" : summary ? (!summary.complete ? "未完整运行" : "无出口计数") :
     modified ? "已修改，待计算" : "待计算";
   return <div className="spp-forecast" aria-live="polite">
     <small>{liveOutputs ? "实时出口计数" : outputs.length > 1 ? "全程出口计数" : "预计产出"}</small>
@@ -136,49 +215,78 @@ function createCursor(start = 0) {
   };
 }
 
-export function usePlayer(trial: Trial, hidden: boolean, liveTime?: number,
+export function usePlayer(trial: Trial, hidden: boolean, editable: boolean, latest?: ReturnType<typeof useLive>["latest"],
   segment?: { key: string; start: number; end: number; autoPlay?: boolean }) {
   const available = trial.summary?.replay.length || trial.summary?.dynamics.length ? trial.run?.id : undefined;
-  const id = segment?.key ?? available;
+  const active = !segment && trial.run?.live && pending(trial.run) ? trial.run : undefined;
+  const live = !!active;
+  const id = segment?.key ?? active?.id ?? available;
   const start = segment?.start ?? 0;
   const duration = segment?.end ?? trial.run?.seconds ?? 0;
-  const autoPlay = segment ? !!segment.autoPlay : trial.autoPlay;
+  const autoPlay = segment ? !!segment.autoPlay : trial.autoPlay && !trial.run?.live;
   const cursor = useMemo(() => createCursor(start), [id, start, duration]);
-  const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState(4);
-  useEffect(() => {
+  const stream = latest && JSON.stringify([latest.attempt, latest.scope.frameId]);
+  const scope = latest?.scope;
+  const [replaying, setPlaying] = useState(false);
+  const [localSpeed, rememberSpeed] = useState(4);
+  const speed = active?.speed ?? localSpeed;
+  const playing = active ? !active.paused : replaying;
+  useEffect(() => { if (active?.speed) rememberSpeed(active.speed); }, [active?.speed]);
+  useLayoutEffect(() => {
+    if (stream) cursor.seek(0);
+  }, [stream, cursor]);
+  useLayoutEffect(() => {
     setPlaying(!!id && duration > start && autoPlay);
-  }, [id, start, duration, autoPlay]);
+    if (!segment && trial.run?.live && trial.run.status === "ready") cursor.seek(duration);
+  }, [id, start, duration, autoPlay, cursor, trial.run?.status, trial.run?.live, !!segment]);
 
+  // Incoming samples can arrive faster than a tick. Never restart the clock per message.
+  const limit = useRef(duration);
+  useLayoutEffect(() => {
+    limit.current = live ? scope?.seconds ?? 0 : duration;
+    // Interpolate only confirmed time. Catch up after lost packets or a background tab.
+    if (live && scope) {
+      const floor = scope.seconds - (playing ? speed * 0.45 : 0);
+      if (cursor.read() < floor) cursor.seek(floor);
+    }
+  }, [scope, live, duration, cursor, playing, speed, hidden]);
   useEffect(() => {
     if (!id || !playing || hidden) return;
     let last = performance.now();
-    const interval = 1000 / 30;
+    // At low speeds each display frame can show a distinct transfer pose.
+    // Keep the 30 Hz budget for accelerated scans of long runs.
+    const interval = speed <= 2 ? 0 : 1000 / 30;
     let next = last + interval;
     let raf: number;
     function tick(now: number) {
-      // Keep the sampling phase across slight frame jitter, while advancing
-      // simulation time by the actual elapsed interval only once.
-      if (now + 0.5 >= next) {
+      if (now > last && (!interval || now + 0.5 >= next)) {
         const elapsed = Math.min(250, now - last);
         last = now;
-        next += interval * Math.max(1, Math.floor((now + 0.5 - next) / interval) + 1);
-        cursor.seek(Math.min(duration, cursor.read() + elapsed * speed / 1000));
+        if (interval) next += interval * Math.max(1, Math.floor((now + 0.5 - next) / interval) + 1);
+        if (cursor.read() < limit.current) cursor.seek(Math.min(limit.current, cursor.read() + elapsed * speed / 1000));
       }
-      if (cursor.read() >= duration) setPlaying(false);
+      if (!live && cursor.read() >= duration) setPlaying(false);
       else raf = requestAnimationFrame(tick);
     }
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [id, cursor, duration, playing, speed, hidden]);
+  }, [id, cursor, duration, live, playing, speed, hidden]);
 
   return {
-    enabled: !!id || liveTime !== undefined, liveTime, cursor, playing, speed, setSpeed, start,
+    enabled: !!id, live, scope, cursor, playing, speed, start,
+    setSpeed(value: number) {
+      if (!active) rememberSpeed(value);
+      else if (editable) void trial.control(value, !!active.paused);
+    },
     seek(value: number) {
       setPlaying(false);
       cursor.seek(Math.max(start, Math.min(duration, value)));
     },
     toggle() {
+      if (active) {
+        if (editable) void trial.control(speed, playing);
+        return;
+      }
       if (cursor.read() >= duration) cursor.seek(start);
       setPlaying(v => !v);
     },
@@ -189,19 +297,19 @@ export type Player = ReturnType<typeof usePlayer>;
 
 export function PlaybackPreview({ player, ...props }: ComponentProps<typeof ModelPreview> & { player: Player }) {
   const t = useSyncExternalStore(player.cursor.subscribe, player.cursor.read);
-  return <ModelPreview {...props} replayTime={player.liveTime ?? (player.enabled ? t : undefined)} />;
+  return <ModelPreview {...props} replayTime={player.enabled ? t : undefined} liveEnd={player.scope?.seconds} />;
 }
 
 export function ReplayTrack({ player, duration }: { player: Player; duration: number }) {
   const position = useSyncExternalStore(player.cursor.subscribe, player.cursor.read);
-  const t = player.liveTime ?? position;
+  const t = position;
   const label = (seconds: number) => (seconds < 1 ? "00:00:00" : durationClock(Math.floor(seconds))) +
     (duration % 1 || player.start % 1 ? "." + String(Math.floor(seconds * 1000) % 1000).padStart(3,"0") : "");
   const clock = label(t);
   return <div className="spp-duration-track spp-replay-track" role="group" aria-label="仿真回放">
     <span>{clock}</span>
-    <input aria-label={player.liveTime === undefined ? "回放进度" : "实时进度"} disabled={player.liveTime !== undefined} type="range" min={player.start} max={duration} step="any" value={t}
-      aria-valuetext={clock} title={player.liveTime === undefined ? "拖动查看该时刻的场景" : "计算完成后可拖动回放"}
+    <input aria-label={!player.live ? "回放进度" : "实时进度"} disabled={player.live} type="range" min={player.start} max={duration} step="any" value={t}
+      aria-valuetext={clock} title={!player.live ? "拖动查看该时刻的场景" : "计算完成后可拖动回放"}
       onChange={e => player.seek(Number(e.target.value))}
       style={{ "--spp-duration-progress": (t - player.start) / (duration - player.start || 1) } as CSSProperties} />
     <span className="spp-duration-end">结束 <strong>{label(duration)}</strong></span>
