@@ -28,6 +28,8 @@ async function loadWidgets() {
         export { editableTable, importRows } from "./widgets/import-rows";
         export * from "../../../../shared/widgets/registry";
         export * from "../../../../shared/widgets/filters";
+        export { factoryMath } from "./widgets/factory-math";
+        export { reliabilityMath } from "../../../../shared/widgets/reliability";
         export { analysisMath } from "../../../../shared/widgets/analysis";
         export { workspaceMath } from "../../../../shared/widgets/workspace";
         export { interactionMath } from "../../../../shared/widgets/interaction";
@@ -246,7 +248,7 @@ assert.match(linked, /室内/);
 const many = withProps(scatter, { rows: Array.from({ length: 31 }, (_, i) => ["A", "1", "0", "组" + i]) });
 assert.match(render(tabs, true, [tabs, many]), /role="combobox"/);
 
-for (const family of ["analysis", "workspace", "interaction"]) {
+for (const family of ["analysis", "workspace", "interaction", "factory", "reliability"]) {
   require("./widgets/" + family + ".cjs")(assert, widgets, app[family + "Math"]);
 }
 console.log("PASS", widgetTypes.length, "widgets,", accepted, "valid and", rejected,

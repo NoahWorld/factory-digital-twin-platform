@@ -1,3 +1,5 @@
+import { factory } from "./factory";
+import { reliability } from "./reliability";
 import { controls } from "./controls";
 import { visuals } from "./visuals";
 import { operations } from "./operations";
@@ -15,7 +17,7 @@ const filters = {
   "date-filter": filter("日期范围", "筛选日期，排期与所选区间相交即可", "时间段 日历 日程 date", 430),
   "number-filter": filter("数值区间", "按数值上下界筛选同组数据", "范围 最小值 最大值 range", 360),
 };
-const definitions = { ...analysis, ...workspace, ...interaction, ...filters, ...visuals, ...controls, ...operations };
+const definitions = { ...analysis, ...workspace, ...interaction, ...filters, ...visuals, ...controls, ...operations, ...factory, ...reliability };
 export type WidgetType = keyof typeof definitions;
 export type FilterType = keyof typeof filters;
 export const widgets: Readonly<Record<WidgetType, WidgetSpec>> = definitions;

@@ -10,6 +10,10 @@ import { workspaceViews } from "./Workspace";
 import { interactionViews } from "./Interaction";
 import { visualViews } from "./Visuals";
 import { controlViews } from "./Controls";
+import { planningViews } from "./Planning";
+import { stockViews } from "./Stock";
+import { energyViews } from "./Energy";
+import { reliabilityViews } from "./Reliability";
 import { productionViews } from "./Production";
 import { spatialViews } from "./Spatial";
 import "./widgets.css";
@@ -17,6 +21,7 @@ import "./widgets.css";
 const views: Record<Exclude<WidgetType,FilterType>, ComponentType<WidgetViewProps>> = {
   ...analysisViews, ...workspaceViews, ...interactionViews,
   ...productionViews, ...spatialViews, ...visualViews, ...controlViews,
+  ...planningViews, ...stockViews, ...energyViews, ...reliabilityViews,
 };
 type Participant = { id: string; type: WidgetType; props: WidgetProps };
 type Session = {

@@ -1,4 +1,6 @@
 import { Select } from "../components/Select";
+import { factorySymbols } from "../../../../shared/widgets/factory";
+import { reliabilitySymbols } from "../../../../shared/widgets/reliability";
 import { controlSymbols } from "../../../../shared/widgets/controls";
 import { visualSymbols } from "../../../../shared/widgets/visuals";
 import { operationSymbols } from "../../../../shared/widgets/operations";
@@ -60,7 +62,7 @@ const equipment: PaletteGroup[] = industrialSections.flatMap(({ id }) => {
 });
 
 const widgetSymbols: Record<WidgetType, string> = {
-  ...controlSymbols, ...visualSymbols, ...operationSymbols,
+  ...controlSymbols, ...visualSymbols, ...operationSymbols, ...factorySymbols, ...reliabilitySymbols,
   "scatter-plot": "M4 3v17h17M8 14h1m2-6h1m1 5h1m2-4h1m1-4h1",
   "matrix-heatmap": "M3 3h18v18H3zM9 3v18m6-18v18M3 9h18M3 15h18M6 5v2m6 4v2m6 4v2",
   "distribution-box": "M3 12h4m10 0h4M3 9v6m18-6v6M7 5h10v14H7zM11 5v14",

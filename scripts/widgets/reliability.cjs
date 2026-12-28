@@ -1,0 +1,77 @@
+module.exports = (assert, widgets, math) => {
+  const sample = id => widgets[id].sample;
+  const nearly = (a,b) => assert.ok(Number.isFinite(a) && Math.abs(a-b)<1e-8, a+" vs "+b);
+
+  const capability = math.performance(["x","0","12","9","1"]);
+  assert.equal(capability.pp,2);
+  assert.equal(capability.ppk,1);
+  assert.equal(capability.offset,3);
+  assert.equal(math.performance(["x","0","12","15","1"]).ppk,-1);
+  assert.equal(math.performance(["x","1","1","1","1"]),null);
+  assert.equal(math.performance(["x","0","1","1","0"]),null);
+
+  assert.equal(math.repeatability(["x","1.12","1.15","1.14","0.03"]).out,false);
+  assert.equal(math.repeatability(["x","-0.04","0.1","0.02","0.10"]).out,true);
+  const batches=[["x","10","5","2"],["y","30","15","3"]];
+  assert.deepEqual(math.opportunities(batches),{count:500,defects:5,dpu:0.125,dpmo:10000});
+  assert.equal(math.opportunities([["x","1","2","3"]]),null);
+  assert.equal(math.opportunities([["x","0","2","0"]]),null);
+  assert.equal(math.opportunities([["x","100000000","100000000","0"]]),null);
+  const chain=math.stack([["槽","增环","20","1","2"],["块","减环","10","3","4"]]);
+  assert.deepEqual([chain.nominal,chain.low,chain.high,chain.spread],[10,5,15,10]);
+
+  const inspect=(n,bad)=>math.acceptance(["批","50",String(n),String(bad),"2"]);
+  assert.equal(inspect(50,2),"接收");
+  assert.equal(inspect(20,2),"待补检");
+  assert.equal(inspect(20,3),"拒收");
+  assert.equal(inspect(51,3),"检查数据");
+  assert.equal(inspect(5,6),"检查数据");
+  const matrix=math.confusion([["检","60","20","10","10"]]);
+  assert.equal(matrix.recall,.75);
+  assert.equal(matrix.falseAlarm,.5);
+  assert.equal(matrix.accuracy,.7);
+  assert.equal(math.confusion([["检","0","0","1","1"]]).recall,null);
+  const rolled=math.rolled([["甲","100","80"],["乙","50","25"]]);
+  nearly(rolled.yieldRate,.4);
+  nearly(rolled.stages[1].loss,.4);
+  nearly(rolled.stages.reduce((n,s)=>n+s.loss,rolled.yieldRate),1);
+  assert.equal(math.rolled([["甲","0","0"]]),null);
+  assert.equal(math.rolled([["甲","1","2"]]),null);
+  assert.equal(math.locations(sample("defect-map"),"偏移").count,10);
+  assert.equal(math.locations(sample("defect-map"),"缺件").count,0);
+
+  const machines=[["A","100","2","2","1"],["B","500","1","5","1"]];
+  assert.equal(math.averages(machines,false).average,200);
+  assert.equal(math.averages(machines,true).average,3.5);
+  assert.equal(math.averages([["A","100","0","0","0"]],false).average,null);
+  assert.equal(math.averages([["A","100","1","1","0"]],true),null);
+  assert.equal(math.meter(["M","100","111","10"]).remaining,-1);
+  assert.equal(math.meter(["M","100","90","10"]),null);
+  assert.equal(math.meter(["M","1.1","1.4","0.3"]).remaining,0);
+  assert.equal(math.meter(["M","100","100","0"]),null);
+  assert.equal(math.aging(["工单","60","15","30"]).late,15);
+  assert.equal(math.aging(["工单","30","5","30"]).late,0);
+  assert.equal(math.aging(["工单","60","65","30"]),null);
+  const freq=[["50","4","3"],["20","5","5"],["75","3","1"]];
+  assert.equal(math.spectrum(freq,false).peak.frequency,20);
+  assert.equal(math.spectrum(freq,true).peak.frequency,75);
+  assert.equal(math.spectrum([freq[1]],true).peak,null);
+  assert.equal(math.spectrum(freq,false).over,2);
+  const check=date=>math.calibration(["量具","2024-02-28","2024-03-01",date]);
+  assert.equal(check("2024-02-28").left,2);
+  assert.equal(check("2024-03-01").status,"有效");
+  assert.equal(check("2024-03-02").status,"已过期");
+  assert.equal(check("2024-01-01").status,"未生效");
+  assert.equal(math.wear(["部件","6","5","4","70"]).hours,70);
+  assert.equal(math.wear(["部件","5","5","4","70"]).hours,null);
+  assert.equal(math.wear(["部件","4","5","3","70"]).hours,null);
+  assert.equal(math.wear(["部件","6","4","4","70"]).hours,0);
+
+  const faults=[["A","X","2024-03-01"],["B","X","2024-02-29"],["A","X","2024-02-28"],["A","Y","2024-02-20"]];
+  const grouped=math.recurrence(faults);
+  assert.equal(grouped.length,3);
+  assert.deepEqual(grouped[0],{machine:"A",code:"X",last:"2024-03-01",interval:2,repeats:1});
+  assert.equal(grouped[1].interval,null);
+  assert.deepEqual(freq.map(r=>r[0]),["50","20","75"]);
+  assert.equal(faults[0][2],"2024-03-01");
+};

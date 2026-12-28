@@ -189,16 +189,20 @@ try {
   const paletteKinds = await items.evaluateAll(buttons => buttons.map(b =>
     [...b.classList].find(c=>c.startsWith("palette-") && c!=="palette-item").slice(8)));
   assert.equal(new Set(paletteKinds).size, paletteKinds.length);
-  assert.ok(paletteKinds.filter(t=>t!=="scene-3d"&&t!=="model-3d").length>=300);
+  assert.ok(paletteKinds.filter(t=>t!=="scene-3d"&&t!=="model-3d").length>=341);
+  await button("界面点缀").click();
+  const ornaments = await items.count();
+  assert.ok(paletteKinds.filter(t=>t!=="scene-3d" && t!=="model-3d").length - ornaments >= 301);
   for (const [group,size] of [["基础图形",18],["连线与流程",12],["专业图表",24],["数据仪表",15],
-      ["内容控件",12],["选择与筛查",11],["团队协作",11],["容器布局",10],["地图与空间",10],["生产管理",12]]) {
+      ["内容控件",12],["选择与筛查",11],["团队协作",11],["容器布局",11],["地图与空间",10],["生产管理",12],
+      ["生产排程",9],["仓储物流",8],["能源成本",8],["质量工程",8],["设备维护",7]]) {
     await button(group).click();
     assert.equal(await items.count(),size,group);
     const names = await items.evaluateAll(buttons=>buttons.map(b=>[...b.classList].find(c=>c!=="palette-item").slice(8)));
     for (const type of names.filter(t=>!["process-pipe","circle","rectangle"].includes(t))) {
       await show([[type,16,16]]);
       const rendered = view(type);
-      await rendered.locator(".general-widget, .shape-node-content").first().waitFor();
+      await rendered.locator(type==="dashboard-embed" ? ".board-embed" : ".general-widget, .shape-node-content").first().waitFor();
       assert.equal(await rendered.getByRole("alert").count(),0,type);
       assert.doesNotMatch(await rendered.innerText(),/Infinity|NaN|undefined/,type);
     }
@@ -232,7 +236,21 @@ try {
   await view("geo-fence").getByLabel("选择位置",{exact:true}).click();
   await page.getByRole("option",{name:"小车C",exact:true}).click();
   assert.match(await view("geo-fence").innerText(),/越界 1.39 m/);
-  console.log("PASS extended palette, shape parameters, 105 data views, OEE, bottleneck, traceability, trail and fence.");
+  await show([["job-dispatch",20,20]]);
+  const queue=view("job-dispatch");
+  await queue.getByText("39 分",{exact:true}).waitFor();
+  await queue.getByRole("button",{name:"早交期"}).click();
+  await queue.getByText("1 分",{exact:true}).waitFor();
+  await show([["kit-coverage",20,20]]);
+  const kit=view("kit-coverage");
+  await kit.getByRole("spinbutton").fill("160");
+  await kit.getByText("120",{exact:true}).first().waitFor();
+  await show([["pallet-layer",20,20]]);
+  const layer=view("pallet-layer");
+  await layer.getByText("24 箱",{exact:true}).waitFor();
+  await layer.getByRole("button",{name:"加长箱"}).click();
+  await layer.getByText("6 箱",{exact:true}).waitFor();
+  console.log("PASS extended palette, shape parameters, data views, dispatch, kits and pallet layout.");
   await show([["task-gantt",20,20],["date-filter",630,20]],false);
   await view("task-gantt").click();
   const field = name=>page.getByLabel(name,{exact:true});

@@ -1,0 +1,44 @@
+module.exports = (assert, widgets, m) => {
+  const rows = id => widgets[id].sample;
+  const orders = [["A","20","30"],["B","5","10"],["C","12","28"]];
+  assert.deepEqual(m.dispatch(orders,1).map(r=>r.job),["B","C","A"]);
+  assert.deepEqual(m.dispatch(orders,0).map(r=>r.late),[0,15,9]);
+  assert.equal(m.dispatch(orders,2).at(-1).late,7);
+  assert.equal(orders[0][0],"A");
+  const runs = group => m.campaign(rows("setup-campaign"),group).reduce((s,r)=>s+r.minutes,0);
+  assert.equal(runs(false),95);
+  assert.equal(runs(true),45);
+  assert.equal(m.backplan([["a","50","0"],["b","80","101"]])[0].input,254);
+  assert.equal(m.backplan([["a","0","1"]])[0].input,null);
+  assert.equal(m.backplan([["a","0","0"]])[0].input,0);
+  assert.equal(m.handoff(20,0,2,5),null);
+  for (const a of [0,1,7]) for(const b of [0,3,9]) for(const n of [0,1,13,24,55]) {
+    let end=0;
+    for(let i=0;i<n;i+=6) end=Math.max(Math.min(i+6,n)*a,end)+Math.min(6,n-i)*b;
+    assert.equal(m.handoff(n,6,a,b).end,end);
+  }
+  assert.equal(m.handoff(1e8,1,2,1).end,200000001);
+  const mixed=m.mix(rows("mix-pitch"));
+  assert.deepEqual([0,1,2,3].map(i=>mixed.order.filter(k=>k===i).length),[12,8,5,3]);
+  assert.equal(m.mix([["A","100000000"]]).order.length,60);
+  assert.deepEqual(m.abc([["A","5","1"],["B","16","5"],["C","5","3"]]).map(r=>r.group),["A","B","C"]);
+  assert.equal(m.projection(rows("projected-stock"))[2].balance,-30);
+  assert.deepEqual(m.expiry(rows("expiry-pick")).picks.map(r=>r.pick),[0,32,28]);
+  assert.equal(m.expiry([["t","2027-01-01","10","15","2027-01-01"]]).remaining,5);
+  assert.equal(m.capacity(rows("kit-coverage")),130);
+  assert.equal(m.capacity([["t","0","1"]]),null);
+  assert.equal(m.layer(1200,1000,500,300,3).boxes,24);
+  assert.equal(m.layer(1200,1000,0,300,3),null);
+  assert.equal(m.walk([["A","3","5"]],true).distance,16);
+  assert.equal(m.walk([["A","6","1"],["B","1","1"]],true).route[1].name,"B");
+  assert.equal(m.meter(98,4,2,100),12);
+  assert.equal(m.meter(34,10,1,0),null);
+  assert.equal(m.meter(99,101,1,100),null);
+  assert.equal(m.meter(1,2,0,0),null);
+  assert.deepEqual(m.variance(10,4,12,3),{volume:8,price:-12,net:-4});
+  assert.equal(m.threshold(110,16,8),14);
+  assert.equal(m.threshold(100,4,4),null);
+  assert.equal(m.threshold(0.14,0.01,0),14);
+  assert.equal(m.threshold(0.14001,0.01,0),15);
+  assert.equal(m.threshold(Number.MAX_SAFE_INTEGER,1,0),Number.MAX_SAFE_INTEGER);
+};
