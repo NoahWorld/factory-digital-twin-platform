@@ -1104,10 +1104,10 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
             {user.modules.length > 0 && <>
               <a aria-current={route.kind === "products" ? "page" : undefined} href="#/products">产品管理</a>
               <a aria-current={route.kind === "panels" ? "page" : undefined} href="#/panels">面板库</a>
-              {user.modules.includes("3d") && <a aria-current={route.kind === "plant-panels" ? "page" : undefined} href="#/plant-panels">SMT 面板库</a>}
             </>}
             {user.modules.includes("3d") && <a href="#/behavior">行为树</a>}
             {user.modules.includes("3d") ? <a aria-current={route.kind === "plant-lines" ? "page" : undefined} href="#/plant-lines">SMT 产线</a> : null}
+            {user.modules.includes("3d") && <a aria-current={route.kind === "plant-panels" ? "page" : undefined} href="#/plant-panels">SMT 面板管理</a>}
             {user.modules.length > 0 ? <a aria-current={route.kind === "resources" && route.tool === "scene-foundation" ? "page" : undefined} className="scene-foundation-nav-link" href="#/resources?tool=scene-foundation"><span aria-hidden="true">✦</span>AI 场景底座</a> : null}
           </nav>
         </div>
@@ -1146,10 +1146,10 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
         ) : <AccessDenied module="SMT 产线" />
       ) : route.kind === "plant-panels" ? (
         user.modules.includes("3d") ? (
-          <Suspense fallback={<div className="workspace-content">正在打开 SMT 面板库…</div>}>
+          <Suspense fallback={<div className="workspace-content">正在打开 SMT 面板管理…</div>}>
             <PlantPanelPage />
           </Suspense>
-        ) : <AccessDenied module="SMT 面板库" />
+        ) : <AccessDenied module="SMT 面板管理" />
       ) : route.kind === "products" || route.kind === "panels" ? (
         user.modules.length > 0 ? (
           <Suspense fallback={<div className="workspace-content">正在打开设备库…</div>}>

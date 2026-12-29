@@ -1,10 +1,12 @@
+import { ChartContent } from "../canvas/ChartNode";
 import { memo, useMemo } from "react";
-import { durationStates, dynamicText, valueAt, type Reading } from "../plant-lines/dynamics";
-import { chartTypes, needsState, type Chart } from "./runtime";
+import { durationStates, dynamicText, type Reading } from "../plant-lines/dynamics";
+import { chartStyle, chartTypes, needsState, type Chart, type Stat } from "./runtime";
 
 const fmt=(s:number)=>[Math.floor(s/3600),Math.floor(s/60)%60,Math.floor(s)%60].map(v=>String(v).padStart(2,"0")).join(":");
 const colors=["#40e3b1","#ffbb55","#68b6ff","#b69eff","#78dbea","#c3ccd9","#ff776b"];
-const format=new Intl.NumberFormat("zh-CN",{maximumFractionDigits:2});
+type Style=ReturnType<typeof chartStyle>;
+const formats=Array.from({length:5},(_,n)=>new Intl.NumberFormat("zh-CN",{maximumFractionDigits:n}));
 
 // Integrate the recorded step function once. A seek needs only a binary search.
 function buildHistory({channel}:Reading) {
@@ -31,7 +33,10 @@ function buildHistory({channel}:Reading) {
   };
 }
 
-function StateChart({reading,time,gauge}:{reading:Reading;time:number;gauge:boolean}){
+function StateChart({reading,time,gauge,style}:{reading:Reading;time:number;gauge:boolean;style:Style}){
+  const format=formats[style.decimals];
+  const palette=[style.accent,...colors.slice(1)];
+  const track="color-mix(in srgb, var(--pp-fg) 16%, var(--pp-bg))";
   const history=useMemo(()=>buildHistory(reading),[reading]);
   if(!history)return <span>缺少完整的设备状态采样</span>;
   const seconds=history(time);
@@ -39,62 +44,112 @@ function StateChart({reading,time,gauge}:{reading:Reading;time:number;gauge:bool
   let angle=0;
   const segments=seconds.map((s,i)=>{
     const start=angle;angle+=time?s/time*360:0;
-    return colors[i]+" "+start+"deg "+angle+"deg";
+    return palette[i]+" "+start+"deg "+angle+"deg";
   });
   return <div className="pp-state">
-    <div className="pp-ring" style={{background:time?"conic-gradient("+(gauge?colors[0]+" "+percent+"%,#294560 0":segments.join(","))+")":"#294560"}}>
-      <b>{!time?"—":gauge?percent.toFixed(1)+"%":"状态"}</b>
+    <div className="pp-ring" style={{background:time?"conic-gradient("+(gauge?style.accent+" "+percent+"%,"+track+" 0":segments.join(","))+")":track}}>
+      <b>{!time?"—":gauge?percent.toFixed(style.decimals)+"%":"状态"}</b>
     </div>
     <div>{gauge?<><div>作业 {format.format(seconds[0])} 秒</div><div>已运行 {format.format(time)} 秒</div></>:
       durationStates.map((state,i)=>seconds[i]>0&&<div key={state}>
-        <i style={{background:colors[i]}}/>{dynamicText("state",state)} {format.format(seconds[i])} 秒 · {(seconds[i]*100/time).toFixed(1)}%
+        <i style={{background:palette[i]}}/>{dynamicText("state",state)} {format.format(seconds[i])} 秒 · {(seconds[i]*100/time).toFixed(style.decimals)}%
       </div>)}</div>
   </div>;
 }
 
-function Plot({reading,time,duration,bar}:{reading:Reading;time:number;duration:number;bar:boolean}) {
-  const {channel,step}=reading;
-  const chart=useMemo(()=>{
-    const points=channel.points;
-    let min=0,max=1;
-    for(const [,v] of points){min=Math.min(min,Number(v));max=Math.max(max,Number(v));}
-    const y=(v:unknown)=>138-136*(Number(v)-min)/(max-min);
-    let path="";
-    if(!bar)for(const [at,v] of points)path+=(path?"H":"M")+at/duration*500+(path?"V":" ")+y(v);
-    return {min,max,path:path+"H500",y};
-  },[channel,duration,bar]);
-  const x=time/duration*500;
-  return <div className="pp-plot">
-    <small>{format.format(chart.max)}</small><small>{format.format(chart.min)}</small>
-    <svg viewBox="0 0 500 140" preserveAspectRatio="none" style={{clipPath:bar?undefined:"inset(0 "+(100-x/5)+"% 0 0)"}}>
-      {bar?Array.from({length:12},(_,i)=>{
-        if(i*duration/12>time)return null;
-        const at=Math.min(time,(i+1)*duration/12);
-        const value=valueAt(channel,at,step);
-        if(typeof value!=="number")return null;
-        const top=chart.y(value),zero=chart.y(0);
-        return <rect key={i} x={i*500/12+5} width="31" rx="2" y={Math.min(top,zero)} height={Math.abs(top-zero)} fill="currentColor">
-          <title>{fmt(at)} · {format.format(value)}</title>
-        </rect>;
-      }):<path d={chart.path} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke"/>}
-    </svg>
-    {!bar&&<i style={{left:x/5+"%"}}/>}
-  </div>;
+// Numeric readings are steps. State durations increase linearly only while
+// the recorded device is in the selected state, including the last interval.
+function seriesFor(reading:Reading,stat:Stat,duration:number) {
+  const points=reading.channel.points;
+  const continuous=reading.channel.kind==="state";
+  const values:[number,number][]=[];
+  if(continuous) {
+    if(points[0]?.[0]!==0)return;
+    let total=0;
+    for(const [i,[at,state]] of points.entries()){
+      if(!durationStates.some(key=>key===state))return;
+      values.push([at,total]);
+      if(stat===state)total+=(points[i+1]?.[0]??duration)-at;
+    }
+    values.push([duration,total]);
+  } else {
+    const start=points[0]?.[1];
+    if(typeof start!=="number")return;
+    let current=start;
+    for(const [at,v] of points){
+      if(typeof v!=="number")return;
+      current=stat==="peak"?Math.max(current,v):stat==="low"?Math.min(current,v):stat==="change"?v-start:v;
+      values.push([at,current]);
+    }
+  }
+  function at(time:number) {
+    if(time<values[0][0])return;
+    let a=0,b=values.length;
+    while(a+1<b){
+      const m=(a+b)>>1;
+      if(values[m][0]<=time)a=m;else b=m;
+    }
+    const [start,v]=values[a],next=values[a+1];
+    return continuous&&next?v+(next[1]-v)*(time-start)/(next[0]-start):v;
+  }
+  return {values,continuous,at};
+}
+type Series=NonNullable<ReturnType<typeof seriesFor>>;
+
+function Plot({series,time,duration,bar,style,title,unit,text}:{
+  series:Series; time:number; duration:number; bar:boolean; style:Style; title:string; unit:string; text:string;
+}) {
+  const format=formats[style.decimals].format;
+  const categories=useMemo(()=>Array.from({length:bar?style.bars:7},(_,i)=>
+    fmt(bar?(i+1)*duration/style.bars:i*duration/6)),[bar,style.bars,duration]);
+  const values:number[]=[],positions:number[]=[];
+  if(bar){
+    for(let i=0;i<style.bars&&i*duration/style.bars<=time;i++){
+      const value=series.at(Math.min(time,(i+1)*duration/style.bars));
+      if(value!==undefined)values.push(value);
+    }
+  } else {
+    // Bound SVG size on long runs. The last point always uses the exact cursor value.
+    const stride=Math.max(1,Math.ceil(series.values.length/800));
+    for(let i=0;i<series.values.length;i+=stride){
+      const [at,value]=series.values[i];
+      if(at>=time)break;
+      positions.push(at/duration);
+      values.push(value);
+    }
+    const now=series.at(time);
+    if(now!==undefined){positions.push(time/duration);values.push(now);}
+  }
+  return <ChartContent nodeId="record" chartType={bar?"bar-chart":"line-chart"}
+    props={{categories,values,color:style.accent,title,unit}}
+    playback={{positions:bar?undefined:positions,summary:text,lineWidth:style.lineWidth,progress:time/duration,format}}/>;
 }
 
 export const ChartView=memo(function ChartView({reading,chart,label,time,duration}:{
   reading:Reading;chart:Chart;label:string;time:number;duration:number;
 }){
-  const value=valueAt(reading.channel,time,reading.step);
-  const text=typeof value==="number"?format.format(value):"—";
-  const state=needsState(chart.type);
-  return <section className="pp-trend" data-chart={chart.type}>
-    <div><b title={label}>{chart.title||label}</b>
-      {state||chart.type==="number"?<small>{chartTypes[chart.type]}</small>:<output>{text}</output>}</div>
-    {state?<StateChart reading={reading} time={time} gauge={chart.type==="utilization"}/>:
+  const style=chartStyle(chart);
+  const ring=needsState(chart.type);
+  const series=useMemo(()=>ring?undefined:seriesFor(reading,chart.stat??"raw",duration),[reading,chart.stat,duration,ring]);
+  const value=series?.at(time);
+  const unit=style.unit||(reading.channel.kind==="state"?"秒":"");
+  const text=value===undefined?"—":formats[style.decimals].format(value)+unit;
+  const plot=chart.type==="line"||chart.type==="bar";
+  const css={"--pp-bg":style.background,"--pp-fg":style.text,"--pp-color":style.accent,
+    "--pp-title":style.titleSize+"px","--pp-value":style.valueSize+"px"} as React.CSSProperties;
+  if(plot&&series)return <section className="pp-native" data-chart={chart.type} style={css}
+    data-title={style.showTitle} data-grid={style.showGrid} data-time={style.showTime}>
+    <Plot series={series} time={time} duration={duration} bar={chart.type==="bar"} style={style}
+      title={chart.title||label} unit={unit} text={value===undefined?"—":formats[style.decimals].format(value)}/>
+  </section>;
+  return <section className="pp-trend" data-chart={chart.type} style={css}>
+    {style.showTitle&&<div className="pp-chart-heading">
+      <b title={label}>{chart.title||label}</b>
+      <small>{chartTypes[chart.type]}</small></div>}
+    {ring?<StateChart reading={reading} time={time} gauge={chart.type==="utilization"} style={style}/>:
       chart.type==="number"?<output className="pp-number">{text}</output>:
-      <Plot reading={reading} time={time} duration={duration} bar={chart.type==="bar"}/>}
-    <div><small>{chart.type==="bar"?"12 段末值":state||chart.type==="number"?label:"00:00:00"}</small>
-      <time>{fmt(time)}</time><small>{fmt(duration)}</small></div>
+      <span>缺少完整采样</span>}
+    {style.showTime&&<div><small>{label}</small>
+      <time>{fmt(time)}</time><small>{fmt(duration)}</small></div>}
   </section>;
 });

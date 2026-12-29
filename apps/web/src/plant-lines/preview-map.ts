@@ -1,6 +1,6 @@
 import { deviceLabel, deviceTitle, type Device } from "./model";
 import { lineGraph, type LineEdge, type LineNode } from "./line-graph";
-import type { PreviewControls, PreviewProps } from "./preview-scene";
+import type { PreviewControls, PreviewProps, PreviewTheme } from "./preview-scene";
 import type { ReplayPose } from "./replay-scene";
 import { stateLight, type SceneReadings } from "./dynamic-scene";
 import { dynamicText } from "./dynamics";
@@ -26,7 +26,7 @@ function labelSpace() {
 }
 
 function arrow(ctx: CanvasRenderingContext2D, a: Point, b: Point, radius: number, paired: boolean, hot: boolean,
-  transfer = 0) {
+  transfer = 0, theme?: PreviewTheme) {
   const dx = b.x - a.x, dy = b.y - a.y;
   const distance = Math.hypot(dx, dy);
   const bend = paired;
@@ -41,7 +41,7 @@ function arrow(ctx: CanvasRenderingContext2D, a: Point, b: Point, radius: number
   // When zoomed out, shrink arrowheads to the free segment between symbols.
   // A short straight conveyor should not turn into a loop in the overview.
   const head = bend || loop ? 7 : Math.max(0, Math.min(10, radius * 1.25, distance - inset * 2));
-  ctx.strokeStyle = hot ? "#75fbd0" : "#517b8c";
+  ctx.strokeStyle = hot ? theme?.accentColor ?? "#75fbd0" : theme?.borderColor ?? "#517b8c";
   ctx.lineWidth = hot ? 2.3 : 1.65;
   ctx.beginPath();
   ctx.moveTo(a.x, a.y);
@@ -65,7 +65,7 @@ function arrow(ctx: CanvasRenderingContext2D, a: Point, b: Point, radius: number
     ctx.restore();
   }
   if (head < 1.2) return;
-  ctx.fillStyle = hot ? "#8effda" : "#7cc5ce";
+  ctx.fillStyle = hot ? theme?.accentColor ?? "#8effda" : theme?.borderColor ?? "#7cc5ce";
   ctx.beginPath();
   ctx.moveTo(x, y);
   ctx.lineTo(x - cos * head - sin * head * .55, y - sin * head + cos * head * .55);
@@ -81,6 +81,7 @@ export function mountMap(host: HTMLDivElement, { projectId, frame, onSelect }: P
   const context = canvas.getContext("2d");
   if (!nodes.length || !context) return;
   const ctx = context;
+  let theme: PreviewTheme | undefined;
   canvas.setAttribute("aria-label", "Plant 线路关系图，" + nodes.length + " 个节点，" + edges.length + " 条有向连接");
   host.append(canvas);
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -131,7 +132,7 @@ export function mountMap(host: HTMLDivElement, { projectId, frame, onSelect }: P
     }
     function connection({ from, to, paired }: LineEdge, focus: boolean) {
       const transfer = transfers.get(from.item.id + ":" + to.item.id);
-      arrow(ctx, points.get(from)!, points.get(to)!, radius, paired, focus || !!transfer, transfer);
+      arrow(ctx, points.get(from)!, points.get(to)!, radius, paired, focus || !!transfer, transfer, theme);
     }
     const incident: LineEdge[] = [];
     for (const edge of edges) {
@@ -152,7 +153,7 @@ export function mountMap(host: HTMLDivElement, { projectId, frame, onSelect }: P
       // still have a live material-flow node.
       ctx.fillStyle = reading?.state ? stateLight(reading.state) : count ? "#28efbf" : n.color;
       ctx.fill();
-      ctx.strokeStyle = n === active ? "#ffffff" : n === hover ? "#83ffdb" : "#10233a";
+      ctx.strokeStyle = n === active ? theme?.textColor ?? "#ffffff" : n === hover ? theme?.accentColor ?? "#83ffdb" : theme?.surfaceColor ?? "#10233a";
       ctx.lineWidth = n === active ? 3 : n === hover ? 2 : 1;
       ctx.stroke();
       if (count) {
@@ -197,10 +198,10 @@ export function mountMap(host: HTMLDivElement, { projectId, frame, onSelect }: P
         const box = { left: tx - w / 2 - 2, top: ty - 7, right: tx + w / 2 + 2, bottom: ty + 7 };
         if (ty < 8 || ty > height - 10 || !reserve(box, hot)) continue;
         labels.set(n, box);
-        ctx.strokeStyle = "#0a1626";
+        ctx.strokeStyle = theme?.surfaceColor ?? "#0a1626";
         ctx.lineWidth = 3;
         ctx.strokeText(text, tx, ty, w);
-        ctx.fillStyle = hot ? "#86ffdc" : "#e3f2ff";
+        ctx.fillStyle = hot ? theme?.accentColor ?? "#86ffdc" : theme?.textColor ?? "#e3f2ff";
         ctx.fillText(text, tx, ty, w);
         break;
       }
@@ -270,6 +271,7 @@ export function mountMap(host: HTMLDivElement, { projectId, frame, onSelect }: P
     draw();
   };
   return {
+    setTheme(next) { theme = next; draw(); },
     playback(next, values) {
       if (next === pose && readings === values) return;
       pose = next;

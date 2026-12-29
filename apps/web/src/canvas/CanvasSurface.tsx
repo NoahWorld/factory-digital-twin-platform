@@ -479,7 +479,7 @@ export function CanvasSurface({ dashboardScope = "static", datasetMode = "disabl
           style={surfaceStyle}
         >
           {!overlay ? <div aria-hidden="true" className="canvas-theme-pattern" /> : null}
-          <PanelSessions nodes={document.nodes} active={dashboardScope==="workspace"}>
+          <PanelSessions theme={document.theme} nodes={document.nodes} active={dashboardScope==="workspace"}>
           <WidgetSession nodes={visibleNodes} sessionId={document.projectId + (previewMode && runtimeControlsEnabled && !editable ? "/run" : "/edit")}>
           {visibleNodes.map((sourceNode) => {
             const iotNode = previewMode && Object.prototype.hasOwnProperty.call(iotRuntimeNodes, sourceNode.id) ? iotRuntimeNodes[sourceNode.id] : undefined;

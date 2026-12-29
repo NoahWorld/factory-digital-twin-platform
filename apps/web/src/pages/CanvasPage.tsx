@@ -761,7 +761,7 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
             setDocument({ ...document, theme: { ...document.theme, intro } });
             setDirty(true);
           }} /> : mode==="edit" && selectedNode?.type==="plant-panel" ?
-            <PanelInspector key={selectedNode.id} node={selectedNode} nodes={document.nodes} editable={editable}
+            <PanelInspector theme={document.theme} key={selectedNode.id} node={selectedNode} nodes={document.nodes} editable={editable}
               change={updateNode} add={addPanelChild} focus={selectCanvasNode}/>
           : mode === "edit" ? <ComponentInspector datasetCatalog={canEdit ? { ...datasets, open: openDatasets } : undefined} actionAssets={projectAssets} actionScenes={actionCatalog.scenes} actionLoading={actionCatalog.loading || assetListLoading} actionError={actionCatalog.error ?? assetLoadError} canvasDocument={document} editable={editable} node={selectedNode} onModelEditorOpen={(nodeId) => void openModelEditor(nodeId)} onNodeChange={updateNode} onValidationChange={setConfigurationError} projectId={projectId} /> : null}
       </div>

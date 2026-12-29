@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { reportError } from "../api";
-import { mountPreview, type PreviewControls, type PreviewProps } from "./preview-scene";
+import { mountPreview, type PreviewControls, type PreviewProps, type PreviewTheme } from "./preview-scene";
 import { deviceLabel, type Dynamics, type Replay } from "./model";
 import { dynamicText, equipmentAt, uniqueStates, type Reading } from "./dynamics";
 import { sceneReadings, stateLight } from "./dynamic-scene";
@@ -10,6 +10,7 @@ import "./preview.css";
 
 type Status = "loading" | "ready" | "failed";
 type Props = PreviewProps & {
+  theme?: PreviewTheme;
   upgrade?: { available: boolean; busy: boolean; run?: () => void; hasDrafts: boolean };
   equipment?: Reading[];
   showSelection?: boolean;
@@ -95,6 +96,11 @@ export function ModelPreview(props: Props) {
     map.current = mountMap(diagram.current!, { frame, path, projectId, onSelect: item => select.current(item) }, mapNote) ?? null;
     return () => { map.current?.dispose(); map.current = null; };
   }, [flat, hasNodes, frame, path, projectId]);
+
+  // Update only presentation layers, retaining the model, camera and replay.
+  useEffect(() => {
+    if (interactive && props.theme) view.current?.setTheme?.(props.theme);
+  }, [interactive, view, props.theme, frame, path, projectId]);
 
   const lastFocus = useRef<object | undefined>(undefined);
   useEffect(() => {

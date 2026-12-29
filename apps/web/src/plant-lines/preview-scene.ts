@@ -12,7 +12,15 @@ import type { ReplayPose } from "./replay-scene";
 import type { SceneReadings } from "./dynamic-scene";
 import { addDynamicGraphics } from "./dynamic-mesh";
 
+export type PreviewTheme = {
+  surfaceColor: string;
+  textColor: string;
+  accentColor: string;
+  borderColor: string;
+};
+
 export type PreviewControls = {
+  setTheme?: (theme?: PreviewTheme) => void;
   playback: (pose?: ReplayPose, readings?: SceneReadings) => void;
   reset: () => void;
   ground?: (visible: boolean) => void;
@@ -63,7 +71,9 @@ function studio(scene: T.Scene, renderer: T.WebGLRenderer, bounds: T.Box3, span:
 
   const step = 2 ** Math.round(Math.log2(span / 24));
   const width = step * 240;
-  const grid = new T.GridHelper(width, 240, 0x6daed7, 0x6daed7);
+  const grid = new T.GridHelper(width, 240);
+  grid.material.vertexColors = false;
+  grid.material.color.set(0x6daed7);
   // Keep the auxiliary grid below all source geometry, including unbound floor slabs.
   const floor = bounds.min.y - span * .0004;
   grid.position.set(Math.round(center.x / step) * step, floor, Math.round(center.z / step) * step);
@@ -128,6 +138,7 @@ function studio(scene: T.Scene, renderer: T.WebGLRenderer, bounds: T.Box3, span:
   showGround(layout.enabled);
   return {
     showGround,
+    setGridColor(theme?: PreviewTheme) { grid.material.color.set(theme?.accentColor ?? 0x6daed7); },
     dispose() {
       sun.shadow.dispose();
       env.dispose();
@@ -363,6 +374,7 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
       paint();
     },
     reset: () => frameBox(bounds),
+    setTheme(theme) { lighting?.setGridColor(theme); draw(); },
     ground(visible) { lighting?.showGround(visible); draw(); },
     select(item, zoom = false) {
       note("");

@@ -87,13 +87,25 @@ const pieArcPath = (
   return `M ${cx} ${cy} L ${start.x} ${start.y} A ${radius} ${radius} 0 ${largeArc} 1 ${end.x} ${end.y} Z`;
 };
 
+// Data sources with a playback clock may provide non-uniform x positions
+// and a partially filled axis. Static canvas charts continue to use categories.
+type ChartPlayback = {
+  positions?: number[];
+  progress: number;
+  summary: string;
+  lineWidth: number;
+  format: (value:number)=>string;
+};
+
 function CartesianChart({
   nodeId,
+  playback,
   props,
   size,
   type,
 }: {
   nodeId: string;
+  playback?: ChartPlayback;
   props: ChartProps;
   size: ChartSize;
   type: "line-chart" | "bar-chart" | "area-chart";
@@ -112,9 +124,11 @@ function CartesianChart({
   const range = maximum - minimum || 1;
   const yPositions = values.map((value) => top + plotHeight - ((value - minimum) / range) * plotHeight);
   const step = plotWidth / Math.max(categories.length - 1, 1);
-  const linePoints = values.map((_, index) => `${left + index * step},${yPositions[index]}`).join(" ");
-  const barGap = Math.min(10, Math.max(3, plotWidth / (values.length * 6)));
-  const barWidth = Math.max((plotWidth - barGap * (values.length - 1)) / values.length, 2);
+  const pointX = (index:number) => left + (playback?.positions ? playback.positions[index]*plotWidth : index*step);
+  const linePoints = values.map((_, index) => `${pointX(index)},${yPositions[index]}`).join(" ");
+  const count = Math.max(categories.length,1);
+  const barGap = Math.min(10, Math.max(3, plotWidth / (count * 6)), playback ? plotWidth/(count*3) : Infinity);
+  const barWidth = Math.max((plotWidth - barGap * (count - 1)) / count, playback ? 0.1 : 2);
   const barZeroY = top + plotHeight - ((0 - minimum) / range) * plotHeight;
   const labelIndexes = buildLabelIndexes(categories.length, plotWidth);
   const labelCharacterLimit = Math.max(Math.floor((plotWidth / labelIndexes.size) / 9), 2);
@@ -145,15 +159,17 @@ function CartesianChart({
         const x = left + index * (barWidth + barGap);
         return <g key={`${categories[index]}-${index}`}>
           <rect fill={color} height={height} opacity={0.68 + (index / values.length) * 0.32} rx="3" width={barWidth} x={x} y={Math.min(valueY, barZeroY)} />
-          {barWidth >= 22 && <text className="chart-data-label" textAnchor="middle" x={x + barWidth / 2} y={Math.min(valueY, barZeroY) - 7}>{value}</text>}
+          {barWidth >= 22 && <text className="chart-data-label" textAnchor="middle" x={x + barWidth / 2} y={Math.min(valueY, barZeroY) - 7}>{playback ? playback.format(value) : value}</text>}
         </g>;
       }) : (
         <>
           {type === "area-chart" ? <polygon fill={`url(#${gradientId})`} points={areaPoints} /> : null}
-          <polyline className="chart-line" fill="none" points={linePoints} stroke={color} strokeLinecap="round" strokeLinejoin="round" />
-          {values.map((_, index) => <circle className="chart-point" cx={left + index * step} cy={yPositions[index]} fill="var(--canvas-theme-surface)" key={`${categories[index]}-${index}`} r="4" stroke={color} />)}
+          <polyline className="chart-line" style={playback?{strokeWidth:playback.lineWidth}:undefined} strokeWidth={playback?.lineWidth} fill="none" points={linePoints} stroke={color} strokeLinecap="round" strokeLinejoin="round" />
+          {values.map((_, index) => playback && index!==values.length-1 && values.length*16>plotWidth ? null : <circle className="chart-point" cx={pointX(index)} cy={yPositions[index]} fill="var(--canvas-theme-surface)" key={`${categories[index]}-${index}`} r="4" stroke={color} />)}
         </>
       )}
+      {playback && <line className="chart-playhead" x1={left+playback.progress*plotWidth} x2={left+playback.progress*plotWidth}
+        y1={top} y2={top+plotHeight} stroke={color} opacity=".65" strokeDasharray="4 4"/>}
       {categories.map((category, index) => {
         if (!labelIndexes.has(index)) return null;
         const x = type === "bar-chart" ? left + index * (barWidth + barGap) + barWidth / 2 : left + index * step;
@@ -271,7 +287,6 @@ const summaryValue = (type: ChartNodeType, values: number[]) => {
 };
 
 export const ChartNode = memo(function ChartNode({ node }: { node: CanvasNode }) {
-  const { size, svgRef } = useChartSize();
   const chartType = isChartNodeType(node.type) ? node.type : null;
   const parsed = useMemo(
     () => chartType
@@ -288,20 +303,28 @@ export const ChartNode = memo(function ChartNode({ node }: { node: CanvasNode })
     return <div className="chart-config-error" role="alert"><strong>{componentLabels[chartType]}配置错误</strong><span>{parsed.message}</span></div>;
   }
 
-  const { title, values, unit } = parsed.value;
+  return <ChartContent nodeId={node.id} chartType={chartType} props={parsed.value}/>;
+});
+
+// The low-code inspector and the simulation panel supply the same chart props.
+export function ChartContent({nodeId,chartType,props,playback}:{
+  nodeId:string; chartType:ChartNodeType; props:ChartProps; playback?:ChartPlayback;
+}) {
+  const {size,svgRef}=useChartSize();
+  const { title, values, unit } = props;
   return (
     <div className="chart-node-content">
       <header>
         <div><strong title={title}>{title}</strong></div>
-        <span className="chart-node-value">{summaryValue(chartType, values)} <small>{unit}</small></span>
+        <span className="chart-node-value">{playback?<output>{playback.summary}</output>:summaryValue(chartType, values)} <small>{unit}</small></span>
       </header>
       <svg aria-label={`${title}${componentLabels[chartType]}`} ref={svgRef} role="img">
         {chartType === "pie-chart" || chartType === "donut-chart"
-          ? <PieChart props={parsed.value} size={size} type={chartType} />
+          ? <PieChart props={props} size={size} type={chartType} />
           : chartType === "radar-chart"
-            ? <RadarChart props={parsed.value} size={size} />
-            : <CartesianChart nodeId={node.id} props={parsed.value} size={size} type={chartType} />}
+            ? <RadarChart props={props} size={size} />
+            : <CartesianChart nodeId={nodeId} playback={playback} props={props} size={size} type={chartType} />}
       </svg>
     </div>
   );
-});
+}

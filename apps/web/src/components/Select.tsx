@@ -30,10 +30,11 @@ type SelectProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "value" | "onCh
   children: ReactNode;
   required?: boolean;
   compactOptions?: boolean;
+  popoverStyle?: CSSProperties;
   renderOptionIcon?: (value: string) => ReactNode;
 };
 
-export function Select({ compactOptions, renderOptionIcon, value, onValueChange, children, disabled, required, name, className = "", id, onKeyDown, onClick, onBlur, ...props }: SelectProps) {
+export function Select({ compactOptions, popoverStyle, renderOptionIcon, value, onValueChange, children, disabled, required, name, className = "", id, onKeyDown, onClick, onBlur, ...props }: SelectProps) {
   const generatedId = useId();
   const triggerId = id ?? `select-${generatedId}`;
   const listId = `${triggerId}-options`;
@@ -205,7 +206,7 @@ export function Select({ compactOptions, renderOptionIcon, value, onValueChange,
       onInvalid={(event) => { event.preventDefault(); setInvalid(true); trigger.current?.focus(); }} />}
     {invalid && <span className="ui-select-error" role="alert">请选择一项</span>}
     {open && portalRoot && createPortal(<div ref={popup} id={listId} className="ui-select-popover" data-compact={compactOptions} popover="manual" role="listbox"
-      aria-label={props["aria-label"] ?? label ?? "选项"} style={placement}
+      aria-label={props["aria-label"] ?? label ?? "选项"} style={popoverStyle ? { ...popoverStyle, ...placement } : placement}
       onPointerDown={(event) => event.stopPropagation()} onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
       onClick={(event) => event.stopPropagation()}>
       {options.length === 0 ? <div className="ui-select-empty">暂无选项</div> : options.map((option, index) => <div

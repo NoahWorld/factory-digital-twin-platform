@@ -101,6 +101,12 @@ export const asCustomCanvasTheme = (theme: CanvasTheme): CanvasTheme => ({
   presetId: "custom",
 });
 
+export const plantChartColors = (theme: CanvasTheme) => ({
+  accent: theme.accentColor,
+  background: theme.surfaceColor,
+  text: theme.textColor,
+});
+
 export const applyCanvasThemeToNode = (
   node: CanvasNode,
   theme: CanvasTheme,
@@ -169,8 +175,14 @@ export const applyCanvasThemeToNode = (
   }
 
   if (node.type === "process-pipe") return { ...node, props: { ...node.props, color: theme.accentColor } };
-  // The frame inherits the canvas theme. Linked dashboards keep their own styling.
-  if (node.type === "plant-panel" || node.type === "dashboard-embed") return node;
+  if (node.type === "plant-panel") {
+    // Shared panel defaults are themed at render time. Only re-color a saved
+    // canvas override here, keeping its line width, labels and other settings.
+    const style = node.props.chartStyle;
+    if (node.props.part !== "trend" || !style || typeof style !== "object") return node;
+    return { ...node, props: { ...node.props, chartStyle: { ...style, ...plantChartColors(theme) } } };
+  }
+  if (node.type === "dashboard-embed") return node;
   const exhaustiveCheck: never = node.type;
   throw new Error(`Unsupported canvas node theme target: ${exhaustiveCheck}`);
 };

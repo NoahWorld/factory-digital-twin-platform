@@ -192,6 +192,11 @@ try{
  field('ShapeProps','borderWidth',{minimum:0,maximum:20});
  field('ShapeProps','borderRadius',{minimum:0,maximum:200});
  for(const name of ['ShapeProps','DecorationProps']) field(name,'opacity',{minimum:0.05,maximum:1});
+ const {chartColors,chartRanges,chartHex}=require(join(temp,'shared/plant-chart.js'));
+ for (const key of chartColors) field('PlantChartStyle',key,{pattern:chartHex,maxLength:7});
+ for (const [key,[minimum,maximum]] of Object.entries(chartRanges)) field('PlantChartStyle',key,{type:'integer',minimum,maximum});
+ field('PlantChartStyle','unit',{maxLength:12,pattern:printable});
+ field('PlantPanelProps','chartTitle',{maxLength:64,pattern:printable});
  field('PlantPanelProps','chartIndex',{type:'integer',minimum:0,maximum:23});
  for (const key of ['panelId','ownerId']) field('PlantPanelProps',key,{maxLength:80,pattern:'^[a-zA-Z0-9_-]*$'});
  field('DashboardEmbedProps','title',{minLength:1,maxLength:64,pattern:'^(?!['+iotWhitespace+'])[^\\u0000-\\u001f\\u007f-\\u009f]*[^'+iotWhitespace+'\\u0000-\\u001f\\u007f-\\u009f](?![\\s\\S])'});

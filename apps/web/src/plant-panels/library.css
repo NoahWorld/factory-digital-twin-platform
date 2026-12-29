@@ -1,13 +1,33 @@
 .pp-library > header { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:22px; }
 .pp-library h1 { margin:0; font-size:24px; }
+.pp-library h1 small { font-size:14px; font-weight:400; color:var(--ui-text-muted); margin-left:12px; }
 .pp-library p { color:var(--ui-text-muted); margin:8px 0 0; }
-.pp-first { text-align:center; padding:72px 16px; border:1px dashed var(--ui-border); border-radius:14px; }
-.pp-first a { display:inline-block; color:var(--ui-accent); margin-top:20px; }
-.pp-browse { display:grid; grid-template-columns:minmax(260px,26%) minmax(0,1fr); gap:20px; height:clamp(590px,70vh,920px); }
-.pp-browse nav { overflow:auto; display:flex; flex-direction:column; gap:10px; }
-.pp-browse nav button { text-align:left; border:1px solid var(--ui-border); color:var(--ui-text); background:var(--ui-surface); border-radius:12px; padding:16px; display:grid; gap:8px; overflow-wrap:anywhere; }
-.pp-browse nav button:is(:hover,[aria-pressed=true]) { border-color:var(--ui-accent); background:var(--ui-accent-soft); }
-.pp-browse small { color:var(--ui-text-muted); }
-.pp-browse span { color:var(--ui-accent); font-size:12px; }
-.pp-browse .pp-demo { border-radius:14px; }
-@media(max-width:800px) { .pp-browse { display:flex; flex-direction:column; height:auto; } .pp-browse nav { max-height:220px; } .pp-browse .pp-demo {height:640px;} }
+.pp-library > header .pp-actions { flex-wrap:wrap; }
+.pp-library > header input { min-width:0; width:min(250px,75vw); height:42px; padding:0 14px; border:1px solid var(--ui-border); border-radius:9px; background:var(--ui-surface); color:var(--ui-text); }
+.pp-library > header a { text-decoration:none; }
+.pp-line-grid .pl-new { cursor:pointer; }
+.pp-line-grid .pl-new small { color:var(--ui-text-muted); font-size:13px; }
+.pp-line-card { position:relative; min-width:0; }
+.pp-open-line { width:100%; height:100%; padding:20px 20px 0; display:flex; flex-direction:column; align-items:stretch; text-align:left; color:var(--ui-text); border-radius:14px; border:1px solid var(--ui-border); background:var(--ui-surface); transition:border-color .15s,box-shadow .15s; }
+.pp-open-line:enabled { cursor:pointer; }
+.pp-open-line:enabled:is(:hover,:focus-visible) { border-color:var(--ui-accent); box-shadow:0 6px 20px #18387310; }
+.pp-open-line:disabled { opacity:1; }
+.pp-card-top { display:flex; align-items:center; gap:10px; }
+.pp-card-top svg { flex:none; color:var(--ui-accent); }
+.pp-record,.pp-source { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.pp-card-top b { min-width:0; font-size:17px; flex:1; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
+.pp-card-top > span { color:var(--ui-text-muted); font-size:12px; display:flex; align-items:center; gap:6px; }
+.pp-source { margin-top:10px; font-size:14px; }
+.pp-record { margin:4px 0 12px; font-size:13px; color:var(--ui-text-muted); }
+.pp-tags { display:flex; flex-wrap:wrap; gap:6px; align-items:center; min-height:26px; margin-bottom:12px; font-size:13px; color:var(--ui-text-muted); }
+.pp-tags > span { background:var(--ui-accent-soft); color:var(--ui-accent); padding:4px 8px; border-radius:6px; font-size:12px; }
+.pp-enter { margin-top:auto; border-top:1px solid var(--ui-border); color:var(--ui-accent); line-height:48px; font-weight:500; font-size:14px; }
+.pp-open-line:disabled .pp-enter { color:var(--ui-text-muted); }
+.pp-delete { position:absolute; right:12px; bottom:9px; padding:6px 8px; line-height:18px; border:0; border-radius:6px; background:transparent; color:var(--ui-danger); font-size:13px; cursor:pointer; }
+.pp-delete:hover,.pp-delete:focus-visible { background:color-mix(in srgb,var(--ui-danger) 10%,transparent); }
+.pp-confirm { width:min(420px,92vw); padding:24px; border:1px solid var(--ui-border); border-radius:14px; background:var(--ui-surface); color:var(--ui-text); overflow-wrap:anywhere; }
+.pp-confirm::backdrop { background:#08162988; }
+.pp-confirm h2 { font-size:19px; margin:0 0 18px; }
+.pp-confirm p { font-size:14px; line-height:1.65; }
+.pp-confirm p[role=alert] { color:var(--ui-danger); }
+.pp-confirm footer { display:flex; justify-content:flex-end; gap:10px; margin-top:22px; }
