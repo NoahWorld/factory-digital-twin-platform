@@ -24,7 +24,7 @@ export type EngineeringJob = {
   updatedAt: string;
   inspection?: EngineeringInspection;
   resourceId?: string;
-  result?: { schemaVersion: 1; format: EngineeringFormat; objectCount: number; triangleCount: number; warnings: string[] };
+  result?: { bounds?: { min: number[]; max: number[] }; schemaVersion: 1; format: EngineeringFormat; objectCount: number; triangleCount: number; warnings: string[] };
   options?: { schemaVersion: 1; name: string; units?: string; center: boolean; layers: Array<{ name: string; role: EngineeringRole; height: number; base: number }> };
   error?: { code: string; message: string; details?: unknown };
 };
@@ -81,9 +81,30 @@ export function engineeringFileError(file: File, maxBytes: number): string | nul
   return null;
 }
 
-export function engineeringConfigurationError(format: EngineeringFormat, units: string, layers: EngineeringLayerDraft[]): string | null {
+function supportedUnit(value: string | undefined | null): string {
+  return value && Object.hasOwn(engineeringUnitLabels, value) ? value : "";
+}
+
+export function engineeringDraft(inspection: EngineeringInspection, options?: EngineeringJob["options"]) {
+  const previous = new Map(options?.layers.map((item) => [item.name, item]));
+  const layers = inspection.layers.map(({ name }): EngineeringLayerDraft => {
+    const saved = previous.get(name);
+    return { name, role: saved?.role ?? "", height: saved ? String(saved.height) : "", base: saved ? String(saved.base) : "0" };
+  });
+  return { layers, units: supportedUnit(options?.units) || supportedUnit(inspection.units) };
+}
+
+export function engineeringSize(bounds?: {min: number[]; max: number[]}): string | null {
+  if (!bounds || ![bounds.min, bounds.max].every((axis) => Array.isArray(axis) && axis.length === 3 && axis.every(Number.isFinite))) return null;
+  const spans = [0, 2, 1].map((axis) => bounds.max[axis] - bounds.min[axis]);
+  if (spans.some((value) => value < 0 || !Number.isFinite(value))) return null;
+  return spans.map((value) => Number(value.toPrecision(6))).join(" × ") + " 米";
+}
+
+export function engineeringConfigurationError(format: EngineeringFormat, units: string, layers: EngineeringLayerDraft[], declaredUnits?: string | null): string | null {
   if (format === "ifc") return null;
   if (!Object.hasOwn(engineeringUnitLabels, units)) return "请明确选择图纸单位。";
+  if (supportedUnit(declaredUnits) && declaredUnits !== units) return engineeringErrorLabels.engineering_unit_mismatch;
   if (layers.length === 0) return "图纸中没有可配置的图层。";
   for (const layer of layers) {
     if (!["floor", "wall", "column", "equipment", "ignore"].includes(layer.role)) return `请为图层“${layer.name}”选择用途，包括需要忽略的图层。`;
@@ -105,3 +126,15 @@ export function engineeringIssues(details: unknown): Array<{ code: string; layer
     return [{ code: issue.code, layer: identifier("layer"), handle: identifier("handle"), entityType: identifier("entityType") }];
   });
 }
+
+// Applied only to tasks created from the bundled example in this session.
+export const workshopSampleOptions: NonNullable<EngineeringJob["options"]> = {
+  schemaVersion: 1, name: "示例车间", units: "mm", center: true,
+  layers: [
+    { name: "DT_FLOOR", role: "floor", height: 0.2, base: -0.2 },
+    { name: "DT_WALL", role: "wall", height: 4, base: 0 },
+    { name: "DT_COLUMN", role: "column", height: 4, base: 0 },
+    { name: "DT_EQUIPMENT", role: "equipment", height: 1.5, base: 0 },
+    { name: "DT_IGNORE", role: "ignore", height: 0, base: 0 },
+  ],
+};

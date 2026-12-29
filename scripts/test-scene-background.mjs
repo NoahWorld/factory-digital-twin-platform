@@ -36,6 +36,7 @@ try {
 
   const {
     SCENE_BACKGROUND_LIMITS,
+    backgroundImageFormat,
     modeFileAccept,
     sceneBackgroundResourceKind,
     validateKnownScale,
@@ -124,6 +125,12 @@ try {
 
   const png = new Uint8Array(24);
   png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  assert.equal(backgroundImageFormat("photo.PNG", png), "png");
+  assert.equal(backgroundImageFormat("front.jpg", new Uint8Array([0xff, 0xd8, 0xff, 0xe0])), "jpeg");
+  assert.equal(backgroundImageFormat("front.webp", new TextEncoder().encode("RIFF0000WEBP")), "webp");
+  assert.throws(() => backgroundImageFormat("fake.jpeg", png), /格式与文件内容不符/);
+  assert.throws(() => backgroundImageFormat("fake.png", new Uint8Array(24)), /格式与文件内容不符/);
+  assert.throws(() => backgroundImageFormat("fake.svg", png), /格式与文件内容不符/);
   const pngView = new DataView(png.buffer);
   pngView.setUint32(16, 1920, false);
   pngView.setUint32(20, 1080, false);

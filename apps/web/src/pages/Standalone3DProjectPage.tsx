@@ -1,3 +1,4 @@
+import { takeEngineeringDraft, withEngineeringPlacement } from "./engineering-placement";
 import { SceneAwakening } from "../scene/SceneAwakening";
 import { InspectorGroup } from "../components/InspectorGroup";
 import { OpeningTitleField } from "../canvas/CanvasIntro";
@@ -710,6 +711,27 @@ export default function Standalone3DProjectPage({ initialTemplateId, mode, proje
     // A template is a one-time editing intent, not a persistent scene source.
     window.history.replaceState(null, "", standaloneSceneRoutePath(projectId, "edit"));
   }, [applySceneTemplate, initialTemplateId, loading, projectId, savedScene]);
+
+  useEffect(() => {
+    if (mode !== "edit" || loading || !savedScene || initialTemplateId || publicView) return;
+    const plan = takeEngineeringDraft(projectId);
+    if (!plan) return;
+    const current = prepareLibraryEdit();
+    if (!current) return;
+    try {
+      const next = withEngineeringPlacement(current, plan, models);
+      const violation = libraryBudgetViolation(next);
+      if (violation) { notify.warning(violation); return; }
+      draftSceneRef.current = next;
+      setDraftScene(next);
+      setSelectedInstanceId(next.instances[current.instances.length].id);
+      setInspectorView("model");
+      notify.info(`已将 ${plan.models.length} 个模型加入草稿。请核对位置和设备朝向，保存后生效。`);
+    } catch (reason) {
+      reportError(reason, { operation: "engineering-placement", projectId });
+      notify.error(reason);
+    }
+  }, [mode, loading, savedScene, initialTemplateId, projectId, publicView]);
 
   const updateBuiltinModels = () => {
     const current = draftSceneRef.current;

@@ -1,3 +1,4 @@
+import { fixture as engineeringFixture } from '../apps/web/tests/engineering-geometry-fixture.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -18,7 +19,7 @@ const audit = { status: 'running', scope: 'isolated in-memory API; actual Resour
 const persist = () => writeFile(join(output, 'results.json'), JSON.stringify(audit, null, 2) + '\n', { mode: 0o600 });
 const mark = async name => { audit.checks.push(name); console.log('PASS ' + name); await persist(); };
 const id = 'engineering-fixture';
-const project = { id, name: '工程导入验收', projectRole: 'owner' };
+const project = { id, name: '工程导入验收', projectType: '3d', projectRole: 'owner' };
 const jobs = [];
 const writes = [];
 const uploads = [];
@@ -28,35 +29,46 @@ let releaseUpload, receivedUpload;
 const uploadReceived = new Promise(resolve => { receivedUpload = resolve; });
 const privateMessage = 'PRIVATE_CONVERTER_TRACE_MUST_NOT_RENDER';
 const root = `/api/v1/projects/${id}`;
-// Only a renderer fixture: these bytes are never presented as converter verification.
-const positions = new Float32Array([-1,0,0,1,0,0,0,2,0]);
-const bin = Buffer.from(positions.buffer);
-let gltf = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name: 'fixture_triangle', mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], buffers: [{ byteLength: bin.length }], bufferViews: [{ buffer: 0, byteLength: bin.length }], accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [-1,0,0], max: [1,2,0] }] };
-const raw = Buffer.from(JSON.stringify(gltf));
-const json = Buffer.concat([raw, Buffer.alloc((4 - raw.length % 4) % 4, 32)]);
-let glb = Buffer.alloc(28 + json.length + bin.length);
-glb.writeUInt32LE(0x46546c67, 0); glb.writeUInt32LE(2, 4); glb.writeUInt32LE(glb.length, 8);
-glb.writeUInt32LE(json.length, 12); glb.writeUInt32LE(0x4e4f534a, 16); json.copy(glb, 20);
-glb.writeUInt32LE(bin.length, 20 + json.length); glb.writeUInt32LE(0x004e4942, 24 + json.length); bin.copy(glb, 28 + json.length);
-if (process.env.ENGINEERING_TEST_GLB_PATH) {
-  glb = await readFile(resolve(process.env.ENGINEERING_TEST_GLB_PATH));
-  assert.equal(glb.readUInt32LE(0), 0x46546c67); assert.equal(glb.readUInt32LE(4), 2); assert.equal(glb.readUInt32LE(8), glb.length);
-  assert.equal(glb.readUInt32LE(16), 0x4e4f534a);
-  gltf = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8'));
-  audit.rendererModel = { source: 'supplied GLB; task API remains isolated in-memory fixture', path: resolve(process.env.ENGINEERING_TEST_GLB_PATH), byteSize: glb.length };
-} else audit.rendererModel = { source: 'minimal triangle renderer fixture; not a conversion result', byteSize: glb.length };
+// The sample API is isolated. Optionally exercise the actual offline converter output instead of two synthetic prisms.
+const suppliedGlb = process.env.ENGINEERING_TEST_GLB_PATH;
+const glb = suppliedGlb ? await readFile(resolve(suppliedGlb)) : Buffer.from(engineeringFixture({ withFloor: true }));
+assert.equal(glb.readUInt32LE(0), 0x46546c67);
+assert.equal(glb.readUInt32LE(4), 2);
+assert.equal(glb.readUInt32LE(8), glb.length);
+assert.equal(glb.readUInt32LE(16), 0x4e4f534a);
+const gltf = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8'));
+audit.rendererModel = suppliedGlb
+  ? { source: 'supplied GLB; task API remains isolated in-memory fixture', path: resolve(suppliedGlb), byteSize: glb.length }
+  : { source: 'synthetic floor and equipment; not a conversion result', byteSize: glb.length };
 const nodeNames = (gltf.nodes ?? []).map(node => node.name).filter(Boolean);
 const asset = { id: 'converted-model', projectId: id, originalFilename: '工程验收.glb', format: 'glb', contentType: 'model/gltf-binary', byteSize: glb.length, sha256: 'fixture', source: 'upload', sourceImageAssetId: null, generation: null, sourceModelAssetId: null, compression: null, usage: { references: [], count: 0 }, createdAt: new Date().toISOString(), inspection: { format: 'glb', gltfVersion: '2.0', sceneCount: gltf.scenes?.length ?? 0, nodeCount: gltf.nodes?.length ?? 0, meshCount: gltf.meshes?.length ?? 0, materialCount: gltf.materials?.length ?? 0, textureCount: gltf.textures?.length ?? 0, imageCount: gltf.images?.length ?? 0, animationCount: gltf.animations?.length ?? 0, namedNodeCount: nodeNames.length, duplicateNodeNames: [...new Set(nodeNames.filter((name, index) => nodeNames.indexOf(name) !== index))], externalResourceCount: 0 } };
+const placementFixture = gltf.scenes?.[0]?.extras?.sourceFormat === 'dxf' && gltf.nodes.some(n => n.extras?.role === 'equipment');
+const machine = await readFile(new URL('../apps/web/public/models/workshop/production-machine.7f03127ce0a0.glb',import.meta.url));
+const device = { ...asset, id:'test-device', originalFilename:'机床.glb', byteSize:machine.length, sha256:'device' };
+let derivative, derivativeBytes;
+const sceneWrites = [];
+const settings = { animationSpeed: 1, autoRotate: false, backgroundColor: '#e9edf3', backgroundOpacity: 1, cameraFov: 45, cameraView: 'front', preventBottomView: true, environmentLightColor: '#ffffff', environmentLightIntensity: 1, keyLightColor: '#ffffff', keyLightIntensity: 2, modelScale: 1, playAnimations: true, rotationSpeed: .3, showGrid: false };
+const limits = { maximumInstances:128, maximumUniqueModelAssets:24, maximumUniqueModelBytes:157286400, maximumEstimatedMeshInstances:6000, maximumAnimatedInstances:24, maximumPatchInstances:100 };
+const scene = { projectId:id, revision:1, updatedAt:new Date().toISOString(), linked2dProjectId:null, instances:[], settings, fluids:[], decorations:[], roomAlarms:[], staticMap:null };
 const fixture = `
 import React from 'react';
 import {createRoot} from 'react-dom/client';
+import Standalone3DProjectPage from '/src/pages/Standalone3DProjectPage.tsx';
 import {ResourcesPage} from '/src/pages/ResourcesPage.tsx';
 import {NotificationProvider} from '/src/components/NotificationProvider.tsx';
 import {ThemeProvider} from '/src/theme/ThemeProvider.tsx';
 import {initializeUiTheme} from '/src/theme/ui-theme.ts';
 import '/src/styles.css';
 import '/src/theme/theme-palette.css';
-createRoot(document.getElementById('root')).render(React.createElement(ThemeProvider, {initialState: initializeUiTheme()}, React.createElement(NotificationProvider, null, React.createElement(ResourcesPage, {isPlatformAdmin: true, loadingProjects: false, projectError: null, projects: [${JSON.stringify(project)}]}))));
+const root = createRoot(document.getElementById('root'));
+function render() {
+  const content = window.location.hash.startsWith('#/projects/')
+    ? React.createElement(Standalone3DProjectPage,{projectId:'${id}',mode:'edit'})
+    : React.createElement(ResourcesPage, {isPlatformAdmin:true,loadingProjects:false,projectError:null,projects:[${JSON.stringify(project)}]});
+  root.render(React.createElement(ThemeProvider,{initialState:initializeUiTheme()},React.createElement(NotificationProvider,null,content)));
+}
+window.addEventListener('hashchange', render);
+render();
 `;
 const respond = (res, body, status = 200) => { res.statusCode = status; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)); };
 const server = await createServer({ configFile: false, cacheDir,
@@ -75,7 +87,28 @@ const server = await createServer({ configFile: false, cacheDir,
         if (capabilityMode === 'forbidden') return respond(res, { error: 'forbidden', message: privateMessage }, 403);
         return respond(res, { available: capabilityMode === 'ready', reason: capabilityMode === 'unavailable' ? 'engineering_not_configured' : null, formats: ['ifc','dxf'], maxSourceBytes: 104857600, maxOutputBytes: 26214400 });
       }
-      if (path === root + '/model-assets') { modelListReads++; return respond(res, { modelAssets: completed ? [asset] : [] }); }
+      if (path === '/api/v1/projects') return respond(res,{projects:[project]});
+      if (path === root + '/scene') {
+        if(req.method==='PATCH') {
+          let body=''; for await (const chunk of req) body+=chunk;
+          const patch=JSON.parse(body); sceneWrites.push(patch);
+          scene.instances=patch.upsertInstances; scene.revision++;
+        }
+        return respond(res,{scene,limits,editable:true,project,sceneExtensionsVersion:1});
+      }
+      if (path.endsWith('/twin-drive') && req.method === 'GET') return respond(res, { projectId: id, revision: 1, editable:true, config: { version: 1, enabled: false, source: 'simulator', points: [], bindings: [], colliders: [], collisionRules: [], procedures: [] } });
+      if (path === root + '/model-assets/test-device/content') { res.setHeader('Content-Type','model/gltf-binary'); res.end(machine); return; }
+      if (path === root + '/model-assets/derivative/content') { res.setHeader('Content-Type','model/gltf-binary'); res.end(derivativeBytes); return; }
+      if (path === root + '/model-assets' && req.method === 'POST') {
+        const chunks=[]; for await (const chunk of req) chunks.push(chunk);
+        derivativeBytes=Buffer.concat(chunks);
+        derivative={ ...asset, id:'derivative',originalFilename:'设备底座.glb',byteSize:derivativeBytes.length,sha256:'derivative' };
+        return respond(res,{modelAsset:derivative},201);
+      }
+      if (path === root + '/model-assets') {
+        modelListReads++;
+        return respond(res,{modelAssets:completed ? [asset, placementFixture && device, derivative].filter(Boolean):[]});
+      }
       if (path === root + '/image-assets') return respond(res, { imageAssets: [] });
       if (path === root + '/media-assets') return respond(res, { mediaAssets: [] });
       if (path === root + '/model-assets/converted-model/content') { res.setHeader('Content-Type', 'model/gltf-binary'); res.end(glb); return; }
@@ -175,6 +208,12 @@ try {
   await page.getByRole('button', { name: '重新检查转换服务', exact: true }).click();
   await page.getByText('暂无任务。先阅读文件要求，再上传源文件。', { exact: true }).waitFor();
   await page.getByRole('button', { name: '＋ 导入 BIM / CAD', exact: true }).click();
+  await page.getByRole('button', {name:'试用建筑示例'}).click();
+  await page.getByText(/已选本地示例.*engineering-building.ifc/).waitFor();
+  await page.getByRole('button', {name:'试用车间示例'}).click();
+  await page.getByText(/已选本地示例.*engineering-layout.dxf/).waitFor();
+  assert.equal(uploads.length, 0);
+  await page.screenshot({path:join(output, 'local-samples.png')});
   await page.getByLabel('选择 IFC 或 DXF').setInputFiles([]);
   await mark('capability permissions remain a genuine visible error; successful recheck enables ordinary workflow');
   assert.equal(await uploadButton().isEnabled(), false);
@@ -185,6 +224,7 @@ try {
   await uploadButton().click(); await uploadReceived;
   await page.getByRole('progressbar', { name: '源文件上传中' }).waitFor();
   await refreshTasks(); await page.getByRole('progressbar', { name: '源文件上传中' }).waitFor();
+  await task('CAD验收').click();
   releaseUpload(); await page.getByText('任务编号：job-1').waitFor();
   assert.match(uploads[0].contentType, /^multipart\/form-data; boundary=/); assert.match(uploads[0].body, /name="file"; filename="layout.dxf"/); assert.match(uploads[0].body, /name="name"/);
   assert.ok(await page.getByRole('progressbar').isVisible()); assert.match(await page.locator('.engineering-import-progress').innerText(), /任务已创建/);
@@ -193,12 +233,21 @@ try {
   cad.inspection = { schemaVersion: 1, format: 'dxf', units: 'mm', objectCount: 3, warnings: ['cad_paperspace_excluded'], layers: [{ name: 'WALL', entityCount: 1, types: ['LWPOLYLINE'] }, { name: 'EQUIPMENT', entityCount: 1, types: ['CIRCLE'] }, { name: 'ANNOTATION', entityCount: 1, types: ['TEXT'] }] };
   cad.status = 'needs_configuration'; cad.stage = 'complete';
   await page.getByRole('heading', { name: '确认生成配置' }).waitFor();
-  assert.match(await page.getByRole('combobox', { name: '图纸坐标单位', exact: true }).innerText(), /请选择单位/);
+  assert.match(await page.getByRole('combobox', { name: '图纸坐标单位', exact: true }).innerText(), /毫米/);
   assert.equal(await convertButton().isEnabled(), false); assert.equal(await confirmCheck().isEnabled(), false);
-  await choose('图纸坐标单位', '毫米'); await choose('WALL 用途', '墙体');
-  await page.getByLabel('WALL 高度或厚度（米）', { exact: true }).fill('3');
-  await choose('EQUIPMENT 用途', '设备简化体'); await page.getByLabel('EQUIPMENT 高度或厚度（米）', { exact: true }).fill('2');
-  assert.equal(await confirmCheck().isEnabled(), false);
+  await page.getByRole('button',{name:'应用建议（3）'}).click();
+  await page.getByText('批量设置', {exact:true}).click();
+  await page.locator('.layer-batch').getByLabel('高度 / 厚度（米）').fill('3');
+  await page.getByRole('button',{name:'应用到 1 层'}).click();
+  assert.equal(await page.getByLabel('WALL 高度或厚度（米）', {exact:true}).inputValue(),'3');
+  await page.getByRole('button',{name:'仅看未配置（1）'}).click();
+  assert.equal(await page.getByLabel('WALL 用途', {exact:true}).count(),0);
+  await page.getByLabel('EQUIPMENT 高度或厚度（米）', {exact:true}).fill('2');
+  await page.getByRole('button',{name:'仅看未配置（0）'}).click();
+  await choose('图纸坐标单位', '米');
+  assert.equal(await confirmCheck().isEnabled(),false);
+  await choose('图纸坐标单位', '毫米');
+  await page.screenshot({path:join(output,'layers.png')});
   await choose('ANNOTATION 用途', '忽略此层');
   await page.getByLabel('WALL 高度或厚度（米）', { exact: true }).fill('0'); assert.equal(await confirmCheck().isEnabled(), false);
   await page.getByLabel('WALL 高度或厚度（米）', { exact: true }).fill('3');
@@ -231,13 +280,37 @@ try {
   await confirmCheck().check(); await convertButton().click(); await page.getByText('生成构件几何', { exact: true }).waitFor(); assert.equal(writes.length, 2);
   await mark('structured failed-task diagnostics reveal layer and entity, hide raw converter messages, preserve options for retry, and fit 360px light/dark');
   const reads = modelListReads;
-  completed = true; Object.assign(cad, { status: 'completed', stage: 'complete', resourceId: asset.id, error: null, result: { schemaVersion: 1, format: 'dxf', objectCount: 2, triangleCount: 24, warnings: ['cad_ignored_layers', 'cad_simplified_equipment', privateMessage] } });
+  const objectCount = gltf.nodes.filter(node => node.mesh !== undefined).length;
+  const triangleCount = gltf.meshes.flatMap(mesh => mesh.primitives)
+    .reduce((sum, primitive) => sum + gltf.accessors[primitive.indices ?? primitive.attributes.POSITION].count / 3, 0);
+  completed = true; Object.assign(cad, { status: 'completed', stage: 'complete', resourceId: asset.id, error: null, result: { schemaVersion: 1, format: 'dxf', objectCount, triangleCount, warnings: ['cad_ignored_layers', 'cad_simplified_equipment', privateMessage] } });
   await page.getByText('GLB 已加入本项目资源库', { exact: true }).waitFor();
-  assert.ok(await page.getByText('实际生成 2 个对象 · 24 个三角面', { exact: true }).isVisible());
+  assert.ok(await page.getByText(`实际生成 ${objectCount.toLocaleString('zh-CN')} 个对象 · ${triangleCount.toLocaleString('zh-CN')} 个三角面`, { exact: true }).isVisible());
   assert.match(await page.locator('.engineering-import-success').innerText(), /明确选择“忽略”的图层不生成模型/);
   assert.match(await page.locator('.engineering-import-success').innerText(), /设备按轮廓生成简化体/);
   assert.equal((await page.locator('body').innerText()).includes(privateMessage), false);
   await page.screenshot({ path: join(output, 'completed-summary.png') });
+  const idleReads=taskReads;
+  await page.waitForTimeout(3300);
+  assert.equal(taskReads,idleReads,'No job polling when all tasks are idle');
+  if (gltf.scenes?.[0]?.extras?.sourceFormat) {
+    await page.getByRole('button',{name:'查看平面与立体示意图'}).click();
+    const views=page.getByRole('region',{name:'工程轮廓联动预览'});
+    await views.waitFor();
+    assert.equal(await views.getByRole('img').count(),2);
+    const layer = gltf.nodes.find(n=>n.extras?.role === 'equipment')?.extras?.sourceLayer;
+    if(layer) {
+      await choose('高亮图层',layer);
+      const n = await views.locator('figure svg').first().locator('path.is-active').count();
+      assert.ok(n>0);
+      assert.equal(await views.locator('figure svg').last().locator('path.is-active').count(),n);
+      await page.getByRole('region',{name:'设备摆放'}).waitFor();
+    }
+    await views.scrollIntoViewIfNeeded();
+    await page.screenshot({path:join(output,'linked-views.png')});
+    await mark('actual GLB analysed on demand in local worker and displayed in two synchronised projections');
+  }
+  await mark('idle task list stops polling after completion');
   await page.waitForFunction(() => document.querySelector('.resource-card'));
   assert.ok(modelListReads > reads);
   await page.getByRole('button', { name: '预览生成的模型', exact: true }).click();
@@ -274,6 +347,26 @@ try {
   missingTask = false; await page.getByRole('button', { name: '重新读取任务', exact: true }).click();
   await page.getByText('任务状态读取失败', { exact: true }).waitFor({ state: 'hidden' });
   await mark('task endpoint 404 after capability success remains a genuine missing-task error rather than being misclassified as unsupported backend');
+  if (placementFixture) {
+    await task('CAD验收').click();
+    await page.getByRole('button',{name:'查看平面与立体示意图'}).click();
+    await choose('占位 1 的设备','机床.glb');
+    await page.getByRole('button',{name:'确认替换 1 台并加入草稿'}).click();
+    await page.getByText(/已将 2 个模型加入草稿/).waitFor({timeout:30000});
+    assert.equal(sceneWrites.length,0);
+    const updated = JSON.parse(derivativeBytes.subarray(20,20+derivativeBytes.readUInt32LE(12)).toString('utf8'));
+    assert.equal(updated.nodes.filter(n=>n.mesh!==undefined).length,gltf.nodes.filter(n=>n.mesh!==undefined).length-1);
+    await page.locator('.model-3d-renderer canvas').first().waitFor();
+    await page.waitForFunction(()=>document.querySelector('[data-cover-state="ready"]'),null,{timeout:30000});
+    await page.screenshot({path:join(output,'scene-draft.png')});
+    await page.getByRole('button',{name:'保存场景',exact:true}).click();
+    await page.getByRole('button',{name:'已保存',exact:true}).waitFor();
+    assert.equal(sceneWrites.length,1);
+    assert.deepEqual(scene.instances.map(item=>item.modelAssetId),['derivative','test-device']);
+    assert.deepEqual(scene.instances.map(item=>item.renderMode),['background','interactive']);
+    assert.notDeepEqual(scene.instances[1].transform.position,[0,0,0]);
+    await mark('replaced one proxy, rendered 3D draft with separate static model, saved only after explicit click');
+  }
   assert.deepEqual(audit.pageErrors, []); assert.deepEqual(audit.unexpectedRequests, []);
   audit.status = 'passed'; audit.uploads = uploads.length; audit.conversions = writes.length; await persist();
   console.log('PASS engineering imports browser workflow');

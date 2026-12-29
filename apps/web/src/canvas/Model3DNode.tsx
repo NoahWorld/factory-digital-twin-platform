@@ -52,6 +52,8 @@ export type Model3DNodeProps = {
   onTwinTargetPick?: (targets: TwinTarget[]) => void;
   walkScene?: WalkSceneConfig;
   cameraControlsEnabled?: boolean;
+  /** Apply preview-only framing to local background GLBs, never to saved scenes. */
+  assetPreview?: boolean;
   /** Trusted presentation-only framing; never persisted to the scene. Batch scenes only. */
   cameraFraming?: { direction: [number, number, number]; targetOffset: [number, number, number] };
   runtimeControlsEnabled?: boolean;
@@ -122,6 +124,7 @@ const disposeSceneResources = (root: Object3D) => {
 };
 
 const SingleModel3DNode = memo(function SingleModel3DNode({
+  assetPreview = false,
   cameraControlsEnabled,
   runtimeControlsEnabled = true,
   editable,
@@ -396,6 +399,7 @@ const SingleModel3DNode = memo(function SingleModel3DNode({
 
       let modelRoot: Object3D | null = null;
       let modelRadius: number | null = null;
+      let backgroundSize: { x: number; y: number } | null = null;
       let animationMixer: InstanceType<typeof THREE.AnimationMixer> | null = null;
       let animationRoot: Object3D | null = null;
       let selectionHelper: InstanceType<typeof THREE.BoxHelper> | null = null;
@@ -411,6 +415,14 @@ const SingleModel3DNode = memo(function SingleModel3DNode({
         }
         const verticalHalfFov = THREE.MathUtils.degToRad(camera.fov / 2);
         const horizontalHalfFov = Math.atan(Math.tan(verticalHalfFov) * camera.aspect);
+        if (backgroundSize) {
+          const fitWidth = backgroundSize.x / Math.tan(horizontalHalfFov);
+          const fitHeight = backgroundSize.y / Math.tan(verticalHalfFov);
+          camera.position.set(0, 0, Math.max(fitWidth, fitHeight) * 0.5 * 1.08 * camera.zoom);
+          controls.target.set(0, 0, 0);
+          controls.update();
+          return;
+        }
         const limitingHalfFov = Math.max(Math.min(verticalHalfFov, horizontalHalfFov), 0.01);
         // Fit the model's bounding sphere rather than its current AABB so it
         // remains fully visible at every auto-rotation angle.
@@ -445,7 +457,7 @@ const SingleModel3DNode = memo(function SingleModel3DNode({
         environmentLight.intensity = settings.environmentLightIntensity;
         keyLight.color.set(settings.keyLightColor);
         keyLight.intensity = settings.keyLightIntensity;
-        grid.visible = settings.showGrid;
+        grid.visible = !backgroundSize && settings.showGrid;
         applyOrbitViewLimits(controls, settings.preventBottomView);
         camera.fov = settings.cameraFov;
         camera.zoom = settings.modelScale;
@@ -500,7 +512,7 @@ const SingleModel3DNode = memo(function SingleModel3DNode({
         if (settingsRef.current.playAnimations) {
           animationMixer?.update(deltaSeconds * settingsRef.current.animationSpeed);
         }
-        if (modelRoot && settingsRef.current.autoRotate) {
+        if (modelRoot && !backgroundSize && settingsRef.current.autoRotate) {
           modelRoot.rotation.y += deltaSeconds * settingsRef.current.rotationSpeed;
         }
         selectionHelper?.update();
@@ -776,6 +788,12 @@ const SingleModel3DNode = memo(function SingleModel3DNode({
             contentOffset.updateMatrixWorld(true);
             const radius = Math.max(size.length() / 2, 0.01);
             modelRadius = radius;
+            // Plain uploads carry no generation metadata in the API. The loaded GLB identifies our encoder.
+            if (assetPreview && gltf.asset.generator === "Factory Digital Twin textured-plane-v1"
+              && size.z === 0 && size.x > 0 && size.y > 0) {
+              backgroundSize = size;
+              grid.visible = false;
+            }
             grid.scale.setScalar(Math.max(radius / 2.5, 0.2));
             grid.position.y = -size.y / 2;
             camera.near = Math.max(radius / 100, 0.001);
@@ -956,7 +974,7 @@ const SingleModel3DNode = memo(function SingleModel3DNode({
       onSceneChange?.(node.id, null);
       dispose?.();
     };
-  }, [assetId, cameraControlsEnabled, node.id, onSceneChange, parsed.ok, projectId]);
+  }, [assetId, assetPreview, cameraControlsEnabled, node.id, onSceneChange, parsed.ok, projectId]);
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if ((!editable && !interactive) || event.button !== 0) return;

@@ -50,7 +50,7 @@ export function ModelAssetPreviewDialog({ asset, name, onClose, projectId }: {
         <button aria-label="关闭模型预览" className="dialog-close" onClick={onClose} type="button">×</button>
       </header>
       <div className="resource-preview-stage is-model">
-        <Model3DNode cameraControlsEnabled editable={false} node={node} onSceneNodeSelect={ignoreSelection} projectId={projectId} runtimeControlsEnabled={false} selectedSceneNodePath={null} />
+        <Model3DNode assetPreview cameraControlsEnabled editable={false} node={node} onSceneNodeSelect={ignoreSelection} projectId={projectId} runtimeControlsEnabled={false} selectedSceneNodePath={null} />
       </div>
       <footer><span>{asset.format.toUpperCase()} · {formatFileSize(asset.byteSize)} · 拖动旋转，滚轮缩放</span><button className="secondary-button" onClick={onClose} type="button">关闭</button></footer>
     </dialog>

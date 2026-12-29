@@ -64,3 +64,15 @@
   .engineering-import-format-grid { grid-template-columns: minmax(0, 1fr); }
   .engineering-import-job-heading { flex-direction: column; }
 }
+.engineering-import-requirements summary { cursor: pointer; width: fit-content; font-weight: 600; }
+.engineering-import-format-grid article { display: flex; flex-direction: column; align-items: start; }
+.engineering-import-format-grid article p { margin-top: 0; flex: 1; }
+.engineering-sample-links { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 8px; }
+.engineering-sample-links a { color: var(--ui-accent); }
+.engineering-import-main { min-width: 0; overflow-wrap: anywhere; }
+.engineering-placement-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.engineering-devices { margin-top: 16px; }
+.engineering-devices label { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: center; gap: 10px; border-top: 1px solid var(--ui-border); padding: 10px 0; }
+.engineering-devices small { display: block; color: var(--ui-text-muted); }
+.engineering-devices .select-trigger { width: 100%; min-width: 0; border: 1px solid var(--ui-border-strong); padding: 8px; border-radius: 7px; color: var(--ui-text-strong); background: var(--ui-surface); }
+@media (max-width: 560px) { .engineering-devices label { grid-template-columns: minmax(0,1fr); } }

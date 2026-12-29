@@ -33,32 +33,43 @@ function FoundationIllustration({ kind }: { kind: "image" | "capture" | "enginee
   );
 }
 
-export function SceneFoundationHub({ onSelect, onEngineering, imageGeneration, capabilityFailed }: {
+export function SceneFoundationHub({ onSelect, onEngineering, generating }: {
   onSelect: (mode: SceneBackgroundMode) => void;
   onEngineering: () => void;
-  imageGeneration: boolean | null;
-  capabilityFailed: boolean;
+  generating: boolean;
 }) {
   return <div className="foundation-hub">
     <div className="foundation-intro">
       <div><span className="eyebrow">从现场到数字场景</span><h3>选择适合素材的创建方式</h3></div>
-      <p>按手中的素材进入对应工作区，<br />从文件准备到结果入库，独立完成。</p>
+      <p>结果保存在当前项目的 3D 模型库。</p>
     </div>
     <div className="foundation-modules">
+      <article className="foundation-module is-engineering" aria-labelledby="foundation-engineering-title">
+        <div className="foundation-module-top"><span>01 / ENGINEERING</span><span className="foundation-status">支持模型转换</span></div>
+        <div className="foundation-art"><FoundationIllustration kind="engineering" /><span>工程几何 → 三维模型</span></div>
+        <div className="foundation-module-content">
+          <h3 id="foundation-engineering-title">工程底座</h3>
+          <p className="foundation-tagline">从设计图纸，构建有尺寸的三维空间</p>
+          <p className="foundation-description">保留 IFC 构件几何，或按 DXF 图层设置高度与用途，后台生成可预览、可加入场景的工程模型。</p>
+          <dl><div><dt>输入</dt><dd>BIM · IFC / 二维 CAD · DXF</dd></div><div><dt>产出</dt><dd>标准 GLB 三维模型</dd></div></dl>
+          <p className="foundation-boundary">识别图层、批量配置，生成后可预览并放入 3D 场景。</p>
+          <button type="button" onClick={onEngineering} aria-label="打开工程底座 · IFC / DXF 转 GLB">导入 BIM / CAD<span aria-hidden="true">↗</span></button>
+        </div>
+      </article>
       <article className="foundation-module is-image" aria-labelledby="foundation-image-title">
-        <div className="foundation-module-top"><span>01 / IMAGE</span><span className={`foundation-status${imageGeneration === true ? "" : " is-pending"}`}>{imageGeneration === true ? "可生成模型" : imageGeneration === false ? "生成服务未接入" : capabilityFailed ? "服务检查失败" : "正在检查服务"}</span></div>
+        <div className="foundation-module-top"><span>02 / IMAGE</span><span className="foundation-status">{generating ? "生成中" : "本机生成"}</span></div>
         <div className="foundation-art"><FoundationIllustration kind="image" /><span>单图 → 纹理平面</span></div>
         <div className="foundation-module-content">
           <h3 id="foundation-image-title">极速背景</h3>
           <p className="foundation-tagline">让一张现场照片，成为场景背景</p>
-          <p className="foundation-description">保留原图清晰度，快速搭建固定视角的现场展示，让设备与看板拥有真实环境衬景。</p>
-          <dl><div><dt>输入</dt><dd>PNG / JPEG / WebP 单张图片</dd></div><div><dt>目标产出</dt><dd>内嵌纹理的轻量 GLB</dd></div></dl>
-          <p className="foundation-boundary">{imageGeneration === false ? "当前后端未提供生成服务。" : "适合固定视角展示，无立体深度。"}</p>
-          <button type="button" onClick={() => onSelect("single-image")} aria-label="打开极速背景 · 单图生成 GLB">{imageGeneration === true ? "创建极速背景" : "查看功能说明"}<span aria-hidden="true">↗</span></button>
+          <p className="foundation-description">在浏览器中把照片铺到平面上，按原图比例生成模型，作为设备和看板的背景。</p>
+          <dl><div><dt>输入</dt><dd>PNG / JPEG / WebP 单张图片</dd></div><div><dt>产出</dt><dd>内嵌纹理的轻量 GLB</dd></div></dl>
+          <p className="foundation-boundary">适合固定视角展示，无立体深度。</p>
+          <button type="button" onClick={() => onSelect("single-image")} aria-label="打开极速背景 · 单图生成 GLB">创建极速背景<span aria-hidden="true">↗</span></button>
         </div>
       </article>
       {SITE_CAPTURE_RELEASED ? <article className="foundation-module is-capture" aria-labelledby="foundation-capture-title">
-        <div className="foundation-module-top"><span>02 / CAPTURE</span><span className="foundation-status is-pending">GPU 后台重建</span></div>
+        <div className="foundation-module-top"><span>03 / CAPTURE</span><span className="foundation-status is-pending">GPU 后台重建</span></div>
         <div className="foundation-art"><FoundationIllustration kind="capture" /><span>多视角采集 · 能力示意</span></div>
         <div className="foundation-module-content">
           <h3 id="foundation-capture-title">写实漫游</h3>
@@ -69,18 +80,6 @@ export function SceneFoundationHub({ onSelect, onEngineering, imageGeneration, c
           <button type="button" onClick={() => onSelect("site-capture")} aria-label="打开写实漫游 · 采集重建与任务管理">进入写实漫游<span aria-hidden="true">↗</span></button>
         </div>
       </article> : null}
-      <article className="foundation-module is-engineering" aria-labelledby="foundation-engineering-title">
-        <div className="foundation-module-top"><span>{SITE_CAPTURE_RELEASED ? "03" : "02"} / ENGINEERING</span><span className="foundation-status">支持模型转换</span></div>
-        <div className="foundation-art"><FoundationIllustration kind="engineering" /><span>工程几何 → 三维模型</span></div>
-        <div className="foundation-module-content">
-          <h3 id="foundation-engineering-title">工程底座</h3>
-          <p className="foundation-tagline">从设计图纸，构建有尺寸的三维空间</p>
-          <p className="foundation-description">保留 IFC 构件几何，或按 DXF 图层设置高度与用途，后台生成可预览、可加入场景的工程模型。</p>
-          <dl><div><dt>输入</dt><dd>BIM · IFC / 二维 CAD · DXF</dd></div><div><dt>产出</dt><dd>标准 GLB 三维模型</dd></div></dl>
-          <p className="foundation-boundary">创建前检查文件要求与转换服务。</p>
-          <button type="button" onClick={onEngineering} aria-label="打开工程底座 · IFC / DXF 转 GLB">导入 BIM / CAD<span aria-hidden="true">↗</span></button>
-        </div>
-      </article>
     </div>
   </div>;
 }

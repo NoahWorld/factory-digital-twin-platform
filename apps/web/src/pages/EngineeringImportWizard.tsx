@@ -2,11 +2,12 @@ import { publicAssetUrl } from "../public-asset-url";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiRequestError, UserFacingError, errorPresentation, reportError, request } from "../api";
 import { formatFileSize, modelAssetsPath, type ModelAsset, type ModelAssetListResponse } from "../canvas/model-assets";
-import { Select } from "../components/Select";
+import { EngineeringLayerEditor } from "./EngineeringLayerEditor";
+import { EngineeringPlacement } from "./EngineeringPlacement";
 import {
-  engineeringConfigurationError, engineeringErrorLabels, engineeringFileError, engineeringImportsPath,
+  engineeringConfigurationError, engineeringDraft, engineeringSize, workshopSampleOptions, engineeringErrorLabels, engineeringFileError, engineeringImportsPath,
   engineeringIssues, engineeringStageLabels, engineeringStatusLabels, engineeringUnitLabels, engineeringWarningLabels,
-  type EngineeringCapabilities, type EngineeringJob, type EngineeringLayerDraft, type EngineeringRole,
+  type EngineeringCapabilities, type EngineeringJob, type EngineeringLayerDraft,
 } from "./engineering-import";
 import "./engineering-import.css";
 
@@ -14,6 +15,7 @@ type Props = {
   open: boolean;
   projectId: string;
   projectName: string;
+  projectType?: "2d" | "3d";
   onClose: () => void;
   onBack: () => void;
   onCompleted: () => void;
@@ -47,7 +49,7 @@ function EngineeringNotice({ title, description, retryLabel, onRetry, warning = 
   return <div className={`engineering-import-notice${warning ? " is-warning" : ""}`} role="alert"><div><strong>{title}</strong><p>{description}</p></div>{onRetry ? <button type="button" className="secondary-button" onClick={onRetry}>{retryLabel}</button> : null}</div>;
 }
 
-export function EngineeringImportWizard({ open, projectId, projectName, onClose, onBack, onCompleted, onPreview }: Props) {
+export function EngineeringImportWizard({ open, projectId, projectType, projectName, onClose, onBack, onCompleted, onPreview }: Props) {
   const [capabilities, setCapabilities] = useState<EngineeringCapabilities | null>(null);
   const [capabilityError, setCapabilityError] = useState<unknown>(null);
   const [jobs, setJobs] = useState<EngineeringJob[]>([]);
@@ -69,18 +71,30 @@ export function EngineeringImportWizard({ open, projectId, projectName, onClose,
   const [center, setCenter] = useState(true);
   const [configurationAccepted, setConfigurationAccepted] = useState(false);
   const configuredJob = useRef<string | null>(null);
-  const knownCompletions = useRef(new Set<string>());
+  const knownCompletions = useRef<Set<string> | null>(null);
+  const [sample, setSample] = useState<"dxf" | "ifc" | null>(null);
+  const [readingSample, setReadingSample] = useState(false);
+  const sampleJobs = useRef(new Set<string>());
+  const sampleRequest = useRef<AbortController | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const previewSession = useRef<object | null>(null);
   const onCompletedRef = useRef(onCompleted);
   onCompletedRef.current = onCompleted;
   const job = jobs.find((item) => item.id === selectedId) ?? null;
 
+  const timing = uploadStarted !== null || !!job && activeStatuses.has(job.status);
+  const size = engineeringSize(job?.result?.bounds);
+
   useLayoutEffect(() => {
     // A delayed preview belongs only to this opening of this project's panel.
     previewSession.current = open ? {} : null;
-    if (open) setPreviewing(false);
-    return () => { previewSession.current = null; };
-  }, [open, projectId]);
+    setPreviewing(false);
+    setReadingSample(false);
+    return () => {
+      previewSession.current = null;
+      sampleRequest.current?.abort();
+    };
+  }, [open, projectId, selectedId]);
 
   useEffect(() => {
     if (!open) return;
@@ -93,16 +107,14 @@ export function EngineeringImportWizard({ open, projectId, projectName, onClose,
         if (controller.signal.aborted) return;
         if (!Array.isArray(response.imports)) throw new ApiRequestError("invalid_response", undefined, "Engineering import list is invalid.");
         setJobs(response.imports);
-        for (const item of response.imports) {
-          if (item.status === "completed" && !knownCompletions.current.has(item.id)) {
-            knownCompletions.current.add(item.id);
-            onCompletedRef.current();
-          }
-        }
+        const completed = response.imports.filter(item => item.status === "completed");
+        const previous = knownCompletions.current;
+        knownCompletions.current = new Set(completed.map(item => item.id));
+        if (previous && completed.some(item => !previous.has(item.id))) onCompletedRef.current();
         failures = 0;
         setRetryCount(0);
         setLoadError(null);
-        timer = setTimeout(() => void poll(), 3000);
+        if (response.imports.some(item => activeStatuses.has(item.status))) timer = setTimeout(() => void poll(), 3000);
       } catch (reason) {
         if (controller.signal.aborted) return;
         failures += 1;
@@ -141,30 +153,73 @@ export function EngineeringImportWizard({ open, projectId, projectName, onClose,
 
   useEffect(() => {
     if (!open) return;
+    if (!timing) return;
+    setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [open, timing]);
+
+  useEffect(() => {
+    if (!open) return;
     const handleEscape = (event: KeyboardEvent) => { if (!event.defaultPrevented && event.key === "Escape") onClose(); };
     window.addEventListener("keydown", handleEscape);
-    return () => { clearInterval(timer); window.removeEventListener("keydown", handleEscape); };
+    return () => window.removeEventListener("keydown", handleEscape);
   }, [open, onClose]);
 
   useEffect(() => {
     if (!job?.inspection || configuredJob.current === job.id) return;
     configuredJob.current = job.id;
     setName(job.name);
-    setUnits(job.options?.units ?? "");
-    setCenter(job.options?.center ?? true);
-    setLayers(job.inspection.layers.map((layer) => {
-      const saved = job.options?.layers.find((item) => item.name === layer.name);
-      return { name: layer.name, role: saved?.role ?? "", height: saved ? String(saved.height) : "", base: saved ? String(saved.base) : "0" };
-    }));
+    const options = job.options ?? (sampleJobs.current.has(job.id) ? workshopSampleOptions : undefined);
+    const draft = engineeringDraft(job.inspection, options);
+    setUnits(draft.units);
+    setCenter(options?.center ?? true);
+    setLayers(draft.layers);
     setConfigurationAccepted(false);
   }, [job]);
 
   const selectJob = (id: string | null) => {
     setSelectedId(id);
     setActionError(null);
+    if (selectedId === id && id !== null) return;
+    setConfigurationAccepted(false);
     configuredJob.current = null;
-    if (id === null) { setName(`${projectName}工程模型`); setRequirementsAccepted(false); }
+    if (id === null) {
+      setName(`${projectName}工程模型`);
+      setRequirementsAccepted(false);
+      setFile(null);
+      setSample(null);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  };
+  const loadSample = async (format: "dxf" | "ifc") => {
+    const controller = new AbortController();
+    sampleRequest.current = controller;
+    setActionError(null);
+    setReadingSample(true);
+    const filename = format === "dxf" ? "engineering-layout.dxf" : "engineering-building.ifc";
+    try {
+      const response = await fetch(publicAssetUrl(`/samples/${filename}`), { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]) });
+      if (!response.ok || response.headers.get("content-type")?.includes("text/html")) throw new UserFacingError("本地示例文件缺失，请检查安装包。");
+      const blob = await response.blob();
+      if (controller.signal.aborted) return;
+      const example = new File([blob], filename);
+      if (fileInput.current) {
+        const data = new DataTransfer();
+        data.items.add(example);
+        fileInput.current.files = data.files;
+      }
+      setFile(example);
+      setSample(format);
+      setName(format === "dxf" ? workshopSampleOptions.name : "示例建筑");
+      setRequirementsAccepted(false);
+    } catch (reason) {
+      if (controller.signal.aborted) return;
+      reportError(reason, { operation: "engineering-import-sample", projectId });
+      setActionError(reason);
+    } finally {
+      if (!controller.signal.aborted) setReadingSample(false);
+    }
   };
   const upload = async () => {
     if (!file || !capabilities?.available || !requirementsAccepted || uploadStarted !== null) return;
@@ -177,8 +232,11 @@ export function EngineeringImportWizard({ open, projectId, projectName, onClose,
     setUploadStarted(Date.now());
     try {
       const response = await timedRequest<{ import: EngineeringJob }>(engineeringImportsPath(projectId), { method: "POST", body: form }, 10 * 60 * 1000);
+      if (sample === "dxf") sampleJobs.current.add(response.import.id);
+      setSample(null);
       setJobs((previous) => [response.import, ...previous.filter((item) => item.id !== response.import.id)]);
-      selectJob(response.import.id);
+      // A slow upload must not take the user away from a different task they opened meanwhile.
+      setSelectedId(current => current ?? response.import.id);
       setFile(null);
       setRefresh((value) => value + 1);
     } catch (reason) {
@@ -192,7 +250,7 @@ export function EngineeringImportWizard({ open, projectId, projectName, onClose,
   };
   const convert = async () => {
     if (!job?.inspection || submitting || !configurationAccepted || !capabilities?.available) return;
-    const error = nameError(name) ?? engineeringConfigurationError(job.format, units, layers);
+    const error = nameError(name) ?? engineeringConfigurationError(job.format, units, layers, job.inspection?.units);
     if (error) { setActionError(new UserFacingError(error)); return; }
     setSubmitting(true);
     setActionError(null);
@@ -229,13 +287,8 @@ export function EngineeringImportWizard({ open, projectId, projectName, onClose,
       if (previewSession.current === session) setPreviewing(false);
     }
   };
-  const updateLayer = (index: number, patch: Partial<EngineeringLayerDraft>) => {
-    setLayers((previous) => previous.map((layer, current) => index === current ? { ...layer, ...patch } : layer));
-    setConfigurationAccepted(false);
-  };
-
   if (!open) return null;
-  const configurationError = job ? nameError(name) ?? engineeringConfigurationError(job.format, units, layers) : null;
+  const configurationError = job ? nameError(name) ?? engineeringConfigurationError(job.format, units, layers, job.inspection?.units) : null;
   const fileError = file && capabilities ? engineeringFileError(file, capabilities.maxSourceBytes) : null;
   const configuring = job?.inspection && (job.status === "needs_configuration" || job.status === "failed");
   const issues = engineeringIssues(job?.error?.details);
@@ -247,7 +300,7 @@ export function EngineeringImportWizard({ open, projectId, projectName, onClose,
   return <div className="dialog-backdrop scene-background-backdrop" role="dialog" aria-modal="true" aria-labelledby="engineering-import-title">
     <section className="scene-background-wizard engineering-import-wizard">
       <header className="scene-background-header">
-        <div><h2 id="engineering-import-title">工程底座 · BIM / CAD 转 GLB</h2><p>{projectName} · 文件检查和转换在服务器后台执行。任务可关闭后重新查看，转换完成后模型自动入库。</p></div>
+        <div><h2 id="engineering-import-title">工程底座 · BIM / CAD 转 GLB</h2><p>{projectName} · 上传后可关闭面板，后台会继续检查和转换。</p></div>
         <button className="dialog-close" aria-label="关闭工程底座" onClick={onClose} type="button">×</button>
       </header>
       <div className="engineering-import-layout">
@@ -269,48 +322,85 @@ export function EngineeringImportWizard({ open, projectId, projectName, onClose,
           {actionError ? <EngineeringNotice title={actionNetworkError ? "🔴 网络异常 · 重试次数：0" : "操作未完成"} description={actionNetworkError ? "请先核对任务状态，再手动重试，避免重复提交。" : errorPresentation(actionError).message} /> : null}
           {!job ? <>
             <section className="engineering-import-requirements" aria-label="创建前文件要求">
-              <h3>创建前请准备好这些内容</h3>
+              <h3>选择工程文件</h3>
               <div className="engineering-import-format-grid">
-                <article><h4>BIM · IFC</h4><p>上传包含构件几何的 IFC 文件。RVT、NWD 等请先在原软件<strong className="engineering-import-key">导出 IFC</strong>，并包含所需楼层、构件和开洞。</p><p>转换使用文件中的单位、位置和材质颜色；GLB 用于可视化，不包含原软件的参数化编辑、施工图和完整业务属性。</p></article>
-                <article><h4>二维 CAD · DXF</h4><p>DWG 请先<strong className="engineering-import-key">导出 DXF</strong>。模型空间按<strong className="engineering-import-key">实际尺寸 1:1</strong> 绘制，明确单位；地坪、墙体、柱子和设备按用途分层。文字、尺寸标注等辅助图层需要明确选择忽略。</p><p>墙体应为包含实际墙厚的<strong className="engineering-import-key">闭合占地轮廓</strong>。支持闭合多段线（含弧段）、圆、闭合椭圆、闭合样条、填充边界及块；不自动将零散线段拼成墙体。</p></article>
+                <article><h4>CAD · DXF</h4><p>DWG 请先<strong className="engineering-import-key">导出 DXF</strong>。按实际尺寸 1:1 分层绘制闭合轮廓。</p>
+                  <button type="button" className="secondary-button" disabled={readingSample || uploadStarted !== null} onClick={() => void loadSample("dxf")}>试用车间示例</button>
+                </article>
+                <article><h4>BIM · IFC</h4><p>RVT、NWD 请先<strong className="engineering-import-key">导出 IFC</strong>，保留楼层、构件几何及开洞。</p>
+                  <button type="button" className="secondary-button" disabled={readingSample || uploadStarted !== null} onClick={() => void loadSample("ifc")}>试用建筑示例</button>
+                </article>
               </div>
-              <ul><li>二维轮廓位于 XY 平面且闭合、不自交；上传后为每个建模图层填写高度 / 厚度和基准标高（米）。不同高度请拆分图层。</li><li>设备轮廓生成明确标记的简化体。三维面 / 网格保留原几何，图层高度仅用于二维轮廓拉伸；外部参照请先绑定，代理图元请转换为普通图元。</li><li>源文件上限 <strong className="engineering-import-limit">{capabilities ? formatFileSize(capabilities.maxSourceBytes) : "100 MiB"}</strong>，生成 GLB 上限 <strong className="engineering-import-limit">{capabilities ? formatFileSize(capabilities.maxOutputBytes) : "25 MiB"}</strong>。大型 BIM 建议按楼层或区域分文件导出。</li><li>复杂模型可能需要<strong className="engineering-import-key">数分钟</strong>。处理过程显示真实阶段，遇到不支持的建模内容会报告任务和图元信息。</li></ul>
-              <a className="secondary-button" href={publicAssetUrl("/samples/engineering-layout.dxf")} download>下载 CAD 规范示例</a>
+              <p>源文件上限 <strong className="engineering-import-limit">{formatFileSize(capabilities?.maxSourceBytes ?? 104857600)}</strong> · 生成 GLB 上限 <strong className="engineering-import-limit">{formatFileSize(capabilities?.maxOutputBytes ?? 26214400)}</strong></p>
+              <details><summary>查看制图和转换要求</summary>
+                <ul>
+                  <li>CAD 只读取模型空间。二维轮廓须位于 XY 平面、闭合且不自交。墙体轮廓应包含墙厚，单线请先加宽。不同用途和高度需分层，文字、标注层需明确忽略。</li>
+                  <li>高度和基准标高按米填写。设备轮廓生成简化体，三维面和网格保留原几何。请先绑定外部参照，将代理图元转为普通图元。</li>
+                  <li>IFC 使用原始单位、位置和材质颜色。生成结果用于可视化，不包含参数化编辑、施工图和完整业务属性。</li>
+                </ul>
+              </details>
+              <div className="engineering-sample-links">
+                <a href={publicAssetUrl("/samples/engineering-layout.dxf")} download>下载 CAD 规范示例</a>
+                <a href={publicAssetUrl("/samples/engineering-building.ifc")} download>下载 BIM 示例</a>
+              </div>
             </section>
             <div className="engineering-import-form">
               <label>模型名称<input value={name} maxLength={100} disabled={uploadStarted !== null} onChange={(event) => setName(event.target.value)} /></label>
-              <label>选择 IFC 或 DXF<input type="file" accept=".ifc,.dxf" disabled={uploadStarted !== null} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setActionError(null); }} /></label>
-              {file ? <p>{file.name} · {formatFileSize(file.size)}</p> : null}
+              <label>选择 IFC 或 DXF<input ref={fileInput} type="file" accept=".ifc,.dxf" disabled={readingSample || uploadStarted !== null} onChange={(event) => {
+                const next = event.target.files?.[0] ?? null;
+                if (sample) setName(next?.name.replace(/\.[^.]+$/, "") || `${projectName}工程模型`);
+                setSample(null);
+                setFile(next);
+                setActionError(null);
+              }} /></label>
+              {readingSample ? <p role="status">正在读取本地示例…</p> : file ? <p role="status">{sample ? "已选本地示例 · " : ""}{file.name} · {formatFileSize(file.size)}</p> : null}
               {fileError ? <p className="form-error">{fileError}</p> : null}
               <label className="engineering-import-check"><input type="checkbox" checked={requirementsAccepted} disabled={uploadStarted !== null} onChange={(event) => setRequirementsAccepted(event.target.checked)} /><span>我已了解上述要求。上传后先检查文件，确认参数后再生成模型。</span></label>
               {uploadStarted !== null ? <div className="engineering-import-progress" role="status"><strong>正在上传源文件 · 已用时 {elapsed(uploadStarted, now)}</strong><progress aria-label="源文件上传中" /><p>请保留当前页面；关闭此面板不会中断上传。最长等待 10 分钟，上传完成后任务保存在服务器。</p></div> : null}
-              <button className="primary-button" type="button" disabled={!capabilities?.available || !file || !!fileError || !!nameError(name) || !requirementsAccepted || uploadStarted !== null} onClick={() => void upload()}>{uploadStarted !== null ? "正在上传…" : "上传并检查文件"}</button>
+              <button className="primary-button" type="button" disabled={!capabilities?.available || readingSample || !file || !!fileError || !!nameError(name) || !requirementsAccepted || uploadStarted !== null} onClick={() => void upload()}>{uploadStarted !== null ? "正在上传…" : "上传并检查文件"}</button>
               {actionError ? <p>若上传时连接中断，请先检查左侧任务列表，避免重复上传。</p> : null}
             </div>
           </> : <>
             <div className="engineering-import-job-heading"><div><h3>{job.name}</h3><p>{job.fileName} · {job.format.toUpperCase()}</p></div><span className={`engineering-import-status is-${job.status}`}>{engineeringStatusLabels[job.status]}</span></div>
             <p className="engineering-import-job-id">任务编号：{job.id}</p>
-            {activeStatuses.has(job.status) ? <div className="engineering-import-progress" role="status"><strong>{engineeringStageLabels[job.stage] ?? engineeringStatusLabels[job.status]}</strong><progress aria-label={engineeringStatusLabels[job.status]} /><p>任务已创建 {elapsed(Date.parse(job.createdAt), now)} · 状态最后更新 {new Date(job.updatedAt).toLocaleTimeString("zh-CN")}</p><p>正在服务器后台处理，复杂模型可能需要数分钟。可以关闭面板；重新进入“工程底座”即可查看结果。</p></div> : null}
+            {activeStatuses.has(job.status) ? <div className="engineering-import-progress" role="status"><strong>{engineeringStageLabels[job.stage] ?? engineeringStatusLabels[job.status]}</strong><progress aria-label={engineeringStatusLabels[job.status]} /><p>任务已创建 {elapsed(Date.parse(job.createdAt), now)} · 状态最后更新 {new Date(job.updatedAt).toLocaleTimeString("zh-CN")}</p><p>复杂模型可能需要数分钟。稍后从工程底座查看进度。</p></div> : null}
             {job.error ? <div className="engineering-import-error" role="alert"><strong>{engineeringErrorLabels[job.error.code] ?? "任务处理失败，请保留任务编号并联系管理员检查日志。"}</strong>{issues.length > 0 ? <ul>{issues.map((issue, index) => <li key={index}>{issue.layer ? `图层：${issue.layer}；` : ""}{issue.handle ? `图元：${issue.handle}；` : ""}{issue.entityType ? `类型：${issue.entityType}；` : ""}{engineeringErrorLabels[issue.code] ?? "此图元不符合转换要求，请检查源文件。"}</li>)}</ul> : null}{configuring ? <p>可以调整下面的图层与参数后重新生成；几何错误需要修改源文件并重新导入。</p> : <p>请修正源文件后重新导入。任务记录保留用于定位问题。</p>}</div> : null}
             {job.inspection ? <section className="engineering-import-inspection"><h4>文件检查结果</h4><p>识别 {job.inspection.objectCount} 个对象 · {job.inspection.layers.length} 个图层{job.inspection.units ? ` · 文件单位：${engineeringUnitLabels[job.inspection.units as keyof typeof engineeringUnitLabels] ?? "不在可选范围内，请核对源文件"}` : " · 文件未声明可识别的单位"}</p>{job.inspection.warnings.length > 0 ? <ul>{job.inspection.warnings.map((warning, index) => <li key={index}>{engineeringWarningLabels[warning] ?? "文件包含需要复核的内容，请结合源文件检查生成结果。"}</li>)}</ul> : null}</section> : null}
             {configuring ? <section className="engineering-import-form">
               <h3>确认生成配置</h3>
               <label>模型名称<input value={name} maxLength={100} disabled={submitting} onChange={(event) => { setName(event.target.value); setConfigurationAccepted(false); }} /></label>
-              {job.format === "dxf" ? <>
-                <label>图纸坐标单位<Select aria-label="图纸坐标单位" value={units} disabled={submitting} onValueChange={(value) => { setUnits(value); setConfigurationAccepted(false); }}><option value="">请选择单位</option>{Object.entries(engineeringUnitLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></label>
-                <p>逐层选择用途。所有高度 / 厚度、基准标高均以米填写；忽略层不会生成模型。设备会生成简化体；已有三维面 / 网格保持原形状，高度设置仅用于二维轮廓拉伸。</p>
-                <div className="engineering-import-table-scroll"><table className="engineering-import-layer-table"><thead><tr><th>图层 / 图元</th><th>用途</th><th>高度 / 厚度（米）</th><th>基准标高（米）</th></tr></thead><tbody>{layers.map((layer, index) => <tr key={layer.name}><td><strong>{layer.name}</strong><small>{job.inspection?.layers[index]?.entityCount} 个 · {job.inspection?.layers[index]?.types.join(", ")}</small></td><td><Select aria-label={`${layer.name} 用途`} value={layer.role} disabled={submitting} onValueChange={(value) => updateLayer(index, { role: value as EngineeringRole })}><option value="">请选择</option><option value="floor">地坪</option><option value="wall">墙体</option><option value="column">柱子</option><option value="equipment">设备简化体</option><option value="ignore">忽略此层</option></Select></td><td><input aria-label={`${layer.name} 高度或厚度（米）`} type="number" min="0" max="1000" step="any" value={layer.height} disabled={submitting || layer.role === "ignore"} onChange={(event) => updateLayer(index, { height: event.target.value })} placeholder="请填写" /></td><td><input aria-label={`${layer.name} 基准标高（米）`} type="number" min="-10000" max="10000" step="any" value={layer.base} disabled={submitting || layer.role === "ignore"} onChange={(event) => updateLayer(index, { base: event.target.value })} /></td></tr>)}</tbody></table></div>
-              </> : <p>使用 IFC 的原始单位和构件几何生成模型。请确认源文件包含所需构件；转换保留构件节点与材质颜色，开洞按源文件处理。</p>}
+              {job.format === "dxf" ? <EngineeringLayerEditor key={job.id} job={job} jobs={jobs} layers={layers} units={units} disabled={submitting}
+                onChange={(nextLayers, nextUnits) => {
+                  setLayers(nextLayers);
+                  setUnits(nextUnits);
+                  setConfigurationAccepted(false);
+                }} /> : <p>使用 IFC 的原始单位和构件几何生成模型。请确认源文件包含所需构件；转换保留构件节点与材质颜色，开洞按源文件处理。</p>}
               <label className="engineering-import-check"><input type="checkbox" checked={center} disabled={submitting} onChange={(event) => { setCenter(event.target.checked); setConfigurationAccepted(false); }} /><span>将模型整体移到原点附近，保留构件相对位置（建议开启，适合场景放置）</span></label>
               {configurationError ? <p className="engineering-import-hint">{configurationError}</p> : null}
               <label className="engineering-import-check"><input type="checkbox" checked={configurationAccepted} disabled={submitting || !!configurationError} onChange={(event) => setConfigurationAccepted(event.target.checked)} /><span>已确认单位、图层和生成参数，并了解上述转换范围。</span></label>
               <button className="primary-button" disabled={submitting || !!configurationError || !configurationAccepted || !capabilities?.available} onClick={() => void convert()} type="button">{submitting ? "正在提交…" : "开始生成 GLB"}</button>
             </section> : null}
-            {job.status === "completed" ? <div className="engineering-import-success"><strong>GLB 已加入本项目资源库</strong>{job.result ? <><p>实际生成 {job.result.objectCount.toLocaleString("zh-CN")} 个对象 · {job.result.triangleCount.toLocaleString("zh-CN")} 个三角面</p>{job.result.warnings.length > 0 ? <><h4>生成范围说明</h4><ul>{job.result.warnings.map((warning, index) => <li key={index}>{engineeringWarningLabels[warning] ?? "转换结果包含需要复核的内容，请结合源文件检查生成范围。"}</li>)}</ul></> : null}</> : <p>生成统计暂不可用，请保留任务编号并联系管理员检查记录。</p>}<p>可以预览生成结果，并在 3D 编辑器的模型库中使用。请对照源文件核对完整性和尺寸。</p><button className="primary-button" type="button" disabled={!job.resourceId || previewing} onClick={() => void preview()}>{previewing ? "正在读取模型…" : "预览生成的模型"}</button></div> : null}
+            {job.status === "completed" ? <div className="engineering-import-success">
+              <strong>GLB 已加入本项目资源库</strong>
+              {job.result ? <>
+                <p>实际生成 {job.result.objectCount.toLocaleString("zh-CN")} 个对象 · {job.result.triangleCount.toLocaleString("zh-CN")} 个三角面</p>
+                {size && <p>长 × 宽 × 高（X/Z/Y） · {size}</p>}
+                {job.result.warnings.length > 0 && <>
+                  <h4>生成范围说明</h4>
+                  <ul>{job.result.warnings.map((warning, index) =>
+                    <li key={index}>{engineeringWarningLabels[warning] ?? "转换结果包含需要复核的内容，请结合源文件检查生成范围。"}</li>
+                  )}</ul>
+                </>}
+              </> : <p>生成统计暂不可用，请保留任务编号并联系管理员检查记录。</p>}
+              <button className="primary-button" type="button" disabled={!job.resourceId || previewing} onClick={() => void preview()}>
+                {previewing ? "正在读取模型…" : "预览生成的模型"}
+              </button>
+              {job.resourceId && <EngineeringPlacement key={job.id} job={job} projectId={projectId} is3D={projectType === "3d"} onCreated={onCompleted} />}
+            </div> : null}
           </>}
         </main>
       </div>
-      <footer className="scene-background-footer"><div><span>工程文件转换</span><strong>后台任务 · 可返回查看</strong></div><div><button className="secondary-button" type="button" disabled={previewing} onClick={onBack}>返回功能中心</button><button className="secondary-button" type="button" onClick={onClose}>关闭面板</button></div></footer>
+      <footer className="scene-background-footer"><div><span>工程文件转换</span><strong>后台任务 · 可返回查看</strong></div><div><button className="secondary-button" type="button" disabled={previewing} onClick={onBack}>返回功能中心</button><button className="secondary-button" type="button" onClick={onClose}>{timing && uploadStarted === null ? "转到后台" : "关闭面板"}</button></div></footer>
     </section>
   </div>;
 }

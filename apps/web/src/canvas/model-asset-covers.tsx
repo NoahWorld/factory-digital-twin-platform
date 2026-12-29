@@ -110,7 +110,7 @@ async function renderCover({ asset, projectId }: ModelAssetCoverInput, signal: A
       },
     };
     root.render(createElement(Model3DNode, {
-      node, projectId, editable: false, cameraControlsEnabled: false, runtimeControlsEnabled: false,
+      node, projectId, assetPreview: true, editable: false, cameraControlsEnabled: false, runtimeControlsEnabled: false,
       selectedSceneNodePath: null, onSceneNodeSelect: ignoreSelection, selectionStyle: "none",
     }));
     const canvas = await waitForModel(host, signal);

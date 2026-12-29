@@ -3,9 +3,13 @@ export type SceneBackgroundMode = "single-image" | "site-capture";
 // Product release gate: keep the workflow hidden until GPU deployment and real reconstruction acceptance are complete.
 export const SITE_CAPTURE_RELEASED = false;
 
-export type SceneBackgroundQuality = "lightweight" | "balanced" | "detail";
+export type BackgroundInput = {
+  file: File;
+  name: string;
+  widthMeters: number;
+};
 
-export type SceneBackgroundMovement = "fixed" | "limited" | "free";
+export const DEFAULT_BACKGROUND_WIDTH = 10;
 
 export type SceneBackgroundFile = {
   name: string;
@@ -33,6 +37,15 @@ const videoExtensions = new Set(["mp4", "webm"]);
 
 const extensionOf = (filename: string): string =>
   filename.includes(".") ? filename.split(".").at(-1)?.toLowerCase() ?? "" : "";
+
+export function backgroundImageFormat(name: string, bytes: Uint8Array): "png" | "jpeg" | "webp" {
+  const extension = extensionOf(name);
+  const matches = (signature: number[], offset = 0) => signature.every((byte, index) => bytes[offset + index] === byte);
+  if (extension === "png" && matches([0x89, 80, 78, 71, 13, 10, 26, 10])) return "png";
+  if ((extension === "jpeg" || extension === "jpg") && matches([0xff, 0xd8, 0xff])) return "jpeg";
+  if (extension === "webp" && matches([82, 73, 70, 70]) && matches([87, 69, 66, 80], 8)) return "webp";
+  throw new Error("图片格式与文件内容不符，请使用 PNG、JPEG 或 WebP 原图。");
+}
 
 const isImage = (file: SceneBackgroundFile): boolean => imageExtensions.has(extensionOf(file.name));
 const isVideo = (file: SceneBackgroundFile): boolean => videoExtensions.has(extensionOf(file.name));

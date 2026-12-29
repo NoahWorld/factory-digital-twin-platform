@@ -29,6 +29,16 @@
 
 预期生成 12 个对象，居中后模型包围盒为 `[-10, 0, -6]` 到 `[10, 4.2, 6]`（米、Y-up）。墙体包含平面入口缺口，设备使用嵌套图块；该示例展示输入规范和尺寸验收，不代表任意图纸都能自动还原。
 
+## 本机使用
+
+运行独立版已打包的 Web、Java 服务、转换 worker 和本机存储即可，无需外网或 GPU。浏览器仍需能连接这台机器的项目服务。关闭工程面板后，服务端已接收的任务会继续执行。上传未完成时保留标签页。面板打开时仅对排队、解析或转换中的任务定期刷新，重新进入面板会再读取一次列表。
+
+- **先试示例**。直接选用内置车间 DXF 或建筑 IFC 只会准备文件，确认后再上传。本次从按钮创建的车间任务可预填上表参数，用户自己导入的同名文件不套用示例值。建筑样例有 10 个对象，包围盒约 14 × 9 × 3.75 米。
+- **复核图层**。文件声明的已知单位自动填入，与声明冲突会阻止生成。按名称和图元类型推荐图层用途，无法判断的项留给用户选择。可复用本项目已完成 DXF 任务中同名图层的用途、标高与高度。批量设置按用途应用，保护手工改过的值。每页 20 行，支持搜索、仅看未配置或问题图层。配置确认后才会生成模型。
+- **查看结果**。打开联动示意后，浏览器后台线程从已生成的工程 GLB 计算轮廓。平面图、等轴测图和尺寸随选择同步更新，可按 CAD 图层或 IFC 构件类型筛选。为控制内存和交互开销，示意图限工程转换器输出的米制 Y-up 模型、25 MiB 文件、4 MiB JSON、2,500 个构件、15 万三角面、45,000 条轮廓线，每次计算限时 20 秒。超出时显示原因，原模型仍保留。
+- **选用真实设备**。3D 项目可直接将底座加入草稿。DXF 中闭合的矩形设备简化体还可逐项替换成项目可用的静态、未压缩 GLB。同名建议仅在去除通用前缀后唯一匹配时提供。按长边对齐、等比缩放到占位范围内、对齐底面，正反方向需在编辑器复核。保留未选中的简化体，确认后剩余底座另存或复用副本，不覆盖原件。如果全部几何均已替换，仅加入所选设备。
+- **手动保存**。底座作为静态背景，独立设备可交互。加入前检查项目资源、重复导入和现有场景预算，草稿通过当前标签页内存一次性传入，不自动提交。关闭示意图或切换任务会终止相关的本机计算。已经入库的模型独立于场景保存状态。
+
 ## 异步流程与接口
 
 1. `GET /api/v1/engineering-imports/capabilities` 检查转换依赖，返回可用状态、格式及源文件限额。
@@ -96,8 +106,8 @@ worker 默认内存上限 2 GiB、JVM 堆 384 MiB、临时空间 512 MiB；每�
 
 - 后端：`mvn -B clean verify`；Python：`python -m unittest discover -s engineering -p 'test_*.py'`。
 - 前端：`pnpm check`、`pnpm build`、`pnpm test:scene-background`、`pnpm test:api-errors`。
-- 前端参数/浏览器：`pnpm test:engineering`、`pnpm test:engineering:browser`（已安装 Playwright 与 Chrome；可设置 `PLAYWRIGHT_MODULE_PATH`）。
+- 前端参数/浏览器：`pnpm test:engineering`、`pnpm test:engineering:browser`（已安装 Playwright 与 Chrome，可设置 `PLAYWRIGHT_MODULE_PATH`）。默认使用合成底板与设备验证交互。设置 `ENGINEERING_TEST_GLB_PATH` 为真实转换的上述车间 GLB 可验证联动、替换和保存，浏览器测试的任务接口仍使用隔离数据。
 - 真实服务：将后端镜像标记为 `factory-twin-backend:engineering-test` 或设置 `ENGINEERING_TEST_IMAGE`，在平台执行 `pnpm backend:smoke:engineering`。脚本要求镜像已存在，以 `--pull never` 在隔离内网创建临时 PostgreSQL/Valkey/S3/API/worker，不读取既有凭据与数据；验证 IFC/DXF 实际转换、GLB 入库、任务重启恢复、权限边界及损坏文件失败，最后清理自己的容器和网络。测试 GLB 与结果保存于输出的临时目录。
 - 后端 `engineering/make_fixtures.py` 生成原创无客户数据样例，`engineering/fixtures/options.json` 为 CAD 示例参数。自动样例不能代替客户真实复杂 BIM/CAD 的兼容性验收。
 
-历史 Cloudflare Worker 不支持此服务，`apps/backend` 历史快照不参与构建。单图背景的旧 Worker 能力与工程转换是两条独立链路，Java 的单图生成迁移状态仍由 capabilities 如实表达。
+历史 Cloudflare Worker 不支持此服务，`apps/backend` 历史快照不参与构建。单图背景由浏览器在本机生成，通过普通项目模型接口入库。Java 能力接口只表示服务端旧版生成能力。

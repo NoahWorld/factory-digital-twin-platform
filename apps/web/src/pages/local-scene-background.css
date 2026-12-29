@@ -1,0 +1,60 @@
+.scene-background-wizard.is-local-image {
+  width: min(930px, calc(100vw - 24px));
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.is-local-image .scene-background-dropzone {
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 220px;
+  padding: 14px;
+  text-align: center;
+}
+.is-local-image .scene-background-dropzone:focus-within {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 3px;
+}
+.is-local-image .scene-background-dropzone img {
+  width: 100%;
+  height: clamp(140px, 30vh, 320px);
+  object-fit: contain;
+}
+.is-local-image .scene-background-dropzone > strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: .85rem;
+  text-shadow: none;
+}
+.is-local-image .scene-background-dropzone > small { text-shadow: none; }
+.is-local-image .scene-background-form { align-content: center; }
+.is-local-image .scene-background-form p, .local-background-status {
+  margin: 0;
+  color: var(--ui-text-muted);
+  font-size: .78rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.local-background-status { margin: 12px 0; color: var(--ui-accent); }
+
+.scene-background-wizard .scene-background-footer .secondary-button {
+  color: var(--ui-text-strong);
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+}
+.scene-background-wizard .scene-background-footer .secondary-button:hover {
+  background: var(--ui-accent-soft);
+  border-color: var(--ui-accent);
+}
+
+@media (max-width: 580px) {
+  .scene-background-wizard.is-hub .scene-background-body { padding: 12px 14px; }
+  .is-hub .foundation-intro,
+  .is-hub .foundation-art,
+  .is-hub .foundation-tagline,
+  .is-hub .foundation-description { display: none; }
+  .is-hub .foundation-modules { gap: 12px; }
+  .is-hub .foundation-module-top { padding: 12px 14px 0; }
+  .is-hub .foundation-module-content { padding: 6px 14px 14px; }
+  .is-hub .foundation-module-content h3 { font-size: 1.125rem; }
+  .is-hub .foundation-module dl { gap: 5px; margin-top: 8px; padding: 8px 0; }
+  .is-hub .foundation-module dl > div { grid-template-columns: 40px minmax(0, 1fr); }
+  .is-hub .foundation-boundary { margin: 8px 0 10px; }
+}

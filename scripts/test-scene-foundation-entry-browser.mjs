@@ -163,7 +163,9 @@ try {
   await hub().waitFor(); await hashIs(deepLink);
   assert.equal(await nav().getAttribute('aria-current'), 'page');
   assert.equal(await page.locator('.topbar-nav [aria-current="page"]').count(), 1, 'Exactly one navigation link is current');
-  assert.equal(await hub().locator('.foundation-module').count(), 2);
+  assert.deepEqual(await hub().locator('.foundation-module h3').allTextContents(), ['工程底座', '极速背景']);
+  assert.match(await hub().innerText(), /本机生成/);
+  assert.equal(audit.requests.filter(item => item.path.endsWith('/scene-backgrounds')).length, 0);
   assert.doesNotMatch(await hub().innerText(), /写实漫游|GPU/);
   await closeHub();
   assert.equal(await page.locator('.resource-upload-actions').getByRole('button', { name: /^AI 场景底座/ }).count(), 0, 'Old upload-toolbar launcher is removed');

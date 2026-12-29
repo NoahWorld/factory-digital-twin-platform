@@ -1,9 +1,9 @@
 import { useCanDelete } from "../auth/DeletionPermission";
 import { ModelAssetThumbnail } from "../canvas/ModelAssetThumbnail";
 import { Select } from "../components/Select";
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { findBuiltinModel } from "../../../../shared/builtin-models";
-import { ApiRequestError, errorMessage, request } from "../api";
+import { ApiRequestError, UserFacingError, errorMessage, request } from "../api";
 import { useNotifications } from "../components/NotificationProvider";
 import {
   formatFileSize,
@@ -35,22 +35,14 @@ import {
 } from "../canvas/media-assets";
 import { Model3DNode } from "../canvas/Model3DNode";
 import { createCanvasNode, type CanvasNode } from "../canvas/types";
-import {
-  sceneBackgroundsPath,
-  type SceneBackgroundGenerationRequest,
-  type SceneBackgroundGenerationResponse,
-} from "../canvas/scene-backgrounds";
+import { backgroundFromImage, saveLocalBackground } from "./local-scene-background";
 import { SceneBackgroundWizard } from "./SceneBackgroundWizard";
 import { SiteCaptureWizard } from "./SiteCaptureWizard";
 import { EngineeringImportWizard } from "./EngineeringImportWizard";
-import {
-  SITE_CAPTURE_RELEASED,
-  type SceneBackgroundMode,
-  type SceneBackgroundMovement,
-  type SceneBackgroundQuality,
-} from "./scene-background";
+import { SITE_CAPTURE_RELEASED, type BackgroundInput } from "./scene-background";
 
 export type ResourceProject = {
+  projectType?: "2d" | "3d";
   id: string;
   name: string;
   projectRole: "owner" | "editor" | "viewer" | null;
@@ -188,6 +180,7 @@ function ResourcePreviewDialog({
         <div className={`resource-preview-stage is-${item.kind}`}>
           {item.kind === "model" && modelNode ? (
             <Model3DNode
+              assetPreview
               cameraControlsEnabled
               editable={false}
               interactive
@@ -275,15 +268,21 @@ export function ResourcesPage({
   const [engineeringWizardOpen, setEngineeringWizardOpen] = useState(false);
   const [captureWizardOpen, setCaptureWizardOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [generatingImageAssetId, setGeneratingImageAssetId] = useState<string | null>(null);
+  const [backgroundJobs, setBackgroundJobs] = useState<Record<string, string | null>>({});
+  const backgroundProgress = backgroundJobs[selectedProjectId] ?? null;
+  const backgroundBusy = useRef(new Set<string>());
   const [compressingModelAssetId, setCompressingModelAssetId] = useState<string | null>(null);
   const [uploadingKind, setUploadingKind] = useState<ResourceKind | null>(null);
   const [reloadVersion, setReloadVersion] = useState(0);
-  const importedWizardImages = useRef(new WeakMap<File, ImageAsset>());
   const resourceLoadId = useRef(0);
   const foundationEntryHandled = useRef(false);
   const currentProjectId = useRef(selectedProjectId);
-  currentProjectId.current = selectedProjectId;
+  const viewVersion = useRef(0);
+  // A task may complete after the user leaves and returns to the same project or panel.
+  useLayoutEffect(() => {
+    currentProjectId.current = selectedProjectId;
+    viewVersion.current++;
+  }, [selectedProjectId, filter, backgroundWizardOpen, previewItem, deleteItem]);
 
   useEffect(() => {
     if (projects.length === 0) {
@@ -349,20 +348,24 @@ export function ResourcesPage({
     onCloseSceneFoundation?.();
   };
 
-  const refreshAfterMutation = async (message: string, tone: "success" | "warning" = "success") => {
-    const loadId = currentProjectId.current === selectedProjectId ? ++resourceLoadId.current : null;
-    const isCurrentLoad = () => loadId !== null && currentProjectId.current === selectedProjectId && loadId === resourceLoadId.current;
-    if (isCurrentLoad()) setLoading(true);
+  const refreshAfterMutation = async (message?: string, tone: "success" | "warning" = "success") => {
+    if (currentProjectId.current !== selectedProjectId) {
+      if (message) notify[tone](message);
+      return;
+    }
+    // Keep cards mounted while synchronizing mutations and background completions.
+    const loadId = ++resourceLoadId.current;
+    const isCurrentLoad = () => currentProjectId.current === selectedProjectId && loadId === resourceLoadId.current;
     try {
       const resources = await readResourceItems(selectedProjectId);
       if (isCurrentLoad()) {
         setItems(resources);
         setLoadError(null);
       }
-      notify[tone](message);
+      if (message) notify[tone](message);
     } catch (reason) {
       if (isCurrentLoad()) setLoadError(errorMessage(reason));
-      notify.warning(`${message}资源列表刷新失败，请刷新页面查看最新结果。`);
+      notify.warning(`${message ?? ""}资源列表刷新失败，请刷新页面查看最新结果。`);
       notify.error(reason);
     } finally {
       if (isCurrentLoad()) setLoading(false);
@@ -417,10 +420,11 @@ export function ResourcesPage({
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file || !selectedProjectId || !canEdit) return;
+    const startedInView = viewVersion.current;
     setUploadingKind(kind);
     try {
       await uploadAssetFile(kind, file);
-      setFilter(kind);
+      if (startedInView === viewVersion.current) setFilter(kind);
       await refreshAfterMutation(`${kindLabels[kind]}“${file.name}”已上传。`);
     } catch (reason) {
       notify.error(reason);
@@ -429,78 +433,32 @@ export function ResourcesPage({
     }
   };
 
-  const requestSceneBackground = async (
-    sourceImageAssetId: string,
-    input: Omit<SceneBackgroundGenerationRequest, "sourceImageAssetId">,
-  ) => request<SceneBackgroundGenerationResponse>(sceneBackgroundsPath(selectedProjectId), {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ ...input, sourceImageAssetId }),
-  });
-
-  const createSceneBackground = async (input: {
-    files: readonly File[];
-    knownScaleMeters: number | null;
-    mode: SceneBackgroundMode;
-    movement: SceneBackgroundMovement;
-    name: string;
-    quality: SceneBackgroundQuality;
-    onProgress?: (progress: { completed: number; total: number; filename: string }) => void;
-  }) => {
-    if (!selectedProjectId || !canEdit) {
-      throw new Error("当前项目不可编辑，无法创建场景底座。");
+  const createSceneBackground = async (source: BackgroundInput | ImageAsset): Promise<boolean> => {
+    if (backgroundBusy.current.has(selectedProjectId)) return false;
+    if (!selectedProject || projectError || !canEdit) {
+      notify.error(new UserFacingError("当前项目不可编辑，无法创建背景模型。"));
+      return false;
     }
-    if (input.files.length === 0) throw new Error("没有可用的场景底座素材。");
-
-    if (input.mode === "single-image") {
-      const file = input.files[0];
-      setUploadingKind("image");
-      let sourceImage = importedWizardImages.current.get(file) ?? null;
-      try {
-        if (!sourceImage) {
-          sourceImage = await uploadImageFile(file);
-          importedWizardImages.current.set(file, sourceImage);
-        }
-        const response = await requestSceneBackground(sourceImage.id, {
-          knownScaleMeters: input.knownScaleMeters,
-          movement: input.movement === "free" ? "limited" : input.movement,
-          name: input.name,
-          quality: input.quality,
-        });
-        setFilter("model");
-        await refreshAfterMutation(`原图“${file.name}”已入库，并生成背景模型“${response.modelAsset.originalFilename}”。`);
-      } catch (reason) {
-        if (sourceImage) {
-          setReloadVersion((value) => value + 1);
-          notify.warning("原图已入库，但背景模型尚未生成。可保留素材并重试生成。");
-        }
-        throw reason;
-      } finally {
-        setUploadingKind(null);
-      }
-      return;
-    }
-
-    throw new Error("写实漫游必须通过独立任务工作区创建。");
-  };
-
-  const generateFromExistingImage = async (asset: ImageAsset) => {
-    if (!selectedProjectId || !canEdit || generatingImageAssetId) return;
-    const baseName = asset.originalFilename.replace(/\.[^.]+$/u, "").trim();
-    setGeneratingImageAssetId(asset.id);
+    const startedInView = viewVersion.current;
+    backgroundBusy.current.add(selectedProject.id);
+    const stage = (label: string | null) => setBackgroundJobs(jobs => ({
+      ...jobs, [selectedProject.id]: label ? `${selectedProject.name} · ${label}` : null,
+    }));
     try {
-      const response = await requestSceneBackground(asset.id, {
-        knownScaleMeters: null,
-        movement: "fixed",
-        name: `${baseName || "现场"}背景模型`,
-        quality: "balanced",
-      });
-      setFilter("model");
-      await refreshAfterMutation(`已从“${asset.originalFilename}”生成“${response.modelAsset.originalFilename}”。`);
+      stage("正在读取图片");
+      const input = "file" in source ? source : await backgroundFromImage(selectedProject.id, source);
+      const { model, reused } = await saveLocalBackground(selectedProject.id, input, stage);
+      await refreshAfterMutation(reused
+        ? `已复用“${selectedProject.name}”中相同的背景模型“${model.originalFilename}”。`
+        : `“${model.originalFilename}”已保存到“${selectedProject.name}”的 3D 模型库。`);
+      if (startedInView === viewVersion.current) setFilter("model");
+      return true;
     } catch (reason) {
       notify.error(reason);
+      return false;
     } finally {
-      setGeneratingImageAssetId(null);
+      backgroundBusy.current.delete(selectedProject.id);
+      stage(null);
     }
   };
 
@@ -626,6 +584,7 @@ export function ResourcesPage({
             </div>
           </div>
 
+          {backgroundProgress && !backgroundWizardOpen && <p role="status" className="local-background-status">{backgroundProgress}，请保持本页打开。</p>}
           {!canEdit ? <p className="resource-readonly-note">当前项目为只读权限，可以浏览和预览资源，但不能上传或删除。</p> : null}
           {loadError ? <section className="state-card error-state"><h2>资源加载失败</h2><p>{loadError}</p></section> : null}
           {loading ? <section className="state-card"><p className="eyebrow">Loading</p><h2>正在加载资源…</h2></section> : null}
@@ -674,11 +633,11 @@ export function ResourcesPage({
                         {item.kind === "image" && canEdit ? (
                           <button
                             className="secondary-button"
-                            disabled={generatingImageAssetId !== null}
-                            onClick={() => void generateFromExistingImage(item.asset)}
+                            disabled={backgroundProgress !== null || Boolean(projectError)}
+                            onClick={() => void createSceneBackground(item.asset)}
                             type="button"
                           >
-                            {generatingImageAssetId === item.asset.id ? "生成中…" : "生成背景"}
+                            生成背景
                           </button>
                         ) : null}
                         <button
@@ -705,16 +664,19 @@ export function ResourcesPage({
       {selectedProject && canEdit ? <EngineeringImportWizard
         key={`engineering-${selectedProject.id}`}
         open={engineeringWizardOpen}
+        projectType={selectedProject.projectType}
         projectId={selectedProject.id}
         projectName={selectedProject.name}
         onClose={closeSceneFoundation}
         onBack={() => { setEngineeringWizardOpen(false); setBackgroundWizardOpen(true); }}
-        onCompleted={() => { setFilter("model"); setReloadVersion((value) => value + 1); }}
+        onCompleted={() => void refreshAfterMutation()}
         onPreview={(asset) => { closeSceneFoundation(); setPreviewItem({ kind: "model", asset }); }}
       /> : null}
       {SITE_CAPTURE_RELEASED && selectedProject && canEdit ? <SiteCaptureWizard key={`capture-${selectedProject.id}`} open={captureWizardOpen} projectId={selectedProject.id} projectName={selectedProject.name} onClose={closeSceneFoundation} onBack={() => { setCaptureWizardOpen(false); setBackgroundWizardOpen(true); }} /> : null}
       {backgroundWizardOpen && selectedProject && canEdit ? (
         <SceneBackgroundWizard
+          key={selectedProject.id}
+          progress={backgroundProgress}
           onClose={closeSceneFoundation}
           onCreate={createSceneBackground}
           onCapture={() => { setBackgroundWizardOpen(false); setCaptureWizardOpen(true); }}

@@ -1,0 +1,38 @@
+.engineering-layers {
+  min-width: 0;
+  container-type: inline-size;
+}
+.layer-controls, .layer-batch-fields {
+  display: grid;
+  grid-template-columns: minmax(130px, 1fr) minmax(0, 1.6fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+.layer-controls label, .layer-batch-fields label { min-width: 0; display: grid; gap: 5px; font-weight: 600; }
+.layer-controls .ui-select-trigger, .layer-batch-fields .ui-select-trigger { font-weight: 400; }
+.layer-batch { margin: 12px 0; border-block: 1px solid var(--ui-border); }
+.layer-batch summary { cursor: pointer; padding: 10px 0; font-weight: 600; color: var(--ui-accent); }
+.layer-batch-fields { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+.layer-batch .engineering-import-check { margin: 10px 0; align-items: center; color: var(--ui-text-muted); }
+.layer-batch .engineering-import-check input { margin: 0; }
+.layer-filters, .layer-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.layer-filters { margin-bottom: 10px; }
+.layer-filters input { flex: 1 1 130px; }
+.layer-filters [aria-pressed="true"] { color: var(--ui-accent); background: var(--ui-accent-soft); border-color: var(--ui-accent); }
+.layer-pagination { margin-top: 10px; justify-content: center; }
+.engineering-layers .engineering-import-table-scroll { max-height: min(460px, 56vh); }
+.engineering-layers .engineering-import-layer-table { min-width: 0; table-layout: fixed; }
+.engineering-layers th:first-child { width: 31%; }
+.engineering-layers th { position: sticky; top: 0; z-index: 1; }
+.engineering-layers .engineering-import-layer-table .layer-suggestion { color: var(--ui-accent); }
+.engineering-layers .has-issue { background: var(--ui-danger-soft); }
+.engineering-layers .has-issue span:not(.ui-select-value) { color: var(--ui-danger); margin-left: 6px; font-size: 0.7rem; }
+@container (max-width: 590px) {
+  .layer-controls, .layer-batch-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .layer-batch-fields label:first-child, .layer-controls button.secondary-button, .layer-batch-fields button.secondary-button { grid-column: 1 / -1; }
+  .engineering-layers .engineering-import-layer-table thead { display: none; }
+  .engineering-layers .engineering-import-layer-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px 4px; border-top: 1px solid var(--ui-border); }
+  .engineering-layers .engineering-import-layer-table tr td { min-width: 0; max-width: none; padding: 0; border: none; }
+  .engineering-layers .engineering-import-layer-table td[data-field]::before { content: attr(data-field); display: block; font-size: 0.73rem; margin-bottom: 4px; }
+  .engineering-layers .engineering-import-layer-table td input { min-width: 0 !important; }
+}
