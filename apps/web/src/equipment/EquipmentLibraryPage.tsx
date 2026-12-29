@@ -138,8 +138,8 @@ export default function EquipmentLibraryPage({mode,projects,admin}:Props) {
         <p>{product?"定义设备型号及数据属性，在不同项目复用三维模型和详情面板。":"绘制设备详情，将组件绑定到产品指标，同一面板可用于多台设备。"}</p>
       </div>
       <div className="el-actions">
-        {!product && <button className="secondary-button" onClick={()=>setShowPanels(true)}>SMT 面板库</button>}
-        {showPanels && <PanelLibrary onClose={()=>setShowPanels(false)}/>}
+        {product && <button className="secondary-button" onClick={()=>setShowPanels(true)}>＋ 新增 SMT 面板</button>}
+        {showPanels && <PanelLibrary onClose={()=>setShowPanels(false)} onSaved={()=>{setShowPanels(false);notify.success("已保存，可在 SMT 面板库查看。");}}/>}
         <a className="secondary-button" href="#/offline" target="_blank" rel="noreferrer">离线运行 ↗</a>
         <input type="file" hidden accept=".json" ref={file} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void upload(f);}}/>
         {library.canManage && <button className="secondary-button" disabled={dirty || busy} onClick={()=>file.current?.click()}>离线导入</button>}

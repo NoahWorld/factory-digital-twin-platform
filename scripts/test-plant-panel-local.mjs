@@ -30,23 +30,29 @@ try{
  await call(rp+'/'+run.id+'/save',{})
  }
  const btn=(name)=>page.getByRole('button',{name,exact:true});
- async function pick(name){await page.getByRole('combobox',{name,exact:true}).click();await page.locator('[role=option]:not([aria-disabled=true])').last().click()}
  const {project}=await call('projects',{name:'Panel acceptance '+Date.now(),projectType:'2d'});
  const canvas=url+'/#/projects/'+project.id+'/canvas';
+ await page.goto(url+'/#/products');
+ await btn('＋ 新增 SMT 面板').click();
+ const name='多图表验收 '+Date.now();
+ await page.getByPlaceholder('如 灌装线出库监控').fill(name);
+ await page.getByRole('combobox',{name:'SMT 产线'}).click();
+ await page.getByRole('option',{name:proj.name,exact:true}).click();
+ await page.getByRole('combobox',{name:'仿真记录'}).click();
+ await page.getByRole('option').filter({hasText:run.id.slice(-6)}).click();
+ await page.locator('[data-chart=line]').waitFor();
+ for(const label of ['柱状图','数字指标','状态占比','利用率'])await btn('＋ '+label).click();
+ await btn('保存面板').click();
+ await page.getByRole('dialog',{name:'新增 SMT 面板'}).waitFor({state:'hidden'});
+ await page.goto(url+'/#/plant-panels');
+ await page.locator('[data-chart=utilization]').waitFor();
  await page.goto(canvas);
  await page.getByLabel('搜索组件').fill('面板');
  await page.locator('.palette-plant-panel').dragTo(page.locator('.canvas-surface').first(),{targetPosition:{x:100,y:70}});
- await btn('＋ 新建 SMT 面板').click();
- await page.getByPlaceholder('如 灌装线出库监控').fill('灌装产线');
- await pick('SMT 产线');
- await page.waitForResponse(r=>r.url().includes('/runs') && r.request().method()==='GET',{timeout:1500}).catch(()=>{});
- await pick('仿真记录');
- await page.locator('.pp-trend').waitFor();
- await page.waitForTimeout(900);
- await btn('保存并使用').click();
- await btn('加入折线图').click();
- await page.locator('.pp-trend').waitFor();
+ await page.getByRole('combobox',{name:'选择 SMT 面板'}).click();
+ await page.getByRole('option').filter({hasText:name}).click();
  await btn('加入实体播放').click();
+ for(const label of ['折线图','柱状图','数字指标','状态占比','利用率'])await page.getByRole('button',{name:new RegExp('^加入'+label)}).click();
  await page.locator('.spp-preview').waitFor();
 
  const save=async()=>{const done=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url().includes('/canvas'));await btn('保存画布').click();assert((await done).ok());await wait(250)};
@@ -58,13 +64,15 @@ try{
  await btn('播放').click();await wait(450);await btn('暂停').click();
  assert(+await slider.inputValue()>0);
  await slider.press('End');await wait(200);
- assert.equal(await page.locator('.pp-trend output').innerText(),'60');
+ assert.equal(await page.locator('[data-chart=line] output').innerText(),'60');
+ assert.equal(await page.locator('[data-chart=bar] rect').count(),12);
+ assert.match(await page.locator('[data-chart=utilization] .pp-ring').innerText(),/%/);
  await slider.press('Home');await wait(200);
- assert.equal(await page.locator('.pp-trend output').innerText(),'0');
+ assert.equal(await page.locator('[data-chart=line] output').innerText(),'0');
  await slider.press('End');await wait(500);console.log('TIME OK');
  await page.goto(canvas);
  await page.locator('.spp-preview').waitFor();
- const child=page.locator('.canvas-node').filter({has:page.locator('.pp-trend')});
+ const child=page.locator('.canvas-node').filter({has:page.locator('[data-chart=line]')});
  const original=await child.boundingBox();
  const animation=page.locator('.canvas-node').filter({has:page.locator('.spp-preview')});
  const start=await animation.boundingBox();
@@ -74,8 +82,8 @@ try{
  assert.deepEqual(await animation.boundingBox(),start);
  await page.locator('.canvas-node').filter({has:page.locator('.spp-preview')}).click();
  await btn('删除组件').click();await save();
- await page.reload();await page.locator('.pp-trend').waitFor();
- assert.equal(await page.locator('.spp-preview').count(),0);await page.goto(canvas.replace('/canvas','/preview'));await slider.waitFor();await slider.press('End');await wait(220);assert.equal(await page.locator('.pp-trend output').innerText(),'60');console.log('CHART ONLY OK');await page.goto(canvas);await page.locator('.pp-clock').waitFor();
+ await page.reload();await page.locator('[data-chart=line]').waitFor();
+ assert.equal(await page.locator('.spp-preview').count(),0);await page.goto(canvas.replace('/canvas','/preview'));await slider.waitFor();await slider.press('End');await wait(220);assert.equal(await page.locator('[data-chart=line] output').innerText(),'60');console.log('CHART ONLY OK');await page.goto(canvas);await page.locator('.pp-clock').waitFor();
  await page.locator('.canvas-node').filter({has:page.locator('.pp-clock')}).click();
  page.once('dialog',d=>d.accept());
  await btn('删除组件').click();await save();

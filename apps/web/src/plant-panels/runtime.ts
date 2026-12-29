@@ -3,9 +3,13 @@ import { projectPath, runSummary, type PlantProject, type Run } from "../plant-l
 import { indexChannels } from "../plant-lines/dynamics";
 
 export const endpoint = "/api/v1/plant-panels";
+export const chartTypes={line:"折线图",bar:"柱状图",number:"数字指标",states:"状态占比",utilization:"利用率"} as const;
+export type ChartType=keyof typeof chartTypes;
+export type Chart={type:ChartType;title:string;metricId:string;metricKind:string};
+export function needsState(type:ChartType){return type==="states"||type==="utilization";}
 export type Panel = {
   id:string; name:string; source:string; projectId:string; version:number; runId:string;
-  frameId:string; animation:boolean; metricId:string; metricKind:string;
+  frameId:string; animation:boolean; charts:Chart[];
 };
 export type Library = { panels:Panel[] };
 export const noPoll = () => false;

@@ -31,6 +31,7 @@ import { BUSINESS_API_EXAMPLE_ID } from "./twin/business-api-example";
 import { populateBusinessApiExample, prepareBusinessApiExample } from "./twin/create-business-example";
 
 const BehaviorPage = lazy(() => import("./behavior/BehaviorPage"));
+const PlantPanelPage = lazy(() => import("./plant-panels/PlantPanelPage"));
 const EquipmentLibraryPage = lazy(() => import("./equipment/EquipmentLibraryPage"));
 const ProjectCoverQueue = lazy(() => import("./covers/ProjectCoverQueue"));
 
@@ -754,7 +755,7 @@ function AccessDenied({ module }: { module: string }) {
 
 type WorkspaceRoute =
   | { kind: "behavior" }
-  | { kind: "products" | "panels" }
+  | { kind: "products" | "panels" | "plant-panels" }
   | { kind: "projects"; projectType?: ProjectType }
   | { kind: "templates" }
   | { kind: "plant-lines"; params: PlantRoute }
@@ -769,6 +770,7 @@ type WorkspaceRoute =
 const currentWorkspaceRoute = (): WorkspaceRoute => {
   if (window.location.hash === "#/behavior") return { kind: "behavior" };
   if (window.location.hash === "#/products") return { kind: "products" };
+  if (window.location.hash === "#/plant-panels") return { kind: "plant-panels" };
   if (window.location.hash === "#/panels") return { kind: "panels" };
   const plant = readPlantRoute(window.location.hash);
   if (plant) return { kind: "plant-lines", params: plant };
@@ -1102,6 +1104,7 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
             {user.modules.length > 0 && <>
               <a aria-current={route.kind === "products" ? "page" : undefined} href="#/products">产品管理</a>
               <a aria-current={route.kind === "panels" ? "page" : undefined} href="#/panels">面板库</a>
+              {user.modules.includes("3d") && <a aria-current={route.kind === "plant-panels" ? "page" : undefined} href="#/plant-panels">SMT 面板库</a>}
             </>}
             {user.modules.includes("3d") && <a href="#/behavior">行为树</a>}
             {user.modules.includes("3d") ? <a aria-current={route.kind === "plant-lines" ? "page" : undefined} href="#/plant-lines">SMT 产线</a> : null}
@@ -1141,6 +1144,12 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
             />
           </Suspense>
         ) : <AccessDenied module="SMT 产线" />
+      ) : route.kind === "plant-panels" ? (
+        user.modules.includes("3d") ? (
+          <Suspense fallback={<div className="workspace-content">正在打开 SMT 面板库…</div>}>
+            <PlantPanelPage />
+          </Suspense>
+        ) : <AccessDenied module="SMT 面板库" />
       ) : route.kind === "products" || route.kind === "panels" ? (
         user.modules.length > 0 ? (
           <Suspense fallback={<div className="workspace-content">正在打开设备库…</div>}>

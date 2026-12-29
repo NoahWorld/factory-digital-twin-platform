@@ -459,10 +459,10 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
     markNodeDirty(node.id);
   }, [document, markNodeDirty, selectCanvasNode]);
 
-  function addPanelChild(part:string) {
+  function addPanelChild(part:string,chartIndex=0) {
     if(!document || !selectedNode || !editable || selectedNode.props.part!=="clock") return;
     const node=createCanvasNode("plant-panel",0,0,1+Math.max(0,...document.nodes.map(n=>n.zIndex)));
-    node.props={part,ownerId:selectedNode.id,panelId:""};
+    node.props={part,ownerId:selectedNode.id,panelId:"",...(part==="trend"&&chartIndex?{chartIndex}:{})};
     node.width=Math.min(560,document.width);
     node.height=Math.min(part==="animation"?330:250,document.height);
     const pairWidth=node.width*2+16;
@@ -472,6 +472,15 @@ export function CanvasPage({ initialAssetId, initialTemplateId, mode, projectId,
     const below=selectedNode.y+selectedNode.height+16;
     const top=below+330<=document.height?below:Math.max(0,selectedNode.y-346);
     node.y=Math.min(document.height-node.height,top+(!sideBySide && part==="trend"?346:0));
+    const occupied=(x:number,y:number)=>document.nodes.some(n=>n.type==="plant-panel" &&
+      x<n.x+n.width && x+node.width>n.x && y<n.y+n.height && y+node.height>n.y);
+    if(occupied(node.x,node.y)){
+      placement: for(let y=0;y+node.height<=document.height;y+=32){
+        for(let x=0;x+node.width<=document.width;x+=32){
+          if(!occupied(x,y)){node.x=x;node.y=y;break placement;}
+        }
+      }
+    }
     setDocument({...document,nodes:[...document.nodes,node]});
     markNodeDirty(node.id);
   }

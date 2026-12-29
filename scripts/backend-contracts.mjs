@@ -192,6 +192,7 @@ try{
  field('ShapeProps','borderWidth',{minimum:0,maximum:20});
  field('ShapeProps','borderRadius',{minimum:0,maximum:200});
  for(const name of ['ShapeProps','DecorationProps']) field(name,'opacity',{minimum:0.05,maximum:1});
+ field('PlantPanelProps','chartIndex',{type:'integer',minimum:0,maximum:23});
  for (const key of ['panelId','ownerId']) field('PlantPanelProps',key,{maxLength:80,pattern:'^[a-zA-Z0-9_-]*$'});
  field('DashboardEmbedProps','title',{minLength:1,maxLength:64,pattern:'^(?!['+iotWhitespace+'])[^\\u0000-\\u001f\\u007f-\\u009f]*[^'+iotWhitespace+'\\u0000-\\u001f\\u007f-\\u009f](?![\\s\\S])'});
  field('DashboardEmbedProps','target',{maxLength:2048,pattern:printable});
