@@ -196,6 +196,8 @@ try{
  for (const key of chartColors) field('PlantChartStyle',key,{pattern:chartHex,maxLength:7});
  for (const [key,[minimum,maximum]] of Object.entries(chartRanges)) field('PlantChartStyle',key,{type:'integer',minimum,maximum});
  field('PlantChartStyle','unit',{maxLength:12,pattern:printable});
+ const {viewLimits}=require(join(temp,'shared/plant-playback.js'));
+ for (const [key,[minimum,maximum]] of Object.entries(viewLimits)) field('PlantModelView',key,{type:'integer',minimum,maximum});
  field('PlantPanelProps','chartTitle',{maxLength:64,pattern:printable});
  field('PlantPanelProps','chartIndex',{type:'integer',minimum:0,maximum:23});
  for (const key of ['panelId','ownerId']) field('PlantPanelProps',key,{maxLength:80,pattern:'^[a-zA-Z0-9_-]*$'});

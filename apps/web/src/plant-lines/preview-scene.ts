@@ -1,3 +1,6 @@
+import { createPlantAppearance } from "./appearance";
+import { viewLimits, type PlantModelView } from "../../../../shared/plant-playback";
+import { createContactPass } from "./contact-pass";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -20,9 +23,12 @@ export type PreviewTheme = {
 };
 
 export type PreviewControls = {
+  setModelView: (view?: PlantModelView) => void;
+  transparent?: (enabled:boolean)=>void;
   setTheme?: (theme?: PreviewTheme) => void;
   playback: (pose?: ReplayPose, readings?: SceneReadings) => void;
   reset: () => void;
+  enhance?: (enabled:boolean)=>void;
   ground?: (visible: boolean) => void;
   select: (item?: Device, zoom?: boolean) => void;
   dispose: () => void;
@@ -30,6 +36,8 @@ export type PreviewControls = {
 
 export type PreviewProps = {
   frame: Frame;
+  panelCamera?: boolean;
+  onViewChange?: (view: PlantModelView) => void;
   projectId: string;
   path: string;
   selected?: Device;
@@ -138,6 +146,16 @@ function studio(scene: T.Scene, renderer: T.WebGLRenderer, bounds: T.Box3, span:
   showGround(layout.enabled);
   return {
     showGround,
+    backdrop(visible:boolean) {
+      grid.visible = shadow.visible = visible;
+      plate.visible = visible && plateEnabled.value;
+    },
+    enhance(enabled:boolean) {
+      scene.environmentIntensity = enabled ? .72 : .54;
+      sun.intensity = enabled ? 2.45 : 2.3;
+      rim.intensity = enabled ? 1.95 : 1.45;
+      shadow.material.opacity = enabled ? .55 : .42;
+    },
     setGridColor(theme?: PreviewTheme) { grid.material.color.set(theme?.accentColor ?? 0x6daed7); },
     dispose() {
       sun.shadow.dispose();
@@ -147,12 +165,20 @@ function studio(scene: T.Scene, renderer: T.WebGLRenderer, bounds: T.Box3, span:
   };
 }
 
+function sameView(a?: PlantModelView, b?: PlantModelView) {
+  return (a?.zoom ?? 100) === (b?.zoom ?? 100)
+    && (a?.offsetX ?? 0) === (b?.offsetX ?? 0) && (a?.offsetY ?? 0) === (b?.offsetY ?? 0)
+    && a?.azimuth === b?.azimuth && a?.elevation === b?.elevation;
+}
+
 export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
-  { projectId, path, frame, onSelect }: PreviewProps, ready: (ground: ReturnType<typeof groundLayout>) => void,
+  { projectId, path, frame, onSelect, panelCamera, onViewChange }: PreviewProps, ready: (ground: ReturnType<typeof groundLayout>) => void,
   fail: (error: unknown) => void, note: (text: string) => void): PreviewControls {
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
   const canvas = renderer.domElement;
-  canvas.setAttribute("aria-label", "产线模型，滚轮缩放，点击设备查看参数");
+  canvas.setAttribute("aria-label", onViewChange
+    ? "产线模型，左键移动组件，Alt + 左键旋转，右键平移，滚轮缩放"
+    : "产线模型，滚轮缩放，点击设备查看参数");
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = .91;
@@ -160,6 +186,8 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(30, 1);
   const orbit = new OrbitControls(camera, canvas);
+  // Dashboard panning should track the pointer and stop when it stops.
+  orbit.enableDamping = false;
   orbit.maxPolarAngle = Math.PI * .495;
   const bounds = new T.Box3();
   const selection = new T.Box3();
@@ -173,6 +201,9 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
   const byId = new Map(frame.objects.map(o => [o.id, o]));
   const boxes = new Map<string, T.Box3>();
   const nodes = new Map<string, T.Object3D[]>();
+  let enhanced=false, batchable=false;
+  let appearance:ReturnType<typeof createPlantAppearance> | undefined;
+  let contacts:ReturnType<typeof createContactPass>;
   let batches: ReturnType<typeof batchStaticParts>;
   let graphics: ReturnType<typeof addDynamicGraphics> | undefined;
   let readings: SceneReadings | undefined;
@@ -185,7 +216,18 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
   let anchor: T.Vector3 | undefined;
   let framing: T.Box3 | undefined;
   const point = new T.Vector3();
+  const autoHeading = new T.Vector3();
   const heading = new T.Vector3();
+  let modelView: PlantModelView | undefined;
+  let fitDistance = 0;
+  const orbitCenter = new T.Vector3();
+  const pan = new T.Vector3();
+  const inverseRotation = new T.Quaternion();
+  let savedView: PlantModelView | undefined;
+  let viewDirty = false;
+  // React may commit a previous pointer frame after the next camera update.
+  // Never feed a rounded snapshot back into a still-moving orbit.
+  const pendingViews = new WeakSet<PlantModelView>();
   let width = 0, height = 0;
 
   function deviceOf(mesh: T.Object3D) {
@@ -207,7 +249,8 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
     camera.near = orbit.getDistance() * .01;
     camera.updateProjectionMatrix();
     graphics?.faceCamera(readings);
-    try { renderer.render(scene, camera); } catch (error) { fail(error); return; }
+    try { if (contacts) contacts.render(scene,camera); else renderer.render(scene, camera); } catch (error) { fail(error); return; }
+    publishView();
     // Optional local benchmark. Rendering is on demand, so browser rAF alone
     // cannot tell whether a loaded scene actually submitted any draws.
     if (document.documentElement.hasAttribute("data-plant-measure")) {
@@ -228,12 +271,75 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
     }
   }
 
+  // Shift the projection, not the GLB. Dynamic equipment, workpieces and
+  // picking retain the same world coordinates and the same orbit center.
+  function applyProjection() {
+    const { offsetX = 0, offsetY = 0, zoom = 100 } = modelView ?? {};
+    camera.zoom = zoom / 100;
+    if (panelCamera) orbit.panSpeed = orbit.rotateSpeed / camera.zoom;
+    if (offsetX || offsetY) {
+      camera.setViewOffset(width, height, -width * offsetX / 100, -height * offsetY / 100, width, height);
+    } else if (camera.view?.enabled) camera.clearViewOffset();
+  }
+
+  // Convert OrbitControls' pan and dolly into the canvas's screen percentages.
+  // Retain sub-pixel motion in the renderer. Only the saved fields are rounded.
+  function captureView() {
+    const distance = orbit.getDistance();
+    const spanY = 2 * distance * Math.tan(T.MathUtils.degToRad(camera.fov / 2)) / camera.zoom;
+    pan.subVectors(orbit.target, orbitCenter).applyQuaternion(inverseRotation.copy(camera.quaternion).invert());
+    const offsetX = T.MathUtils.clamp((modelView?.offsetX ?? 0) - 100 * pan.x / (spanY * camera.aspect), ...viewLimits.offsetX);
+    const offsetY = T.MathUtils.clamp((modelView?.offsetY ?? 0) + 100 * pan.y / spanY, ...viewLimits.offsetY);
+    const zoom = T.MathUtils.clamp(camera.zoom * 100 * fitDistance / distance, ...viewLimits.zoom);
+    heading.subVectors(camera.position, orbit.target).normalize();
+    orbit.target.copy(orbitCenter);
+    camera.position.copy(orbitCenter).addScaledVector(heading, fitDistance);
+    modelView = { ...modelView, offsetX, offsetY, zoom };
+    applyProjection();
+    viewDirty = true;
+  }
+
+  // Keep document updates out of the pointer-move path, flushing the last
+  // snapshot on release even if the browser hasn't drawn that frame yet.
+  function publishView() {
+    if (!viewDirty || !onViewChange) return;
+    viewDirty = false;
+    const { offsetX = 0, offsetY = 0, zoom = 100 } = modelView ?? {};
+    const next: PlantModelView = {};
+    if (Math.round(offsetX)) next.offsetX = Math.round(offsetX);
+    if (Math.round(offsetY)) next.offsetY = Math.round(offsetY);
+    if (Math.round(zoom) !== 100) next.zoom = Math.round(zoom);
+    const yaw = Math.round(T.MathUtils.radToDeg(orbit.getAzimuthalAngle()));
+    const pitch = Math.round(90 - T.MathUtils.radToDeg(orbit.getPolarAngle()));
+    if (savedView?.azimuth !== undefined || yaw !== Math.round(T.MathUtils.radToDeg(Math.atan2(autoHeading.x, autoHeading.z)))) {
+      next.azimuth = yaw;
+    }
+    if (savedView?.elevation !== undefined || pitch !== Math.round(T.MathUtils.radToDeg(Math.asin(autoHeading.y)))) {
+      next.elevation = pitch;
+    }
+    if (!sameView(next, savedView)) {
+      savedView = next;
+      pendingViews.add(next);
+      onViewChange(next);
+    }
+  }
+
+  function applyHeading() {
+    heading.copy(autoHeading);
+    if (modelView?.azimuth === undefined && modelView?.elevation === undefined) return;
+    const direction = new T.Spherical().setFromVector3(autoHeading);
+    if (modelView.azimuth !== undefined) direction.theta = T.MathUtils.degToRad(modelView.azimuth);
+    if (modelView.elevation !== undefined) direction.phi = T.MathUtils.degToRad(90 - modelView.elevation);
+    heading.setFromSpherical(direction.makeSafe());
+  }
+
   function frameBox(box: T.Box3) {
     if (!width || !height || box.isEmpty()) return;
     framing = box;
     const center = box.getCenter(new T.Vector3());
     const extent = box.getSize(new T.Vector3());
-    camera.position.copy(center).add(heading);
+    // Use one reference distance at all angles, as in the normal 3D viewer.
+    camera.position.copy(center).add(panelCamera && box === bounds ? autoHeading : heading);
     camera.lookAt(center);
     const projection = camera.quaternion.clone().invert();
     const slope = Math.tan(T.MathUtils.degToRad(camera.fov / 2));
@@ -243,10 +349,12 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
       const corner = new T.Vector3(x, y, z).multiply(extent).multiplyScalar(.5).applyQuaternion(projection);
       distance = Math.max(distance, corner.z + Math.max(Math.abs(corner.y), Math.abs(corner.x) / camera.aspect) / slope);
     }
+    fitDistance = distance * 1.14;
+    orbitCenter.copy(center);
     orbit.target.copy(center);
     orbit.maxDistance = Math.max(span * 6, distance * 3);
     camera.far = orbit.maxDistance * 3;
-    camera.position.copy(center).addScaledVector(heading, distance * 1.14);
+    camera.position.copy(center).addScaledVector(heading, fitDistance);
     orbit.update();
     draw();
   }
@@ -256,26 +364,43 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
     height = host.clientHeight;
     if (!width || !height) return;
     camera.aspect = width / height;
+    applyProjection();
     // Supersample thin geometry even on 1x displays. Bound both total
     // pixels and the longest edge of the multisampled drawing buffer.
     const ratio = Math.min(2, Math.sqrt(5_000_000 / (width * height)),
       renderer.capabilities.maxTextureSize / Math.max(width, height));
     renderer.setDrawingBufferSize(width, height, ratio);
-    if (framing) frameBox(framing);
+    if (onViewChange && model) frameBox(bounds);
+    else if (framing) frameBox(framing);
     else draw();
   }
   const observer = new ResizeObserver(resize);
   observer.observe(host);
-  const manual = () => { framing = undefined; };
-  orbit.addEventListener("change", draw);
+  const manual = () => {
+    framing = undefined;
+    if (panelCamera) {
+      const scale = canvas.clientHeight / Math.max(1, canvas.getBoundingClientRect().height);
+      orbit.rotateSpeed = scale;
+      orbit.panSpeed = scale / camera.zoom;
+      draw();
+    }
+  };
+  const orbitChanged = () => {
+    // Recenter inside the change event, before OrbitControls caches its last
+    // position. Equal successive mouse deltas must each generate a frame.
+    if (onViewChange && !framing && fitDistance && width && height) captureView();
+    draw();
+  };
+  orbit.addEventListener("change", orbitChanged);
   orbit.addEventListener("start", manual);
+  orbit.addEventListener("end", publishView);
 
   const ray = new T.Raycaster();
   ray.firstHitOnly = true;
   const start = new T.Vector2();
   canvas.onpointerdown = event => { start.set(event.clientX, event.clientY); };
   canvas.onpointerup = event => {
-    if (!model || event.button !== 0 || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
+    if (onViewChange || !model || event.button !== 0 || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
     const rect = canvas.getBoundingClientRect();
     ray.setFromCamera(new T.Vector2(2 * (event.clientX - rect.left) / rect.width - 1,
       1 - 2 * (event.clientY - rect.top) / rect.height), camera);
@@ -303,9 +428,11 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
     const size = bounds.getSize(new T.Vector3());
     span = Math.max(.01, size.length());
     const elevation = .52 + Math.min(size.x, size.z) / span * .64;
-    heading.set(-.31, elevation, 1);
-    if (size.z > size.x) heading.set(-1, elevation, -.31);
-    heading.normalize();
+    autoHeading.set(-.31, elevation, 1);
+    if (size.z > size.x) autoHeading.set(-1, elevation, -.31);
+    autoHeading.normalize();
+    // The saved view can arrive before the GLB supplies its default orientation.
+    applyHeading();
     orbit.minDistance = span * .008;
     const finished = new Set<T.Material>();
     model.traverse(node => {
@@ -330,7 +457,8 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
       boxes.set(device.id, box);
     });
     const layout = groundLayout(model.userData.plantGround, bounds.min, bounds.max);
-    if (!gltf.animations.length) batches = batchStaticParts(scene, model, ray);
+    batchable=!gltf.animations.length;
+    if (batchable) batches = batchStaticParts(scene, model, ray);
     lighting = studio(scene, renderer, bounds, span, layout);
     framing = bounds;
     resize();
@@ -354,6 +482,19 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
   }
 
   return {
+    setModelView(view) {
+      if (view && pendingViews.delete(view)) return;
+      if (sameView(savedView, view)) return;
+      savedView = view;
+      modelView = view;
+      if (!model) return;
+      applyHeading();
+      framing = bounds;
+      if (width && height) {
+        applyProjection();
+        frameBox(bounds);
+      }
+    },
     playback(pose, next) {
       if (!model || (!pose && !carriers && !next && !graphics)) return;
       if (readings !== next) {
@@ -373,8 +514,23 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
       if (raf) cancelAnimationFrame(raf);
       paint();
     },
+    enhance(enabled) {
+      if (!model || !lighting || enhanced===enabled) return;
+      appearance ??= createPlantAppearance(model,deviceOf);
+      batches?.dispose();
+      appearance.apply(enabled);
+      if(batchable)batches=batchStaticParts(scene,model,ray);
+      lighting.enhance(enabled);
+      renderer.toneMappingExposure=enabled ? .83 : .91;
+      enhanced=enabled;
+      contacts?.dispose();
+      contacts=enabled?createContactPass(renderer):undefined;
+      renderer.shadowMap.needsUpdate=true;
+      draw();
+    },
     reset: () => frameBox(bounds),
     setTheme(theme) { lighting?.setGridColor(theme); draw(); },
+    transparent(enabled) { lighting?.backdrop(!enabled); draw(); },
     ground(visible) { lighting?.showGround(visible); draw(); },
     select(item, zoom = false) {
       note("");
@@ -400,11 +556,14 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
       cancelAnimationFrame(raf);
       observer.disconnect();
       canvas.removeEventListener("webglcontextlost", contextLost);
-      orbit.removeEventListener("change", draw);
+      orbit.removeEventListener("change", orbitChanged);
       orbit.removeEventListener("start", manual);
+      orbit.removeEventListener("end", publishView);
       orbit.dispose();
       graphics?.dispose();
       batches?.dispose();
+      contacts?.dispose();
+      appearance?.dispose();
       carriers?.dispose();
       lighting?.dispose();
       disposeModelResources(scene);

@@ -1,3 +1,4 @@
+import type { PlantPlayback } from "../../../../shared/plant-playback";
 import { PanelNode, PanelSessions } from "../plant-panels/Playback";
 import { useCanvasIntro } from "./CanvasIntro";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
@@ -90,6 +91,8 @@ type CanvasNodeViewProps = {
   runtimeModelSelected?: boolean;
   selectedModelSceneNodePath: string | null;
   renderZIndex: number;
+  onSelectNode: (nodeId: string | null) => void;
+  onNodeChange: (node: CanvasNode) => void;
   onPointerDown: (event: ReactPointerEvent<HTMLDivElement>, node: CanvasNode) => void;
   onResizePointerDown: (event: ReactPointerEvent<HTMLButtonElement>, node: CanvasNode, direction: ResizeDirection) => void;
 };
@@ -110,7 +113,7 @@ const hasGeometryChanged = (previous: CanvasNode, next: CanvasNode) => (
 
 const ignoreEmbeddedSceneSelection = () => undefined;
 
-const CanvasNodeView = memo(function CanvasNodeView({ dashboardScope, dataset, stateColor, stateLabel, iotUnavailable, editable, overlay, previewMode, runtimeControlsEnabled, embeddedSceneSelection, modelInteractionEnabled, node, onEmbeddedSceneSelectionChange, onEmbeddedSceneActions, onNodeActions, modelFocusRequest, onModelSceneChange, onModelSceneNodeSelect, projectId, renderZIndex, runtimeAppearanceOverrides, runtimeAsset, runtimeAssetConnection, runtimeAssetError, runtimeAssetLoading, selected, runtimeModelSelected, selectedModelSceneNodePath, onPointerDown, onResizePointerDown }: CanvasNodeViewProps) {
+const CanvasNodeView = memo(function CanvasNodeView({ onSelectNode, onNodeChange, dashboardScope, dataset, stateColor, stateLabel, iotUnavailable, editable, overlay, previewMode, runtimeControlsEnabled, embeddedSceneSelection, modelInteractionEnabled, node, onEmbeddedSceneSelectionChange, onEmbeddedSceneActions, onNodeActions, modelFocusRequest, onModelSceneChange, onModelSceneNodeSelect, projectId, renderZIndex, runtimeAppearanceOverrides, runtimeAsset, runtimeAssetConnection, runtimeAssetError, runtimeAssetLoading, selected, runtimeModelSelected, selectedModelSceneNodePath, onPointerDown, onResizePointerDown }: CanvasNodeViewProps) {
   const actionable = previewMode && runtimeControlsEnabled && !editable && (node.interaction?.clickActions.length ?? 0) > 0 && node.props.disabled !== true;
   const keyboardAction = actionable && !runtimeControlNodeTypes.has(node.type);
   return (
@@ -128,6 +131,12 @@ const CanvasNodeView = memo(function CanvasNodeView({ dashboardScope, dataset, s
         event.preventDefault();
         onNodeActions?.(node);
       } : undefined}
+      onPointerDownCapture={editable && node.type === "plant-panel" && node.props.part === "animation" ? event => {
+        // Claim placement before OrbitControls sees the native canvas event.
+        if (event.button !== 0 || event.altKey || !(event.target instanceof HTMLCanvasElement)) return;
+        event.stopPropagation();
+        onPointerDown(event, node);
+      } : undefined}
       onPointerDown={editable ? (event) => onPointerDown(event, node) : undefined}
       role={keyboardAction ? "button" : "group"}
       aria-pressed={keyboardAction ? runtimeModelSelected : undefined}
@@ -139,7 +148,9 @@ const CanvasNodeView = memo(function CanvasNodeView({ dashboardScope, dataset, s
         : isDecorationNodeType(node.type)
           ? <DecorationNode node={node} />
           : node.type === "plant-panel"
-            ? <PanelNode node={node} interactive={previewMode && runtimeControlsEnabled && !editable} workspace={dashboardScope==="workspace"}/>
+            ? <PanelNode node={node} interactive={previewMode && runtimeControlsEnabled && !editable} workspace={dashboardScope==="workspace"}
+                editor={!previewMode && node.props.part === "animation"
+                  ? { node, enabled: editable, change: onNodeChange, select: () => onSelectNode(node.id) } : undefined}/>
           : node.type === "dashboard-embed"
             ? <DashboardEmbedNode node={node} projectId={projectId} scope={dashboardScope}
                 running={previewMode && runtimeControlsEnabled && !editable}
@@ -488,6 +499,8 @@ export function CanvasSurface({ dashboardScope = "static", datasetMode = "disabl
             const current = output?.node ?? iotNode?.node ?? sourceNode;
             const node = previewMode && !iotNode ? projectRuntimeNode(current, runtimeTextOverrides) : current;
             if (!output?.error && (iotNode?.visible === false || output?.visible === false)) return null;
+            if (previewMode && node.type==="plant-panel" && node.props.part==="clock" &&
+                (node.props.playback as PlantPlayback|undefined)?.hideControls) return null;
             if (node.type === "process-pipe") return <ProcessPipe temperature={iotNode?.temperature} key={node.id} node={node} document={movingNode ? { ...document, nodes: document.nodes.map(n => n.id === movingNode.id ? movingNode : n) } : pipeDocument} editable={editable} selected={node.id === selectedNodeId} onSelect={() => onSelectNode(node.id)} onChange={onNodeChange} error={output?.error ?? iotNode?.unavailable} stateLabel={iotNode?.stateLabel} />;
             return (
             <CanvasNodeView
@@ -511,6 +524,8 @@ export function CanvasSurface({ dashboardScope = "static", datasetMode = "disabl
               modelFocusRequest={modelFocusRequest}
               onModelSceneChange={onModelSceneChange}
               onModelSceneNodeSelect={onModelSceneNodeSelect}
+              onNodeChange={onNodeChange}
+              onSelectNode={onSelectNode}
               onPointerDown={startPointerDrag}
               onResizePointerDown={startPointerResize}
               projectId={document.projectId}

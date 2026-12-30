@@ -1,4 +1,5 @@
 import { deviceLabel, deviceTitle, type Device } from "./model";
+import type { PlantModelView } from "../../../../shared/plant-playback";
 import { lineGraph, type LineEdge, type LineNode } from "./line-graph";
 import type { PreviewControls, PreviewProps, PreviewTheme } from "./preview-scene";
 import type { ReplayPose } from "./replay-scene";
@@ -91,6 +92,8 @@ export function mountMap(host: HTMLDivElement, { projectId, frame, onSelect }: P
   }
   const home = { x: (maxX + minX) / 2, y: (maxY + minY) / 2 };
   const center = { ...home };
+  let modelView: PlantModelView | undefined;
+  let manual = false;
   let width = 0, height = 0, scale = 1, zoom = 1, raf = 0;
   let active: LineNode | undefined, hover: LineNode | undefined;
   let pose: ReplayPose | undefined;
@@ -212,6 +215,13 @@ export function mountMap(host: HTMLDivElement, { projectId, frame, onSelect }: P
     }
   }
   function draw() { if (!raf) raf = requestAnimationFrame(paint); }
+  function reset() {
+    manual = false;
+    zoom = (modelView?.zoom ?? 100) / 100;
+    center.x = home.x - width * (modelView?.offsetX ?? 0) / (100 * scale * zoom);
+    center.y = home.y - height * (modelView?.offsetY ?? 0) / (100 * scale * zoom);
+    draw();
+  }
   const observer = new ResizeObserver(resize);
   function resize() {
     width = host.clientWidth;
@@ -223,7 +233,8 @@ export function mountMap(host: HTMLDivElement, { projectId, frame, onSelect }: P
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     scale = Math.min(Math.max(1, width - 118) / Math.max(1, maxX - minX),
       Math.max(1, height - 190) / Math.max(1, maxY - minY));
-    draw();
+    if (modelView && !manual) reset();
+    else draw();
   }
   observer.observe(host);
   resize();
@@ -247,6 +258,7 @@ export function mountMap(host: HTMLDivElement, { projectId, frame, onSelect }: P
     }
     hover = undefined;
     canvas.style.cursor = "grabbing";
+    manual = true;
     center.x = drag.cx + (drag.x - e.clientX) / (scale * zoom);
     center.y = drag.cy + (drag.y - e.clientY) / (scale * zoom);
     draw();
@@ -263,6 +275,7 @@ export function mountMap(host: HTMLDivElement, { projectId, frame, onSelect }: P
   };
   canvas.onwheel = e => {
     e.preventDefault();
+    manual = true;
     const next = Math.max(.25, Math.min(120, zoom * Math.exp(-.0015 * e.deltaY)));
     center.x += (e.offsetX - width / 2) / scale * (1 / zoom - 1 / next);
     center.y += (e.offsetY - (height + 20) / 2) / scale * (1 / zoom - 1 / next);
@@ -271,6 +284,11 @@ export function mountMap(host: HTMLDivElement, { projectId, frame, onSelect }: P
     draw();
   };
   return {
+    setModelView(view) {
+      if (view === modelView) return;
+      modelView = view;
+      reset();
+    },
     setTheme(next) { theme = next; draw(); },
     playback(next, values) {
       if (next === pose && readings === values) return;
@@ -280,16 +298,13 @@ export function mountMap(host: HTMLDivElement, { projectId, frame, onSelect }: P
       if (raf) cancelAnimationFrame(raf);
       paint();
     },
-    reset() {
-      zoom = 1;
-      Object.assign(center, home);
-      draw();
-    },
+    reset,
     select(item?: Device, focus = false) {
       active = item && positions.get(item.id);
       note(item && !active ? "该对象未参与当前框架的二维线路" : "");
       if (active && (focus || Math.abs(active.x - center.x) * scale * zoom > width / 2 ||
         Math.abs(active.y - center.y) * scale * zoom > height / 2)) {
+        manual = true;
         center.x = active.x;
         center.y = active.y;
         if (focus) zoom = Math.max(3, zoom);

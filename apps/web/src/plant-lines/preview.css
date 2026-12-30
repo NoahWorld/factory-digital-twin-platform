@@ -23,6 +23,9 @@
 .spp-preview-tools {
   position: absolute;
   inset: 12px 14px auto auto;
+  max-width: calc(100% - 28px);
+  flex-wrap: wrap;
+  justify-content: flex-end;
   display: flex;
   align-items: stretch;
   gap: 7px;
@@ -49,6 +52,7 @@
   cursor: pointer;
 }
 .spp-preview .spp-preview-tools > div button {
+  white-space: nowrap;
   padding: 4px 10px;
   border: 1px solid transparent;
   border-radius: 5px;
@@ -74,38 +78,39 @@
   pointer-events: none;
   color: #a3beda;
 }
-.spp-object-reading {
-  display: flex;
+.spp-preview-help > :is(.spp-working-count, .spp-object-reading, .spp-replay-info) {
+  box-sizing: border-box;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 5px;
+  gap: 5px;
+  height: 30px;
   max-width: 100%;
-  width: fit-content;
-  color: #c9eaff;
-  background: #071b2ee8;
-  border: 1px solid #2c536c;
-  border-radius: 5px;
-  padding: 4px 8px;
+  padding: 0 10px;
+  border: 1px solid #39607c;
+  border-radius: 6px;
+  background: #0b1d2eeb;
+  color: #c9e2f5;
+  font-size: inherit;
+  line-height: 1;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.spp-object-reading > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.spp-object-reading b { color: #8ee8ff; }
-.spp-replay-info {
-  width: fit-content;
-  margin-bottom: 5px;
-  padding: 4px 8px;
-  color: #b5ffed;
-  background: #081b2de6;
-  border: 1px solid #296265;
-  border-radius: 5px;
-  font-variant-numeric: tabular-nums;
+.spp-preview-help :is(.spp-working-count strong, .spp-object-reading b, .spp-replay-info b) {
+  font: inherit;
+  font-weight: 600;
+  color: #64f2c9;
 }
+.spp-object-reading > * { overflow: hidden; text-overflow: ellipsis; }
+.spp-object-reading > * + * { margin-left: 4px; }
+.spp-preview-help .spp-object-reading b { color: #8ee8ff; }
+.spp-replay-info { pointer-events: auto; cursor: help; }
 .spp-replay-info::before {
   content: "";
   display: inline-block;
   width: 12px;
   height: 7px;
-  margin-right: 6px;
+  flex: none;
   background: #28efbf;
   border-radius: 1px;
   vertical-align: middle;
@@ -122,8 +127,6 @@
   display:flex; flex-wrap:wrap; gap:5px; align-items:center;
 }
 .spp-preview-help > div { margin:0; }
-.spp-preview .spp-replay-info { pointer-events:auto; cursor:help; border-color:#9ac4e13b; background:#0b1d2edd; color:#bcd2e8; }
-.spp-replay-info b { font-weight:600; color:#edf6ff; }
 .spp-preview .spp-preview-tools > button.spp-help-toggle { padding:3px; min-width:36px; }
 .spp-tips {
   position:absolute; top:58px; right:14px; max-width:calc(100% - 28px);

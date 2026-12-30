@@ -1,5 +1,6 @@
 import { validPlantStyle, type PlantChartStyle } from "../../../shared/plant-chart";
-type PlantPanelProps = { chartStyle?: PlantChartStyle; chartTitle?: string; chartIndex?: number; panelId: string; ownerId: string; part: "clock" | "animation" | "trend" };
+import { validModelView, validPlayback, type PlantModelView, type PlantPlayback } from "../../../shared/plant-playback";
+type PlantPanelProps = { modelView?: PlantModelView; playback?: PlantPlayback; chartStyle?: PlantChartStyle; chartTitle?: string; chartIndex?: number; panelId: string; ownerId: string; part: "clock" | "animation" | "trend" };
 import { isAccent, isPathShape, primitiveMinimumSizes, type AccentType, type PathShape, parseShapeProps, type ShapeProps } from "../../../shared/canvas-primitives";
 export { type ShapeProps } from "../../../shared/canvas-primitives";
 import { isOpeningTitle, isCanvasIntro, type CanvasIntro } from "../../../shared/canvas-intro";
@@ -1034,16 +1035,19 @@ const validateNode = (value: unknown): CanvasNode => {
     if (!parsed.ok) throw new AppError(400, "invalid_canvas_node", parsed.message);
     validatedProps = parsed.value;
   } else if (type === "plant-panel") {
-    const { panelId, ownerId, part, chartIndex, chartStyle, chartTitle } = props;
+    const { panelId, ownerId, part, chartIndex, chartStyle, chartTitle, playback, modelView } = props;
     const id = /^[a-zA-Z0-9_-]{0,80}$/;
-    if (Object.keys(props).some(key=>!["panelId","ownerId","part","chartIndex","chartStyle","chartTitle"].includes(key)) ||
+    if (Object.keys(props).some(key=>!["panelId","ownerId","part","chartIndex","chartStyle","chartTitle","playback","modelView"].includes(key)) ||
+      (modelView!==undefined && (part!=="animation" || !validModelView(modelView))) ||
+      (playback!==undefined && (part!=="clock" || !validPlayback(playback))) ||
       (chartStyle!==undefined && (part!=="trend" || !validPlantStyle(chartStyle))) ||
       (chartTitle!==undefined && (part!=="trend" || typeof chartTitle!=="string" || chartTitle.length>64 || /[\u0000-\u001f\u007f-\u009f]/.test(chartTitle))) ||
       (chartIndex!==undefined && (part!=="trend" || typeof chartIndex!=="number" || !Number.isInteger(chartIndex) || chartIndex<0 || chartIndex>23)) || typeof panelId !== "string" || !id.test(panelId) ||
       typeof ownerId !== "string" || !id.test(ownerId) ||
       !(part === "clock" ? !ownerId : (part === "animation" || part === "trend") && ownerId && !panelId))
       throw new AppError(400, "invalid_canvas_node", "仿真面板引用无效");
-    validatedProps = {panelId,ownerId,part,...(chartIndex===undefined?{}:{chartIndex}),
+    validatedProps = {panelId,ownerId,part,...(modelView===undefined?{}:{modelView}),
+      ...(playback===undefined?{}:{playback}),...(chartIndex===undefined?{}:{chartIndex}),
       ...(chartStyle===undefined?{}:{chartStyle}),...(chartTitle===undefined?{}:{chartTitle})} as PlantPanelProps;
   } else if (type === "dashboard-embed") {
     const parsed = parseDashboardEmbedProps(props);

@@ -194,3 +194,23 @@ test("mover samples take precedence over workpiece symbols and cannot leak into 
     assert.equal(scene.children.length, 0);
   }
 });
+
+test("SMT Flex PCB follows its conveyor, supports seek and does not change older layouts",()=>{
+  const flex={id:"f",name:"SMTFlex",hasModel:true,objects:[
+    {id:"a",name:"Boards",position:[1.25,-5,0]},
+    {id:"b",name:"FeedBelt",type:"Conveyor",position:[1.96,-5,0]},
+    {id:"c",name:"PrintPCB",position:[4,-5,0]},
+  ],topology:{edges:[{from:"a",to:"b"},{from:"b",to:"c"}]}};
+  const path=replay([0,5,"f","b"],[5,15,"f","c"]);
+  const at=indexReplay(flex,[path]), scene=new T.Scene();
+  const boards=addWorkpieces(scene,flex,new Map(),29);
+  const m=new T.Matrix4();
+  for(const [time,x] of [[0,1.96],[2,2.55],[4,3.14],[5,4],[2,2.55]]){
+    boards.update(at(time));
+    scene.children[0].getMatrixAt(0,m);
+    assert.ok(Math.abs(m.elements[12]-x)<.001);
+    assert.ok(Math.abs(m.elements[13]-1.01)<.001);
+  }
+  boards.dispose();
+  assert.equal(indexReplay({...flex,name:"Other"},[path])(2).pieces[0].beltFraction,undefined);
+});

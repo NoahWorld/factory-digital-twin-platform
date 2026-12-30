@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { PlantModelView } from "../../../../shared/plant-playback";
 import { reportError } from "../api";
 import { mountPreview, type PreviewControls, type PreviewProps, type PreviewTheme } from "./preview-scene";
 import { deviceLabel, type Dynamics, type Replay } from "./model";
@@ -11,6 +12,11 @@ import "./preview.css";
 type Status = "loading" | "ready" | "failed";
 type Props = PreviewProps & {
   theme?: PreviewTheme;
+  modelView?: PlantModelView;
+  diagramOverlay?: ReactNode;
+  hideTools?: boolean;
+  hideStatus?: boolean;
+  transparent?: boolean;
   upgrade?: { available: boolean; busy: boolean; run?: () => void; hasDrafts: boolean };
   equipment?: Reading[];
   showSelection?: boolean;
@@ -37,16 +43,20 @@ export function ModelPreview(props: Props) {
   const pin = useRef<HTMLDivElement>(null);
   const scene = useRef<PreviewControls | null>(null);
   const map = useRef<PreviewControls | null>(null);
+  const changeView = useRef(props.onViewChange);
+  changeView.current = props.onViewChange;
+  const editing = !!props.onViewChange;
   const select = useRef(props.onSelect);
   select.current = props.onSelect;
   const [status, setStatus] = useState<Status>("loading");
   const [retry, setRetry] = useState(0);
   const [hint, note] = useState("");
   const [mapHint, mapNote] = useState("");
+  const [enhanced,setEnhanced] = useState(false);
   const [lines, setLines] = useState(false);
   const [help, toggleHelp] = useState(false);
   const [ground, setGround] = useState({ enabled: false, estimated: false });
-  const { path, selected, frame, projectId, upgrade } = props;
+  const { path, selected, frame, projectId, upgrade, panelCamera } = props;
   const hasModel = !!path && frame.hasModel;
   const failed = hasModel && status === "failed";
   const flat = lines || !hasModel || failed;
@@ -71,7 +81,7 @@ export function ModelPreview(props: Props) {
     note("");
     pin.current!.hidden = true;
     return () => { scene.current?.dispose(); scene.current = null; };
-  }, [path, frame.id, projectId, hasModel, retry]);
+  }, [path, frame.id, projectId, hasModel, retry, panelCamera, editing]);
 
   useEffect(() => {
     if (flat || scene.current) return;
@@ -82,13 +92,14 @@ export function ModelPreview(props: Props) {
       setStatus("failed");
     }
     try {
-      const input: PreviewProps = { frame, path, projectId, onSelect: item => select.current(item) };
+      const input: PreviewProps = { frame, path, projectId, panelCamera, onSelect: item => select.current(item),
+        onViewChange: editing ? view => changeView.current?.(view) : undefined };
       scene.current = mountPreview(host.current!, pin.current!, input, ({ enabled, estimated }) => {
         setGround({ enabled, estimated });
         setStatus("ready");
       }, fail, note);
     } catch (reason) { fail(reason); }
-  }, [flat, path, frame.id, projectId, hasModel, retry]);
+  }, [flat, path, frame.id, projectId, hasModel, retry, panelCamera, editing]);
 
   useEffect(() => {
     if (!flat || !hasNodes) return;
@@ -97,7 +108,19 @@ export function ModelPreview(props: Props) {
     return () => { map.current?.dispose(); map.current = null; };
   }, [flat, hasNodes, frame, path, projectId]);
 
-  // Update only presentation layers, retaining the model, camera and replay.
+  useEffect(() => {
+    if (!flat && status==="ready") scene.current?.enhance?.(enhanced);
+  }, [flat,status,enhanced,path,frame.id,projectId]);
+
+  useEffect(() => {
+    if (status==="ready") scene.current?.transparent?.(!!props.transparent);
+  }, [status,props.transparent,path,frame.id,projectId]);
+
+  // Seed the camera while the GLB loads so its first frame uses the saved view.
+  useEffect(() => {
+    view.current?.setModelView(props.modelView);
+  }, [view, props.modelView, frame, path, projectId, hasModel, retry, panelCamera, editing]);
+
   useEffect(() => {
     if (interactive && props.theme) view.current?.setTheme?.(props.theme);
   }, [interactive, view, props.theme, frame, path, projectId]);
@@ -114,7 +137,10 @@ export function ModelPreview(props: Props) {
     if (interactive) view.current?.playback(pose, readings);
   }, [pose, readings, interactive, view, frame, path]);
 
-  const tips = flat ? "拖动平移，滚轮缩放，点击选择设备" : "左键旋转，右键平移，滚轮缩放，点击选择设备";
+  const tips = editing ? (flat ? "左键移动组件，右键平移，滚轮缩放" : "左键移动组件，Alt + 左键旋转，右键平移，滚轮缩放")
+    : flat ? "拖动平移，滚轮缩放，点击选择设备" : panelCamera
+    ? "左键旋转，右键平移，滚轮缩放"
+    : "左键旋转，右键平移，滚轮缩放，点击选择设备";
   const locateHint = flat ? mapHint : hint;
   const positionOnly = locateHint === "按 Plant 坐标定位 · 无独立网格";
   const missingLines = flat && hasNodes && !frame.topology?.edges.length;
@@ -125,7 +151,7 @@ export function ModelPreview(props: Props) {
       <div ref={pin} className="spp-preview-pin" aria-hidden="true"><span>{selected && deviceLabel(selected)}</span></div>
     </div>
     <div ref={diagram} hidden={!flat} className="spp-preview-surface spp-diagram" />
-    <div className="spp-preview-tools">
+    {!props.hideTools && <div className="spp-preview-tools">
       <div role="group" aria-label="展示方式">
         <button type="button" aria-pressed={!flat} disabled={!hasModel} onClick={() => {
           setLines(false);
@@ -134,7 +160,13 @@ export function ModelPreview(props: Props) {
         <button type="button" aria-pressed={flat} onClick={() => setLines(true)}
           title="二维线路关系图"><Icon name="map" />2D</button>
       </div>
-      {!flat && status === "ready" && <button type="button" aria-pressed={ground.enabled}
+      {!flat && status === "ready" && <div role="group" aria-label="三维外观">
+        <button type="button" aria-pressed={!enhanced} onClick={()=>setEnhanced(false)}
+          title="按导入模型显示">原始</button>
+        <button type="button" aria-pressed={enhanced} onClick={()=>setEnhanced(true)}
+          title="根据几何特征优化圆角、材质、光照与接触阴影">增强</button>
+      </div>}
+      {!props.transparent && !flat && status === "ready" && <button type="button" aria-pressed={ground.enabled}
         title={ground.estimated ? "根据模型范围估算的参考地面，原模型保持不变" : "按 Plant 框架设置绘制的底板"}
         onClick={() => {
           scene.current?.ground?.(!ground.enabled);
@@ -144,7 +176,8 @@ export function ModelPreview(props: Props) {
       </button>}
       {selected && interactive && <button type="button" aria-label="定位所选设备" title="定位所选设备"
         onClick={() => view.current?.select(selected, true)}><Icon name="target" /></button>}
-      <button type="button" aria-label="重置视角，显示全部" title="重置视角，显示全部" disabled={!interactive}
+      <button type="button" aria-label={props.modelView ? "恢复看板视角" : "重置视角，显示全部"}
+        title={props.modelView ? "恢复看板视角" : "重置视角，显示全部"} disabled={!interactive}
         onClick={() => view.current?.reset()}><Icon name="reset" /></button>
       <button className="spp-help-toggle" type="button" aria-label="操作说明" title={tips}
         aria-expanded={help} onClick={()=>toggleHelp(!help)}>
@@ -152,8 +185,8 @@ export function ModelPreview(props: Props) {
           <circle cx="10" cy="10" r="8"/><path d="M7.7 7.6a2.35 2.35 0 1 1 3.65 1.9C10 10.3 10 10.55 10 11.4M10 14h.01" strokeLinecap="round"/>
         </svg>
       </button>
-    </div>
-    {help && <div className="spp-tips" role="note">{tips}
+    </div>}
+    {!props.hideTools && help && <div className="spp-tips" role="note">{tips}
       {positionOnly && <div>{locateHint}</div>}
       {!!replay?.length && <div>绿色标记表示工件采样，数量仅包含当前框架。</div>}
     </div>}
@@ -172,18 +205,18 @@ export function ModelPreview(props: Props) {
       </>}
     </div>}
     <div className="spp-preview-help">
-      {counts && counts.total > 0 && <div className="spp-working-count" title={counts.total + " 个对象有状态读数"}>
+      {!props.hideStatus && counts && counts.total > 0 && <div className="spp-working-count" title={counts.total + " 个对象有状态读数"}>
         作业中 <strong>{counts.working}</strong> 台
       </div>}
       {props.showSelection && interactive && current && (current.state || current.display !== undefined || current.count !== undefined ||
         current.visible === false) && <div className="spp-object-reading" aria-live="off">
         <span>{deviceLabel(selected!)}</span>
         {current.state && <b style={{ color: stateLight(current.state) }}>{dynamicText("state", current.state)}</b>}
-        {current.count !== undefined && <span>累计进入 {current.count}</span>}
+        {current.count !== undefined && <span>累计进入 <b>{current.count}</b></span>}
         {current.display !== undefined && <b>{current.display}</b>}
         {current.visible === false && <span>已隐藏</span>}
       </div>}
-      {interactive && replayTime !== undefined && !!replay?.length && <div className="spp-replay-info" title={pose && selected ? "所选设备上采样到 " + (pose.counts.get(selected.id) ?? 0) + " 件" : undefined}>
+      {!props.hideStatus && interactive && replayTime !== undefined && !!replay?.length && <div className="spp-replay-info" title={pose && selected ? "所选设备上采样到 " + (pose.counts.get(selected.id) ?? 0) + " 件" : undefined}>
         {!pose ? "暂无工件轨迹" : <>工件采样 <b>{pose.pieces.length}</b> 件</>}
       </div>}
       {!failed && frame.warning && (!hasModel || !flat) &&
@@ -194,5 +227,6 @@ export function ModelPreview(props: Props) {
         {missingLines ? "未读取到连线，仅显示节点" : locateHint}
       </span>}
     </div>
+    {flat && props.diagramOverlay}
   </section>;
 }

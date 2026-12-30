@@ -1,3 +1,4 @@
+import { flexBelts } from "./flex-belts.ts";
 import type { DynamicChannel, Frame, Mover, Replay } from "./model";
 import { valueAt } from "./dynamics.ts";
 import type { Position, Rotation } from "./dynamic-scene";
@@ -41,13 +42,14 @@ type Stay = {
 };
 
 export type ReplayPose = {
-  pieces: { at: string; to?: string; fraction: number; slot: number; mover?: MobilePose }[];
+  pieces: { at: string; to?: string; fraction: number; slot: number; beltFraction?: number; mover?: MobilePose }[];
   counts: Map<string, number>;
 };
 
 // Build once per result and frame. A track belongs to one Plant scope, so
 // never join segments across tracks, even when their temporary IDs match.
 export function indexReplay(frame: Frame, scopes: Replay[]) {
+  const belts = flexBelts(frame);
   const known = new Set(frame.objects.map(o => o.id));
   const edges = new Set(frame.topology?.edges.map(e => e.from + ":" + e.to));
   const stays: Stay[] = [];
@@ -85,19 +87,25 @@ export function indexReplay(frame: Frame, scopes: Replay[]) {
     const pieces: ReplayPose["pieces"] = [];
     const counts = new Map<string, number>();
     for (let i = lo - 1; i >= 0 && stays[i].latestEnd > time; i--) {
-      const { at, end, to, transfer, motion } = stays[i];
+      const { at, start, end, to, transfer, motion } = stays[i];
       if (time >= end) continue;
       const slot = counts.get(at) ?? 0;
       counts.set(at, slot + 1);
       const fraction = transfer > 0 ? Math.max(0, 1 - (end - time) / transfer) : 0;
       const mover = motion?.(time);
+      // Conveyor occupancy gives an interval, not a measured PCB coordinate.
+      if (!mover && belts.has(at)) {
+        const beltFraction = Math.min(1,(time-start)/Math.max(.001,end-start-transfer));
+        pieces.push({at,to,fraction,slot,beltFraction});
+        continue;
+      }
       pieces.push(mover ? { at, to, fraction, slot, mover } : { at, to, fraction, slot });
     }
     // Oldest arrival at the base, so incoming units do not displace it.
     for (const p of pieces) p.slot = counts.get(p.at)! - p.slot - 1;
     // Keep the same pose between changes, avoiding redundant WebGL renders.
     if (previous && previous.pieces.length === pieces.length && previous.pieces.every((p, i) =>
-      !p.mover && !pieces[i].mover && p.at === pieces[i].at && p.to === pieces[i].to && p.fraction === pieces[i].fraction)) return previous;
+      !p.mover && !pieces[i].mover && p.at === pieces[i].at && p.to === pieces[i].to && p.fraction === pieces[i].fraction && p.beltFraction === pieces[i].beltFraction)) return previous;
     return previous = { pieces, counts };
   };
 }

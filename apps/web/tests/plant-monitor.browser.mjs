@@ -49,8 +49,8 @@ try {
     const file=outputFiles.find(f=>f.path.endsWith(path.slice(1)));
     if(file) return route.fulfill({contentType:path.endsWith(".js")?"application/javascript":"text/css",body:file.text});
     const reply=json=>route.fulfill({json});
-    if(path==="/samples/Bottling-V2.spp")return route.fulfill({
-      path:fileURLToPath(new URL("../public/samples/Bottling-V2.spp",import.meta.url)),
+    if(path==="/samples/Bottling-V2.spp" || path==="/samples/SMT-Flex.spp")return route.fulfill({
+      path:fileURLToPath(new URL("../public"+path,import.meta.url)),
     });
     if(path==="/api/v1/plant-projects"){
       if(req.method()==="GET")return reply({projects:[]});
@@ -137,11 +137,13 @@ try {
         replay:{step:1,tracks:[{id:1,points:[[0,2,"f","a"],[2,seconds,"f","b"]]}]}}}));
     sendSample(1,5);
   });
-  await page.goto("http://127.0.0.1/?projects");
-  await page.getByRole("button",{name:/使用示例/}).click();
-  assert.equal(await page.getByLabel("项目名称").inputValue(),"水果灌装线");
-  await page.getByRole("button",{name:"创建并解析"}).click();
-  await page.waitForURL(/#.*sample/);
+  for(const name of ["水果灌装线","SMT Flex 返修复检线"]) {
+    await page.goto("http://127.0.0.1/?projects");
+    await page.locator("article").filter({hasText:name}).getByRole("button",{name:/使用示例/}).click();
+    assert.equal(await page.getByLabel("项目名称").inputValue(),name);
+    await page.getByRole("button",{name:"创建并解析"}).click();
+    await page.waitForURL(/#.*sample/);
+  }
   await page.goto("http://127.0.0.1/");
   const btn=name=>page.getByRole("button",{name,exact:true});
   const field=name=>page.getByLabel(name,{exact:true});
@@ -362,6 +364,13 @@ try {
   await page.locator(".spp-replay-info").waitFor();
   await btn("运行监控").click();
   assert.equal(await meter.innerText(),"21");
+  const badges=page.locator(".spp-preview-help > :is(.spp-working-count,.spp-object-reading,.spp-replay-info)");
+  const metrics=await badges.evaluateAll(nodes=>nodes.map(el=>{
+    const style=getComputedStyle(el);
+    return [el.offsetHeight,style.fontSize,style.paddingInline,style.borderRadius];
+  }));
+  assert.equal(metrics.length,3);
+  assert.deepEqual(metrics,[metrics[0],metrics[0],metrics[0]]);
   await btn("暂停计算").click();
   await page.getByText(/Plant 已暂停/).waitFor();
   assert.equal(liveRun.paused,true);

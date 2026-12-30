@@ -1,3 +1,4 @@
+import { playbackSpeeds, type PlantPlayback } from "../../../../shared/plant-playback";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PanelConfirmDialog } from "./PanelConfirmDialog";
 import { ChartBinding, ChartSettings } from "./ChartSettings";
@@ -8,6 +9,8 @@ import { useResource } from "../plant-lines/Jobs";
 import type { CanvasNode, CanvasTheme } from "../canvas/types";
 import { panelChartStyle, panelsByLine, chartAt, chartTypes, needsState, type Chart, type ChartType, clock, endpoint, loadRecord, noPoll, type Library, type Panel, type RecordData } from "./runtime";
 import { metricLabel, DataTransport, Part } from "./Playback";
+import { InspectorGroup } from "../components/InspectorGroup";
+import { ModelViewSettings } from "./ModelViewSettings";
 import { ComponentStage, GroupPalette, type Tool } from "./GroupPalette";
 
 function binding(type:ChartType,reading?:RecordData["readings"][number]):Chart{
@@ -184,7 +187,7 @@ export function PanelInspector({node,nodes,theme,editable,change,add,focus}:{
   const library=useResource<Library>(endpoint,noPoll);
 
   const parent=node.props.part==="clock";
-  const owner=parent?node:nodes.find(n=>n.id===node.props.ownerId);
+  const owner=parent?node:nodes.find(n=>n.type==="plant-panel" && n.props.part==="clock" && n.id===node.props.ownerId);
   const panel=library.data?.panels.find(p=>p.id===owner?.props.panelId);
   const choices=Array.from(panelsByLine(library.data?.panels??[]).values());
   if(panel&&!choices.includes(panel))choices.push(panel);
@@ -200,30 +203,83 @@ export function PanelInspector({node,nodes,theme,editable,change,add,focus}:{
     change({...node,props});
   };
   const bind=(panelId:string)=>change({...node,props:{...node.props,panelId}});
-  return <aside className="component-inspector pp-settings">
-    <header className="inspector-heading"><span className="eyebrow">SMT 仿真</span><h2>{parent?"面板":parts.find(p=>p.part===node.props.part&&p.index===(node.props.chartIndex??0))?.label??"图表"}</h2></header>
-    {parent?<><label>SMT 面板<Select aria-label="选择 SMT 面板" disabled={!editable||!!children.length} value={String(node.props.panelId)} onValueChange={bind}>
-      <option disabled value="">选择已创建的面板</option>
-      {choices.map(p=><option key={p.id} value={p.id}>{p.name} · {p.source} · {p.runName||p.runId.slice(-6)}{p.legacy?"（旧版）":""}</option>)}
-    </Select></label>
-    {!children.length&&<><a href="#/plant-panels" target="_blank" rel="noreferrer">前往 SMT 面板管理 ↗</a>
-      <button className="secondary-button" onClick={library.reload}>刷新列表</button></>}</>:
-    owner&&<button className="secondary-button" onClick={()=>focus(owner.id)}>返回所属面板</button>}
-    {library.error&&<span role="alert">{library.error}</span>}
-    {library.data && !library.data.panels.length && <small>请先在 SMT 面板管理中为产线配置组件。</small>}
-    {panel&&<><b>{panel.source}</b><small>V{panel.version} · {panel.runId.slice(-6)}</small>
-      {parent&&parts.map(({part,index,label})=>{
-        const child=children.find(c=>c.props.part===part&&(c.props.chartIndex??0)===index);
-        return <button key={part+index} className="secondary-button" disabled={!editable}
-          onClick={()=>child?focus(child.id):add(part,index)}>{child?"定位":"加入"}{label}</button>;
-      })}</>}
-    {chart&&<>
-      <label>图表标题<input type="text" disabled={!editable} maxLength={64} placeholder={chart.title||"使用面板标题"}
-        value={String(node.props.chartTitle??"")} onChange={e=>override({chartTitle:e.target.value})}/></label>
-      <ChartSettings chart={{...chart,style:panelChartStyle(chart,theme,node.props.chartStyle as PlantChartStyle|undefined)}}
-        disabled={!editable} local change={style=>override({chartStyle:style})}
-        reset={()=>override({chartStyle:undefined,chartTitle:undefined})}/>
-    </>}
-    <small>{parent?"面板控制共享时间轴。移除全部子组件后可换绑，删除面板会一起移除本画布中的子组件。":"可独立移动、缩放和删除。播放进度与所属面板同步。"}</small>
+  const animation = node.props.part === "animation" ? node : children.find(child => child.props.part === "animation");
+  const title = parent ? "SMT 看板" : node.props.part === "animation" ? "实体播放"
+    : chart ? [chartTypes[chart.type], node.props.chartTitle || chart.title].filter(Boolean).join(" · ") : "图表";
+  return <aside className="component-inspector pp-inspector">
+    <header className="inspector-heading">
+      <div className="pp-heading-line">
+        <span className="eyebrow">SMT 仿真</span>
+        {!parent && owner && <button type="button" onClick={() => focus(owner.id)}>返回所属面板</button>}
+      </div>
+      <h2>{title}</h2>
+      {panel && <p title={panel.name}>{panel.source} · V{panel.version} · {panel.runId.slice(-6)}</p>}
+    </header>
+    {library.error && <p className="inspector-inline-error" role="alert">{library.error}</p>}
+    {library.data && !library.data.panels.length && <p className="inspector-help">请先在 SMT 面板管理中为产线配置组件。</p>}
+    {parent && <InspectorGroup title="面板绑定" summary={children.length + " 个子组件"} defaultOpen>
+      <label><span>SMT 面板</span>
+        <Select aria-label="选择 SMT 面板" disabled={!editable || !!children.length} value={String(node.props.panelId)} onValueChange={bind}>
+          <option disabled value="">选择已创建的面板</option>
+          {choices.map(p => <option key={p.id} value={p.id}>{p.name} · {p.source} · {p.runName || p.runId.slice(-6)}{p.legacy ? "（旧版）" : ""}</option>)}
+        </Select>
+      </label>
+      {!children.length && <div className="pp-heading-line">
+        <a href="#/plant-panels" target="_blank" rel="noreferrer">前往 SMT 面板管理 ↗</a>
+        <button type="button" onClick={library.reload}>刷新列表</button>
+      </div>}
+      {!!parts.length && <div className="pp-part-list">{parts.map(({ part, index, label }) => {
+        const child = children.find(c => c.props.part === part && (c.props.chartIndex ?? 0) === index);
+        const action = child ? "定位" : "加入";
+        return <button type="button" key={part + index} className="secondary-button compact-button"
+          aria-label={action + label} title={label} disabled={!editable}
+          onClick={() => child ? focus(child.id) : add(part, index)}>
+          <span>{label}</span><b>{action}</b>
+        </button>;
+      })}</div>}
+      {!!children.length && <p className="inspector-help">移除全部子组件后可换绑。删除面板会同时移除本画布中的子组件。</p>}
+    </InspectorGroup>}
+    {chart && <InspectorGroup title="图表配置" summary="仅当前图表" defaultOpen>
+      <label><span>图表标题</span><input type="text" disabled={!editable} maxLength={64} placeholder={chart.title || "使用面板标题"}
+        value={String(node.props.chartTitle ?? "")} onChange={e => override({ chartTitle: e.target.value })}/></label>
+      <ChartSettings chart={{ ...chart, style: panelChartStyle(chart, theme, node.props.chartStyle as PlantChartStyle | undefined) }}
+        disabled={!editable} local change={style => override({ chartStyle: style })}
+        reset={() => override({ chartStyle: undefined, chartTitle: undefined })}/>
+    </InspectorGroup>}
+    {animation && <ModelViewSettings node={animation} change={change} editable={editable} selected={node.id === animation.id}/>}
+    {owner && <PlaybackSettings owner={owner} editable={editable} change={change}/>}
   </aside>;
+}
+
+function PlaybackSettings({ owner, editable, change }: {
+  owner: CanvasNode; editable: boolean; change: (node: CanvasNode) => void;
+}) {
+  const options = (owner.props.playback as PlantPlayback | undefined) ?? {};
+  const update = (patch: PlantPlayback) => change({ ...owner, props: { ...owner.props, playback: { ...options, ...patch } } });
+  const toggle = (key: Exclude<keyof PlantPlayback, "speed">, label: string) =>
+    <label className="inspector-check-row">
+      <input type="checkbox" disabled={!editable} checked={options[key] ?? false}
+        onChange={e => update({ [key]: e.target.checked })}/>
+      <span>{label}</span>
+    </label>;
+  return <section aria-label="父组件控制" className="pp-parent-controls">
+    <InspectorGroup title="父组件控制" summary="SMT 看板" defaultOpen>
+      <label className="pp-speed"><span>播放速度</span>
+        <Select aria-label="播放速度" disabled={!editable} value={options.speed ?? 1}
+          onValueChange={v => update({ speed: playbackSpeeds.find(speed => speed === Number(v)) })}>
+          {playbackSpeeds.map(speed => <option key={speed} value={speed}>{speed}×</option>)}
+        </Select>
+      </label>
+      <div className="inspector-checkbox-grid">
+        {toggle("autoLoop", "自动循环播放")}
+        {toggle("hideControls", "隐藏播放控件")}
+      </div>
+      {options.hideControls && !options.autoLoop && <p className="inspector-help">未开启自动循环播放，预览时将停在起点。</p>}
+    </InspectorGroup>
+    <InspectorGroup title="实体播放" summary={options.transparent ? "透明背景" : "显示设置"} defaultOpen>
+      {toggle("hideTools", "隐藏右上角控件")}
+      {toggle("hideStatus", "隐藏左下角工作状态")}
+      {toggle("transparent", "隐藏背景")}
+    </InspectorGroup>
+  </section>;
 }

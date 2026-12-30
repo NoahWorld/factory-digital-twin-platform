@@ -1,3 +1,4 @@
+import { playbackSpeeds, type PlantModelView, type PlantPlayback } from "../../../../shared/plant-playback";
 import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { CanvasNode, CanvasTheme } from "../canvas/types";
 import { Select } from "../components/Select";
@@ -7,10 +8,12 @@ import { useResource } from "../plant-lines/Jobs";
 import { panelChartStyle, chartAt, statName, type Stat, clock, endpoint, loadRecord, noPoll, type RecordData, type Panel, type Library } from "./runtime";
 import type { PlantChartStyle } from "../../../../shared/plant-chart";
 import { ChartView } from "./Charts";
+import { DiagramGestures, type ModelEditor } from "./ModelViewSettings";
 import "./panels.css";
 
 const Preview=lazy(()=>import("../plant-lines/ModelPreview").then(m=>({default:m.ModelPreview})));
 type Session={panel:Panel; data:RecordData; timer:ReturnType<typeof clock>};
+const PlaybackContext=createContext<Record<string,PlantPlayback|undefined>>({});
 const ThemeContext=createContext<CanvasTheme|undefined>(undefined);
 const Context=createContext<Record<string,Session|string>>({});
 const fmt=(s:number)=>[Math.floor(s/3600),Math.floor(s/60)%60,Math.floor(s)%60].map(v=>String(v).padStart(2,"0")).join(":");
@@ -36,7 +39,7 @@ function TimeControls({session,toolbar=false}:{session:Session;toolbar?:boolean}
       <button onClick={timer.toggle}>{playing?"暂停":time>=duration?"重播":"播放"}</button>
       {toolbar&&<button className="pp-rewind" onClick={()=>timer.seek(0)} title="回到起点" aria-label="回到起点">↺</button>}
       <Select aria-label="面板倍速" popoverStyle={menuStyle} compactOptions value={speed} onValueChange={v=>timer.rate(Number(v))}>
-        {[.5,1,2,4,8,16,60,240].map(v=><option key={v} value={v}>{v}×</option>)}
+        {playbackSpeeds.map(v=><option key={v} value={v}>{v}×</option>)}
       </Select>
       <time>{fmt(time)}</time>
       <input aria-label="面板进度" type="range" min={0} max={duration} step={0.1} value={time} onChange={e=>timer.seek(+e.target.value)}/>
@@ -57,7 +60,11 @@ export function DataTransport({session}:{session:Session}){
   </footer>;
 }
 
-export function Part({session,part,chartIndex=0,localStyle,localTitle}:{session:Session;part:string;chartIndex?:number;localStyle?:PlantChartStyle;localTitle?:string}) {
+export function Part({session,part,chartIndex=0,playback,modelView,editor,localStyle,localTitle}:{
+  session:Session;part:string;chartIndex?:number;playback?:PlantPlayback;modelView?:PlantModelView;
+  editor?:ModelEditor;
+  localStyle?:PlantChartStyle;localTitle?:string;
+}) {
   const {timer,data,panel}=session;
   const {time}=useSyncExternalStore(timer.subscribe,timer.read);
   const duration=data.run.seconds;
@@ -74,7 +81,12 @@ export function Part({session,part,chartIndex=0,localStyle,localTitle}:{session:
     <TimeControls session={session}/>
   </section>;
   if(part==="animation" && panel.animation && frame) return <Suspense fallback="加载模型…">
-    <Preview theme={theme} frame={frame} projectId={panel.projectId} path={frame.hasModel?glbPath(data.project,frame):""}
+    <Preview panelCamera modelView={modelView} hideTools={playback?.hideTools} hideStatus={playback?.hideStatus}
+      onViewChange={editor ? view => {
+        if (editor.enabled) editor.change({ ...editor.node, props: { ...editor.node.props, modelView: view } });
+      } : undefined}
+      diagramOverlay={editor?.enabled && <DiagramGestures {...editor}/>}
+      transparent={playback?.transparent} theme={theme} frame={frame} projectId={panel.projectId} path={frame.hasModel?glbPath(data.project,frame):""}
       onSelect={()=>{}} equipment={readings} replay={data.replay} dynamics={data.dynamics} replayTime={time}/>
   </Suspense>;
   return chart && metric && part==="trend"?<ChartView reading={metric} chart={chart} label={metricLabel(metric,chart.stat)} time={Math.floor(time*10)/10} duration={duration}/>:<span>当前记录缺少绑定的组件数据</span>;
@@ -83,11 +95,23 @@ export function Part({session,part,chartIndex=0,localStyle,localTitle}:{session:
 export function PanelSessions({nodes,active,theme,children}:{nodes:CanvasNode[];theme:CanvasTheme;active:boolean;children:ReactNode}) {
   const owners=active?nodes.filter(n=>n.type==="plant-panel" && n.props.part==="clock" && n.props.panelId):[];
   const [sessions,set]=useState<Record<string,Session|string>>({});
+  const settings=Object.fromEntries(owners.map(n=>[n.id,n.props.playback as PlantPlayback|undefined]));
   return <Context.Provider value={active?sessions:{}}>
     {owners.map(n=><Load key={n.id+":"+n.props.panelId} id={n.id} set={set}
       panelId={String(n.props.panelId)}/>)}
-    <ThemeContext.Provider value={theme}>{children}</ThemeContext.Provider>
+    {owners.map(n=><Configure key={n.id} session={sessions[n.id]} playback={settings[n.id]}/>)}
+    <PlaybackContext.Provider value={settings}>
+      <ThemeContext.Provider value={theme}>{children}</ThemeContext.Provider>
+    </PlaybackContext.Provider>
   </Context.Provider>;
+}
+
+function Configure({session,playback}:{session?:Session|string;playback?:PlantPlayback}) {
+  const timer=typeof session==="string"?undefined:session?.timer;
+  const {speed=1,autoLoop=false}=playback??{};
+  useEffect(()=>timer?.rate(speed),[timer,speed]);
+  useEffect(()=>timer?.autoLoop(autoLoop),[timer,autoLoop]);
+  return null;
 }
 
 function Load({id,panelId,set}:{id:string;panelId:string;set:React.Dispatch<React.SetStateAction<Record<string,Session|string>>>}) {
@@ -109,12 +133,24 @@ function Load({id,panelId,set}:{id:string;panelId:string;set:React.Dispatch<Reac
   return null;
 }
 
-export function PanelNode({node,interactive,workspace}:{node:CanvasNode;interactive:boolean;workspace:boolean}) {
+export function PanelNode({node,interactive,workspace,editor}:{node:CanvasNode;interactive:boolean;workspace:boolean;editor?:ModelEditor}) {
   const part=String(node.props.part);
-  const session=useContext(Context)[part==="clock"?node.id:String(node.props.ownerId)];
-  return <div className="pp-box" style={{pointerEvents:interactive?"auto":"none"}}>
+  const ownerId=part==="clock"?node.id:String(node.props.ownerId);
+  const session=useContext(Context)[ownerId];
+  const playback=useContext(PlaybackContext)[ownerId];
+  if(part==="clock" && playback?.hideControls)
+    return <div className="pp-box pp-hidden-clock">SMT 播放控件已隐藏</div>;
+  return <div className="pp-box" data-view-editor={editor?.enabled || undefined} onWheel={editor?.enabled ? editor.select : undefined}
+    onPointerDown={editor?.enabled ? e => {
+      if (e.target instanceof HTMLCanvasElement) {
+        e.stopPropagation();
+        editor.select();
+      }
+    } : undefined}
+    data-transparent={part==="animation" && playback?.transparent || undefined} style={{pointerEvents:interactive?"auto":"none"}}>
     {!workspace?"仅工作区可查看仿真面板":part==="clock"&&!node.props.panelId?"面板 · 请在右侧选择 SMT 面板":
-      !session?"正在读取面板…":typeof session==="string"?session:<Part session={session} part={part} chartIndex={Number(node.props.chartIndex??0)}
+      !session?"正在读取面板…":typeof session==="string"?session:<Part session={session} playback={playback} part={part} chartIndex={Number(node.props.chartIndex??0)}
+        modelView={node.props.modelView as PlantModelView|undefined} editor={editor}
         localStyle={node.props.chartStyle as PlantChartStyle|undefined} localTitle={node.props.chartTitle as string|undefined}/>}
   </div>;
 }

@@ -123,17 +123,10 @@
 .spp-screen .pm-metrics span:nth-child(2) b {color:#ffd183;}
 .spp-screen .pm-metrics span:nth-child(3) b {color:#ff9687;}
 
-.spp-preview-help .spp-working-count {
-  display:flex;align-items:center;gap:6px;width:fit-content;flex-wrap:wrap;max-width:100%;margin-bottom:0;
-  padding:6px 10px;border:1px solid #408898;border-radius:6px;background:#0a2439ee;color:#caecfa;font-size:14px;
-}
-.spp-preview-help .spp-working-count strong {color:#64f2c9;font-size:20px;line-height:1.1;}
-.spp-preview-help .spp-working-count span {color:#a6c3de;font-size:12px;border-left:1px solid #3b5873;padding-left:9px;margin-left:2px;}
 .spp-clip-output {display:flex;gap:9px;align-items:center;border-inline:1px solid var(--edge);padding-inline:12px;}
 .spp-clip-output strong {color:var(--ui-success);font-size:24px;}
 .spp-screen .spp-clip-output .spp-output .ui-select-trigger {width:132px;}
 .spp-forecast .spp-output .ui-select-trigger {min-width:116px;}
 @media(max-width:740px) {
  .spp-clip-output {padding-inline:0;border:none;flex-wrap:wrap;}
- .spp-preview-help .spp-working-count span {display:none;}
 }

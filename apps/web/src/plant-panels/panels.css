@@ -160,7 +160,6 @@ body:has(.pp-dialog[open]) { overflow:hidden; }
 .canvas-node .pp-box .spp-preview-tools button:is([aria-pressed=true],:hover:not(:disabled)) {
   background:var(--pp-control); color:var(--pp-active); border-color:var(--canvas-theme-accent);
 }
-.canvas-node .pp-box .spp-working-count { padding:4px 8px; border:1px solid var(--edge); border-radius:5px; }
 .canvas-node .pp-box .spp-preview-help { color:var(--pp-muted); text-shadow:none; }
 .canvas-node .pp-box :is(.spp-working-count strong,.spp-replay-info b,.spp-preview-help button) { color:var(--pp-active); }
 .canvas-node .pp-box .spp-preview .spp-diagram {
@@ -168,3 +167,73 @@ body:has(.pp-dialog[open]) { overflow:hidden; }
   background-image:radial-gradient(circle,color-mix(in srgb,var(--edge) 45%,transparent) 1px,transparent 1.2px);
 }
 .canvas-node .pp-box :is(.spp-preview-message,.spp-no-lines strong) { color:var(--canvas-theme-text); }
+
+.pp-inspector, .pp-parent-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+}
+.pp-inspector .inspector-group-fields { gap: 10px; }
+.pp-inspector .inspector-heading h2 { margin-top: 4px; overflow-wrap: anywhere; }
+.pp-heading-line, .pp-part-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pp-heading-line .eyebrow { margin: 0; }
+.pp-heading-line button, .pp-heading-line a {
+  color: var(--ui-accent);
+  background: transparent;
+  font-size: 12px;
+  border: 0;
+  padding: 2px 0;
+  cursor: pointer;
+}
+.pp-heading-line :is(button,a):hover { text-decoration: underline; }
+.pp-part-list { display: grid; gap: 6px; max-height: 210px; overflow: auto; }
+.pp-inspector .compact-button { padding: 6px 9px; font-size: 12px; min-width: 0; }
+.pp-part-list button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-part-list button b { color: var(--ui-accent); flex: none; }
+.pp-inspector .pp-speed { grid-template-columns: 1fr minmax(88px, 50%); align-items: center; }
+.pp-inspector .inspector-check-row { cursor: pointer; }
+.pp-inspector .inspector-check-row input { margin: 0; }
+.pp-inspector .inspector-checkbox-grid { gap: 6px; grid-template-columns: repeat(auto-fit, minmax(114px, 1fr)); }
+.pp-inspector .pp-style { margin: 0; padding-top: 12px; gap: 10px; font-size: 12px; }
+.pp-inspector .pp-style small { color: var(--ui-text-subtle); }
+.pp-inspector .pp-style-head :is(strong,button) { font-size: 12px; }
+.pp-inspector .pp-style input[type=color] { height: 30px; padding: 2px; cursor: pointer; }
+.pp-inspector .pp-style .pp-slider { grid-template-columns: 64px minmax(0, 1fr) 24px; align-items: center; }
+.pp-inspector .pp-style .pp-toggles label { display: flex; align-items: center; }
+.pp-inspector .pp-toggles input { width: 15px; height: 15px; margin: 0; accent-color: var(--ui-accent); }
+.pp-view-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+.pp-view-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) 60px 12px;
+  gap: 6px;
+  color: var(--ui-text-muted);
+  font-size: 12px;
+}
+.pp-inspector input[type=range] { margin: 0; padding: 0; height: 20px; accent-color: var(--ui-accent); cursor: pointer; }
+.pp-inspector .pp-view-fields input[type=number] { padding: 6px; height: 32px; font-variant-numeric: tabular-nums; }
+.pp-view-row input[type=number] { text-align: right; }
+.pp-view-gestures { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
+.pp-view-gestures:active { cursor: grabbing; }
+.pp-box[data-view-editor] .spp-preview-surface canvas { pointer-events: auto; }
+.canvas-node.is-selected:has(> .pp-box[data-transparent=true]) { outline:1px solid var(--canvas-theme-accent); }
+.canvas-node:has(> .pp-box[data-transparent=true]),
+.canvas-node .pp-box[data-transparent=true],
+.canvas-node .pp-box[data-transparent=true] .spp-preview .spp-diagram {
+  background:transparent; border-color:transparent; box-shadow:none;
+}
+.canvas-node .pp-hidden-clock { color:var(--pp-muted); pointer-events:none; }

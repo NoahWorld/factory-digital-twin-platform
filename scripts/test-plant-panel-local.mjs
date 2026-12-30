@@ -283,8 +283,76 @@ try{
  assert.equal(await linePath.getAttribute('stroke-width'),'4');
  assert.equal(await page.getByLabel('主题色',{exact:true}).inputValue(),'#49e0a5');
  console.log('CANVAS THEME OK');
- const save=async()=>{const done=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url().includes('/canvas'));await btn('保存画布').click();assert((await done).ok());await wait(250)};
+ const shared=page.getByRole('region',{name:'父组件控制'});
+ const setting=name=>shared.getByLabel(name,{exact:true});
+ await setting('自动循环播放').check();
+ await shared.getByRole('combobox',{name:'播放速度'}).click();
+ await page.getByRole('option',{name:'4×',exact:true}).click();
+ await page.locator('.pp-clock button').filter({hasText:'暂停'}).waitFor();
+ for(const option of ['隐藏右上角控件','隐藏左下角工作状态','隐藏背景','隐藏播放控件'])
+   await setting(option).check();
+ assert.equal(await page.locator('.spp-preview-tools,.spp-working-count,.spp-replay-info,.pp-clock').count(),0);
+ assert.deepEqual(await page.locator('.canvas-node:has(.spp-preview),.pp-box:has(.spp-preview)')
+   .evaluateAll(els=>els.map(el=>getComputedStyle(el).backgroundColor)),['rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)']);
+ await page.locator('.canvas-node').filter({has:page.locator('.spp-preview')}).click();
+ await btn('返回所属面板').waitFor();
+ const modelField=name=>page.getByRole('spinbutton',{name,exact:true});
+ const gesture=page.locator('.spp-preview[data-mode="3d"] canvas').first();
+ const bounds=await gesture.boundingBox();
+ const save=async()=>{
+   const done=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url().includes('/canvas'));
+   await btn('保存画布').click();
+   assert((await done).ok());
+   await page.locator('.canvas-document-meta .is-saved').waitFor();
+ };
+ const panModel=async(x,y)=>{
+   await page.mouse.move(bounds.x+bounds.width*.5,bounds.y+bounds.height*.5);
+   await page.mouse.down({button:'right'});
+   await page.mouse.move(bounds.x+bounds.width*.6,bounds.y+bounds.height*.4,{steps:5});
+   await page.mouse.up({button:'right'});
+   await page.waitForFunction(([x,y])=>document.querySelector('input[aria-label="水平偏移"]').value===x
+     && document.querySelector('input[aria-label="垂直偏移"]').value===y,[x,y]);
+ };
+ await page.getByRole('combobox',{name:'预设视角'}).click();
+ await page.getByRole('option',{name:'俯视',exact:true}).click();
+ for(const [key,value] of [['模型缩放','143'],['水平偏移','1'],['垂直偏移','1']])
+   await modelField(key).fill(value);
  await save();
+ assert.equal(await model.evaluate(el=>el.isConnected),true);
+ // Panning reports the live camera angles, even if the inspector still shows the saved preset.
+ await panModel('11','-9');
+ assert.equal(await modelField('方位角').inputValue(),'0');
+ assert.equal(await modelField('俯视角').inputValue(),'90');
+ assert.equal(await modelField('模型缩放').inputValue(),'143');
+ await btn('恢复默认视角').click();
+ await page.getByRole('combobox',{name:'预设视角'}).click();
+ await page.getByRole('option',{name:'左前等轴'}).click();
+ await panModel('10','-10');
+ assert.equal(await modelField('方位角').inputValue(),'-45');
+ assert.equal(await modelField('俯视角').inputValue(),'35');
+ assert.deepEqual(await gesture.boundingBox(),bounds);
+ await page.mouse.move(bounds.x+bounds.width*.5,bounds.y+bounds.height*.5);
+ await page.keyboard.down('Alt');
+ await page.mouse.down();
+ await page.mouse.move(bounds.x+bounds.width*.55,bounds.y+bounds.height*.55,{steps:5});
+ await page.mouse.up();
+ await page.keyboard.up('Alt');
+ await page.waitForFunction(()=>Number(document.querySelector('input[aria-label="方位角"]').value)<-45
+    && Number(document.querySelector('input[aria-label="俯视角"]').value)>35);
+ assert.equal(await modelField('模型缩放').inputValue(),'100');
+ assert.deepEqual(await gesture.boundingBox(),bounds);
+ await btn('模型居中').click();
+ assert.equal(await modelField('水平偏移').inputValue(),'0');
+ for(const [key,value] of [['模型缩放','120'],['水平偏移','5'],['垂直偏移','-3'],['方位角','-35'],['俯视角','45']])
+   await modelField(key).fill(value);
+ for(const option of ['隐藏右上角控件','隐藏左下角工作状态','隐藏背景','隐藏播放控件','自动循环播放']){
+   assert(await setting(option).isChecked());
+   await setting(option).uncheck();
+ }
+ assert.equal(await model.evaluate(el=>el.isConnected),true);
+ await page.locator('.spp-preview-tools').waitFor();
+ await save();
+ assert.equal(await model.evaluate(el=>el.isConnected),true);
  console.log('SAVED');
  await page.goto(url+'/#/plant-panels');
  await deleteAttempt(409);
@@ -306,6 +374,7 @@ try{
  await page.goto(canvas.replace('/canvas','/preview'));
  const slider=page.getByLabel('面板进度');
  await slider.waitFor();
+ assert.equal(await page.locator('.pp-clock .ui-select-value').innerText(),'4×');
  await linePath.waitFor({state:'attached'});
  assert.equal(await linePath.getAttribute('stroke-width'),'4');
  assert.equal(await page.locator('.pp-clock b').innerText(),name);
@@ -344,7 +413,22 @@ try{
  await page.mouse.down();await page.mouse.move(original.x+100,original.y+135,{steps:10});await page.mouse.up();
  assert((await child.boundingBox()).y>original.y+50);
  assert.deepEqual(await animation.boundingBox(),start);
- await page.locator('.canvas-node').filter({has:page.locator('.spp-preview')}).click();
+ await page.locator('.spp-preview[data-ready=true][data-mode="3d"]').waitFor({timeout:15000});
+ const center=await gesture.boundingBox();
+ const x=center.x+center.width/2,y=center.y+center.height/2;
+ await page.mouse.move(x,y);
+ await page.mouse.down();
+ await page.mouse.move(x+50,y,{steps:5});
+ await page.mouse.up();
+ assert((await animation.boundingBox()).x>start.x+30);
+ assert.equal(await modelField('模型缩放').inputValue(),'120');
+ assert.equal(await modelField('水平偏移').inputValue(),'5');
+ assert.equal(await modelField('垂直偏移').inputValue(),'-3');
+ assert.equal(await modelField('方位角').inputValue(),'-35');
+ assert.equal(await modelField('俯视角').inputValue(),'45');
+ await btn('恢复默认视角').click();
+ assert.equal(await modelField('模型缩放').inputValue(),'100');
+ assert.equal(await modelField('俯视角').inputValue(),'');
  await btn('删除组件').click();await save();
  await page.reload();await page.locator('[data-chart=line]').waitFor();
  assert.equal(await page.locator('.spp-preview').count(),0);await page.goto(canvas.replace('/canvas','/preview'));await slider.waitFor();await slider.press('End');await wait(220);assert.equal(await page.locator('[data-chart=line] output').innerText(),'60');console.log('CHART ONLY OK');await page.goto(canvas);await page.locator('.pp-clock').waitFor();

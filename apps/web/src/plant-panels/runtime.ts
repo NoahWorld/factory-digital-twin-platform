@@ -65,13 +65,14 @@ export type RecordData=Awaited<ReturnType<typeof loadRecord>>;
 export function clock(duration:number) {
   let state={time:0,speed:1,playing:false};
   const listeners=new Set<()=>void>();
-  let frame=0, last=0;
+  let frame=0, last=0, loop=false;
   function update(patch:Partial<typeof state>) {
     state={...state,...patch};
     listeners.forEach(f=>f());
   }
   function advance(now:number) {
-    const time=Math.min(duration,state.time+Math.max(0,now-last)*state.speed/1000);
+    const elapsed=state.time+Math.max(0,now-last)*state.speed/1000;
+    const time=loop && duration>0 ? elapsed%duration : Math.min(duration,elapsed);
     last=now;
     update({time,playing:time<duration});
     if(state.playing) frame=requestAnimationFrame(advance);
@@ -80,15 +81,21 @@ export function clock(duration:number) {
     cancelAnimationFrame(frame);
     update({playing:false});
   }
+  function play() {
+    if(state.playing || duration<=0)return;
+    last=performance.now();
+    update({playing:true,time:state.time>=duration?0:state.time});
+    frame=requestAnimationFrame(advance);
+  }
   return {
     read:()=>state,
     subscribe:(f:()=>void)=>{listeners.add(f);return ()=>{listeners.delete(f);};},
     seek:(time:number)=>{pause();update({time:Math.max(0,Math.min(duration,time))});},
-    toggle:()=>{
-      if(state.playing) return pause();
-      last=performance.now();
-      update({playing:true,time:state.time>=duration?0:state.time});
-      frame=requestAnimationFrame(advance);
+    toggle:()=>state.playing?pause():play(),
+    autoLoop:(enabled:boolean)=>{
+      loop=enabled;
+      if(enabled)play();
+      else pause();
     },
     rate:(speed:number)=>update({speed}),
     dispose:()=>cancelAnimationFrame(frame)
