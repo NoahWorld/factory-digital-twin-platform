@@ -1,7 +1,7 @@
 import { createUuid } from "../uuid";
 import { decodeRunPoint, fetchRun, isRunPoint, runChannels, runLabel, runSample } from "./run-inputs";
-import { request } from "../api";
-import { deviceKey, deviceLabel, deviceTitle, parameterLabel, projectPath, type ProjectDetail } from "../plant-lines/model";
+import { request, UserFacingError } from "../api";
+import { deviceKey, deviceLabel, deviceTitle, parameterLabel, projectPath, type PlantProject, type ProjectDetail } from "../plant-lines/model";
 import type { Point, Samples } from "../plant-lines/monitor";
 import { childLimit, nodeLabels, type NodeKind, type TreeDoc, type TreeNode } from "./runtime";
 import { isOutputPoint, outletCounters } from "./output-count";
@@ -91,9 +91,17 @@ export function connect(doc:TreeDoc,parent:string,child:string):TreeDoc {
 export function pointKey(p:Point) {return JSON.stringify([p.frameId,p.objectId,p.kind]);}
 const prefix="parameter:";
 export function isParameter(key:string) {return key.startsWith(prefix);}
-export async function fetchParameters(projectId:string,versionId:string,signal:AbortSignal) {
+export async function fetchPlantVersion(projectId:string,versionId:string,signal:AbortSignal) {
+  if(!projectId||projectId==="."||projectId===".."||!/^\d+$/.test(versionId))throw new UserFacingError("产线项目或版本无效，请重新选择产线。");
   const {project}=await request<ProjectDetail>(projectPath(projectId)+"?"+new URLSearchParams({version:versionId}),{signal,cache:"no-store"});
-  if(project.id!==projectId||String(project.version)!==versionId||project.status!=="ready")throw Error("设备所在项目版本不可用");
+  if(project?.id!==projectId||String(project.version)!==versionId)throw new UserFacingError("所选版本不可用，返回的产线或版本号不匹配，请重试。");
+  if(project.status!=="ready")throw new UserFacingError("所选产线版本尚未解析成功，请在「SMT 产线」检查解析状态。");
+  return project;
+}
+export async function fetchParameters(projectId:string,versionId:string,signal:AbortSignal) {
+  return projectParameters(await fetchPlantVersion(projectId,versionId,signal));
+}
+export function projectParameters(project:PlantProject) {
   const points=new Map<string,number>(),labels=new Map<string,string>();
   for(const [key,counter] of outletCounters(project.frames??[]))labels.set(key,counter.label);
   for(const frame of project.frames??[])for(const device of frame.objects)for(const p of device.parameters){

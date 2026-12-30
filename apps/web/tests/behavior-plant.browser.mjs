@@ -1,5 +1,4 @@
 // Isolated regression for the Plant timeline -> built-in behavior -> debug flow.
-import { flexTemplate } from "../src/behavior/flex.ts";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
@@ -148,34 +147,12 @@ try {
   await page.getByRole("button",{name:"运行监控",exact:true}).click();
   await card.getByText(/实时采样 525/).waitFor();
   await shot(card,"batch-live");
-  const personal=flexTemplate();
-  personal.nodes.find(n=>n.id==="expand").value=8;
+  // Flex uses the same optional startup tree as any other Plant line.
   const objects=[["Boards","Source","Number","60"],["RepairQueue","Buffer","Capacity","2"],
     ["Repair","Station","ProcTime","100"],["Shipping","Drain"],["HoldPCB","Drain"],["Reject","Drain"]]
     .map(([name,type,key,value],i)=>({id:"n"+i,name,type,parameters:key?[{key,value}]:[]}));
   project.frames=[{...frame,name:"SMTFlex",path:".SMTFlex",objects}];
-  let changes;
-  await context.route("**/behavior-trees",r=>r.fulfill({json:{trees:[{document:personal}]}}));
-  await context.route("**/runs/match",r=>{
-    changes=r.request().postDataJSON().changes;
-    return r.fulfill({json:{run:null}});
-  });
-  await page.reload();
-  const flex=page.getByLabel("返修调度方案");
-  await flex.waitFor();
-  assert.match(await flex.innerText(),/使用当前参数/);
-  await choose(page,"返修调度方案");
-  await page.getByText(/建议缓存 6 位/).waitFor();
-  await page.getByRole("button",{name:"读取树库"}).click();
-  await page.getByText("已读取个人方案，请选择").waitFor();
-  await choose(page,"返修调度方案");
-  await page.getByText(/建议缓存 8 位/).waitFor();
-  await page.getByRole("button",{name:"应用建议"}).click();
-  await page.getByText("本次修改 · 2").waitFor();
-  for(let i=0;i<40 && !changes?.length;i++)await new Promise(resolve=>setTimeout(resolve,50));
-  assert.deepEqual(changes.map(c=>[c.key,c.value]),[["Capacity",8],["ProcTime",48]]);
-  // The same variable is bound and written. Check the actual request, not only the preview.
-  project.frames=[frame];
+  await context.route("**/runs/match",r=>r.fulfill({json:{run:null}}));
   const rule={id:"startup",name:"零投料",variables:{a:0},bindings:{a:{
     projectId:"sample",versionId:"1",point:'parameter:["f","n0","Number"]'}},
     nodes:[{id:"start",kind:"root",name:"开始",x:0,y:0,children:["write"]},
@@ -183,6 +160,20 @@ try {
   let revision=1;
   const submitted=[];
   await context.route("**/behavior-trees",r=>r.fulfill({json:{trees:[{revision,document:rule}]}}));
+  await context.route("**/sample/runs",r=>r.fulfill({json:{run:{...run,...r.request().postDataJSON(),id:"flex-default"}}}),{times:1});
+  await page.reload();
+  const startup=page.getByRole("combobox",{name:"启动行为树"});
+  await startup.waitFor();
+  assert.match(await startup.innerText(),/不使用行为树/);
+  assert.equal(await page.getByLabel("返修调度方案").count(),0);
+  assert.equal(await page.locator(".spp-fields .br-card").count(),1);
+  const [baseline]=await Promise.all([
+    page.waitForRequest(r=>r.url().endsWith("/sample/runs")&&r.method()==="POST"),
+    page.locator(".spp-quick").click()
+  ]);
+  assert.deepEqual(baseline.postDataJSON().changes,[]);
+  // The same variable is bound and written. Check the actual request, not only the preview.
+  project.frames=[frame];
   await context.route("**/sample/runs",r=>{
     const body=r.request().postDataJSON();
     submitted.push(body);
@@ -229,12 +220,20 @@ try {
   const picker=await context.newPage();
   await picker.goto(base+"#/behavior?tree=gate");
   await picker.getByRole("button",{name:"管理变量"}).click();
-  for(const [name,option] of [["良品数",/Dispatch.*累计出货.*只读/],["投料数",/投料数量/]]){
+  for(const [name,option] of [["良品数",/Dispatch.*累计出货/],["投料数",/投料数量/]]){
     const variable=picker.locator(".bt-var").filter({hasText:name});
     await variable.getByRole("button",{name:"绑定数据"}).click();
-    await choose(picker,"产线项目");
-    await picker.getByRole("combobox",{name:"设备参数",exact:true}).click();
-    await picker.getByRole("option",{name:option}).click();
+    const modal=picker.locator("dialog.bt-bind");
+    if(name==="良品数")await choose(picker,"产线项目");
+    else assert.equal(await modal.getByRole("combobox",{name:"产线项目"}).count(),0);
+    await modal.getByRole("combobox",{name:"读写权限"}).click();
+    await modal.getByRole("option",{name:"只读",exact:true}).click();
+    const count=modal.getByRole("radio",{name:/Dispatch.*累计出货/});
+    await count.waitFor();
+    assert.equal(await count.isDisabled(),name==="投料数");
+    if(name==="投料数")await modal.getByRole("button",{name:"重置筛选"}).click();
+    await modal.getByRole("radio",{name:option}).check();
+    await modal.getByRole("button",{name:"确认绑定"}).click();
   }
   await picker.getByText("结构正常",{exact:true}).waitFor();
   await picker.getByRole("button",{name:"保存",exact:true}).click();

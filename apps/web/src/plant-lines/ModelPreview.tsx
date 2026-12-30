@@ -7,6 +7,7 @@ import { dynamicText, equipmentAt, uniqueStates, type Reading } from "./dynamics
 import { sceneReadings, stateLight } from "./dynamic-scene";
 import { indexReplay } from "./replay-scene";
 import { mountMap } from "./preview-map";
+import { Coverage, type PlantCoverage } from "./coverage";
 import "./preview.css";
 
 type Status = "loading" | "ready" | "failed";
@@ -55,6 +56,7 @@ export function ModelPreview(props: Props) {
   const [enhanced,setEnhanced] = useState(false);
   const [lines, setLines] = useState(false);
   const [help, toggleHelp] = useState(false);
+  const [coverage, setCoverage] = useState<PlantCoverage>();
   const [ground, setGround] = useState({ enabled: false, estimated: false });
   const { path, selected, frame, projectId, upgrade, panelCamera } = props;
   const hasModel = !!path && frame.hasModel;
@@ -78,6 +80,7 @@ export function ModelPreview(props: Props) {
   // frame in 2D only opens the new GLB when the user returns to 3D.
   useEffect(() => {
     setStatus("loading");
+    setCoverage(undefined);
     note("");
     pin.current!.hidden = true;
     return () => { scene.current?.dispose(); scene.current = null; };
@@ -94,7 +97,8 @@ export function ModelPreview(props: Props) {
     try {
       const input: PreviewProps = { frame, path, projectId, panelCamera, onSelect: item => select.current(item),
         onViewChange: editing ? view => changeView.current?.(view) : undefined };
-      scene.current = mountPreview(host.current!, pin.current!, input, ({ enabled, estimated }) => {
+      scene.current = mountPreview(host.current!, pin.current!, input, ({ enabled, estimated }, report) => {
+        setCoverage(report);
         setGround({ enabled, estimated });
         setStatus("ready");
       }, fail, note);
@@ -219,7 +223,8 @@ export function ModelPreview(props: Props) {
       {!props.hideStatus && interactive && replayTime !== undefined && !!replay?.length && <div className="spp-replay-info" title={pose && selected ? "所选设备上采样到 " + (pose.counts.get(selected.id) ?? 0) + " 件" : undefined}>
         {!pose ? "暂无工件轨迹" : <>工件采样 <b>{pose.pieces.length}</b> 件</>}
       </div>}
-      {!failed && frame.warning && (!hasModel || !flat) &&
+      {!props.hideStatus && !flat && coverage && <Coverage report={coverage} frame={frame} />}
+      {!failed && frame.warning && (!hasModel || !flat) && !(coverage && frame.warning.includes("组件报告")) &&
         <div className="spp-preview-origin" title={frame.warning}>{frame.warning}</div>}
       {failed && <div>三维加载失败，请检查网络或 WebGL
         <button type="button" onClick={() => { setLines(false); setRetry(n => n + 1); }}>重试</button></div>}

@@ -1,6 +1,7 @@
 const shapes = {
   search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6",
   upload: "M12 15V3m-5 5 5-5 5 5M4 15v5h16v-5",
+  save: "M4 3h12l5 5v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM8 3v6h8V3M7 21v-8h10v8",
   panelLeft: "M3 4h18v16H3zM10 4v16",
   panelRight: "M3 4h18v16H3zM14 4v16",
   twin: "M12 2 2.8 7.2v9.6L12 22l9.2-5.2V7.2L12 2Zm0 10L3 7.3M12 12l9-4.7M12 12v10M7.6 4.6l9.2 5.1",

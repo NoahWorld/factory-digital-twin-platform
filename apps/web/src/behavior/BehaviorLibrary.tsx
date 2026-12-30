@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createUuid } from "../uuid";
 import { ApiRequestError } from "../api";
 import { Icon } from "./Graph";
+import { LineDialog } from "./LineDialog";
 import { listTrees, removeTree, storeTree, type Library, type StoredTree } from "./storage";
 import "./library.css";
 
@@ -10,7 +11,6 @@ type Action={kind:"重命名"|"复制"|"删除"; item:StoredTree};
 const presets=[
   ["feed","sequence","自动上料与加工","库存检查、并行备料与加工"],
   ["quality","selector","质检分流","根据合格率选择处理分支"],
-  ["flex","repeat","SMT Flex · 返修调度","按投板数调整缓存与返修节拍"],
   ["bottling","condition","水果灌装线 · 批次复核","核对投入、在制与出货数量"],
 ] as const;
 const href=(id:string)=>"#/behavior?tree="+encodeURIComponent(id);
@@ -29,6 +29,7 @@ export default function BehaviorLibrary({userId,canSave,canDelete,allowLocal}:Pr
   const [revision,reload]=useState(0);
   const [error,report]=useState("");
   const [action,setAction]=useState<Action>();
+  const [creating,setCreating]=useState(false);
   const [name,setName]=useState("");
   const [busy,setBusy]=useState(false);
   const dialog=useRef<HTMLDialogElement>(null);
@@ -73,8 +74,12 @@ export default function BehaviorLibrary({userId,canSave,canDelete,allowLocal}:Pr
       <h2>我的行为树 {lib&&<small>{lib.items.length}</small>}</h2>
       <input type="search" aria-label="搜索行为树" placeholder="搜索行为树名称" value={query} onChange={e=>search(e.target.value)}/>
       <button className="secondary-button" onClick={()=>reload(v=>v+1)}>刷新</button>
-      {writable&&<a className="primary-button" href="#/behavior?preset=empty"><Icon name="add"/>新建行为树</a>}
+      {writable&&<button className="primary-button" onClick={()=>setCreating(true)}><Icon name="add"/>新建行为树</button>}
     </div>
+    {creating&&<LineDialog close={()=>setCreating(false)} accept={target=>{
+      window.location.hash="#/behavior?"+new URLSearchParams({preset:"empty",project:target.projectId,
+        version:String(target.version),frame:target.frameId});
+    }}/>}
     {error&&!action&&<p role="alert">{error}</p>}
     {!lib&&!error&&<p role="status">正在读取行为树…</p>}
     {lib&&<>
@@ -85,7 +90,8 @@ export default function BehaviorLibrary({userId,canSave,canDelete,allowLocal}:Pr
           <tbody>{rows.map(item=>{
             const doc=item.document;
             return <tr key={doc.id}>
-              <td><a href={href(doc.id)}><Icon name="subtree"/>{doc.name}</a></td>
+              <td><a href={href(doc.id)}><Icon name="subtree"/>{doc.name}</a>
+                <small className="tl-line">{doc.nodes.find(n=>n.kind==="root")?.target?.label}</small></td>
               <td>{doc.nodes.length}</td><td>{Object.keys(doc.variables).length}</td><td>{item.local?"本机":"账号"}</td>
               <td>{new Date(item.updatedAt).toLocaleString("zh-CN",{hour12:false})}</td>
               <td><div className="tl-actions">

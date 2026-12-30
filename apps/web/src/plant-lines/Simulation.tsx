@@ -13,7 +13,6 @@ import { canChange, collectChanges, controllerFor, deviceKey, deviceLabel, devic
   type Device, type Draft, type Frame, type Parameter, type PlantProject, type PlantRoute, type Run } from "./model";
 import { useResource } from "./Jobs";
 import { RunHistory } from "./RunHistory";
-import { FlexPlan } from "./FlexPlan";
 import { BatchReview } from "./BatchReview";
 import { indexChannels } from "./dynamics";
 import { BindingPanel, useBindings } from "./BindingPanel";
@@ -70,8 +69,7 @@ export function Simulation({ treeUser, project, route, editable, screen, setScre
   const [orderId, chooseOrder] = useState<string>();
   const [loadedOrder, setLoadedOrder] = useState<Order>();
   const runsPath = projectPath(project.id) + "/runs";
-  const runs = useResource(runsPath + "?version=" + project.version, pollRuns);
-  const records = useMemo(() => runs.data?.runs.filter(item => !removed.has(item.id)), [runs.data, removed]);
+  const runs = useResource(runsPath + "?version=" + project.version + (orders ? "" : "&includeDrafts=true"), pollRuns);
   const frames = project.frames ?? [];
   const frameId = clip?.run.frameId ?? route.frame ?? "all";
   const target = frames.find(f => f.id === frameId);
@@ -106,6 +104,21 @@ export function Simulation({ treeUser, project, route, editable, screen, setScre
   const programOutputs=run?.status==="ready"?run.result?.scopes.flatMap(s=>s.outputs):live.latest?.runId===run?.id?live.latest?.scope.outputs:undefined;
   const [saving, setSaving] = useState<string>();
   const [saved, setSaved] = useState<Set<string>>(() => new Set());
+  const records = useMemo(() => {
+    const items = runs.data?.runs.filter(item => !removed.has(item.id));
+    if (!items || orders) return items;
+    // The detail poll can finish before the list. Keep the current preview
+    // selectable until the server returns its summary, without duplicating it.
+    if (run?.status === "ready" && run.saved === false && !removed.has(run.id) &&
+        run.projectId === project.id && run.version === project.version &&
+        (!run.draftUntil || Date.parse(run.draftUntil) > Date.now())) {
+      const index = items.findIndex(item => item.id === run.id);
+      if (index < 0) items.unshift(run);
+      else if (pending(items[index])) items[index] = run;
+    }
+    return items.map(item => item.saved === false && saved.has(item.id)
+      ? { ...item, saved: true, draftUntil: undefined } : item);
+  }, [runs.data, removed, orders, run, project.id, project.version, saved]);
   async function saveResult(target: Run) {
     if (!editable || saving || target.projectId !== project.id || target.version !== project.version ||
         target.status !== "ready" || target.saved !== false || saved.has(target.id)) return;
@@ -124,10 +137,17 @@ export function Simulation({ treeUser, project, route, editable, screen, setScre
   }
   function resultActions(target: Run) {
     if (target.status !== "ready" || target.saved === undefined) return null;
-    if (target.saved || saved.has(target.id)) return <span className="spp-kept">已保存</span>;
+    if (target.saved || saved.has(target.id) || records?.some(r=>r.id===target.id && r.saved))
+      return <span className="spp-kept">已保存</span>;
     return <span className="spp-draft-result">
-      <strong title={target.draftUntil ? "离开项目前请保存。临时结果有效至 " + new Date(target.draftUntil).toLocaleString() : undefined}>未保存</strong>
+      <span className="spp-draft-info">
+        <strong>未保存</strong>
+        {target.draftUntil && <time dateTime={target.draftUntil} title={"临时结果有效至 " + new Date(target.draftUntil).toLocaleString()}>
+          {new Date(target.draftUntil).toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false})} 到期
+        </time>}
+      </span>
       {editable && <button type="button" disabled={!!saving} onClick={() => void saveResult(target)}>
+        <Icon name="save" size={18}/>
         {saving === target.id ? "保存中…" : "保存结果"}
       </button>}
     </span>;
@@ -432,11 +452,6 @@ export function Simulation({ treeUser, project, route, editable, screen, setScre
               change(source,source.parameter,"-1");
               setSeconds("28800");
             },programOutputs,run)}
-            {!history && !reviewing && !telemetry && !showChanges && editable && <FlexPlan
-              frames={active} drafts={drafts} ready={ready} treeUser={treeUser} apply={updates=>{
-                for(const item of updates) change(item,item.parameter,Number(item.text)===Number(item.parameter.value)?"":item.text);
-                setShowChanges(true);
-              }} />}
             {!history && telemetry !== "bindings" && !showChanges && <BatchReview project={project} run={run} player={player} />}
             {telemetry === "bindings" && displayed ? <BindingPanel key={displayed.id} frame={displayed}
               readings={frameReadings} player={player} store={bindings} editable={editable} selected={current?.device} />

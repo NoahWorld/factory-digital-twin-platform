@@ -99,7 +99,10 @@ try {
       runs.push({...runs[2],id,saved:true,changes:submissions.at(-1).changes});
       return reply({id,saved:true});
     }
-    if(path.endsWith("/runs"))return reply({runs});
+    if(path.endsWith("/runs")){
+      const previews=url.searchParams.get("includeDrafts")==="true" && liveRun?.status==="ready" && !liveRun.saved;
+      return reply({runs:previews?[{...liveRun,result:undefined},...runs]:runs});
+    }
     if(path.endsWith("/clock")){
       const {revision,speed,paused}=req.postDataJSON();
       assert.equal(revision,liveRun.clockRevision);
@@ -392,7 +395,7 @@ try {
   await page.waitForFunction(()=>document.querySelector(".spp-forecast strong")?.textContent==="2");
   assert.equal(await progress.inputValue(),"10");
   assert.equal(liveRun.speed,4);
-  liveRun={...liveRun,status:"ready",result:{warnings:[],scopes:[{frameId:"f",seconds:liveRun.seconds,outputs:[],
+  liveRun={...liveRun,status:"ready",draftUntil:new Date(Date.now()+86400000).toISOString(),result:{warnings:[],scopes:[{frameId:"f",seconds:liveRun.seconds,outputs:[],
     dynamics:{step:1,channels:[{...point,points:[[0,"working"]]}]}}]}};
   await btn("播放动画").waitFor();
   assert.equal(+await field("回放进度").inputValue(),liveRun.seconds);
@@ -400,8 +403,24 @@ try {
   await page.getByText("未保存",{exact:true}).waitFor();
   assert.deepEqual(saves,["quick"]);
   await btn("方案对比").click();
+  const history=page.getByRole("complementary",{name:"计算记录列表"});
+  const draft=history.getByRole("button",{name:/未保存/});
+  await draft.waitFor();
+  assert.equal(await draft.getAttribute("aria-pressed"),"true");
+  await page.locator(".ph-header").getByText(/到期/).waitFor();
+  await btn("刷新记录").click();
+  await history.locator(".pl-list button").filter({hasText:"基线方案"}).first().click();
+  await btn("保存结果").waitFor({state:"detached"});
+  await draft.click();
+  await btn("保存结果").waitFor();
+  assert.equal(await draft.count(),1);
+  assert.deepEqual(saves,["quick"]);
+  if(process.env.PLANT_DRAFT_SHOT)await page.screenshot({path:process.env.PLANT_DRAFT_SHOT});
   await btn("保存结果").click();
   await page.getByText("已保存",{exact:true}).waitFor();
+  await draft.waitFor({state:"detached"});
+  assert.equal(await history.locator(".pl-list button").count(),5);
+  assert.equal(await history.locator('.pl-list button[aria-pressed="true"]').count(),1);
   assert.deepEqual(saves,["quick","live"]);
   await btn("数字孪生").click();
   assert.equal(await btn("保存结果").count(),0);

@@ -80,6 +80,25 @@ test("3D carriers follow mesh centers or Plant coordinates and release all insta
 
 const channel = (kind, ...points) => ({ kind, points, objectId: "a", frameId: "f" });
 
+test("a large workshop cannot enlarge a small workpiece through the roof", () => {
+  const scene = new T.Scene();
+  const box = new T.Box3(new T.Vector3(0, 0, 0), new T.Vector3(.5, .8, .6));
+  const symbols = addWorkpieces(scene, frame, new Map([["a", box]]), 260);
+  symbols.update(indexReplay(frame, [replay([0, 8, "f", "a"])])(1));
+  const matrix = new T.Matrix4();
+  scene.children[0].getMatrixAt(0, matrix);
+  assert.ok(Math.abs(matrix.elements[0] - .2) < 1e-6);
+  assert.equal(scene.children[0].material.depthTest, true);
+  symbols.dispose();
+});
+
+test("native variable panels use the current frame's samples and preserve zero", () => {
+  const scope = {id:"f", objects:[{id:"a", type:"Variable"}]};
+  const values = sceneReadings(scope, [{step:1, channels:[channel("variable",[0,0],[3,12])]}]);
+  assert.equal(values(4).get("a").display, "12");
+  assert.equal(values(0).get("a").display, "0");
+});
+
 test("visible zero, changing displays and device states stay bound to a single frame on backwards seeks", () => {
   const at = sceneReadings(frame, [{ step: 1, channels: [
     channel("display", [0, 0], [10, 2]),

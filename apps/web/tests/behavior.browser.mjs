@@ -33,6 +33,13 @@ const issues=[],writes=[];
 page.setDefaultTimeout(5000);
 page.on("pageerror",err=>{issues.push(err.message);console.error(err.message);});
 try {
+  let detailStatus=200,detailReads=0;
+  const project={id:"sample",name:"包装测试线",version:2,status:"ready",frames:[
+    {id:"main",name:"主线",controller:true,objects:[{id:"n1",name:"Feed",type:"Source",parameters:[{key:"Number",value:"30"}]}]},
+    {id:"sub",name:"包装区",parentId:"main",objects:[{id:"n2",name:"Exit",type:"Drain",parameters:[]},
+      ...Array.from({length:135},(_,i)=>({id:"n"+(i+3),name:"Station"+i,type:"Station",parameters:[{key:"ProcTime",value:"10"}]}))]},
+    {id:"other",name:"独立区域",controller:true,objects:[{id:"n1",name:"Hidden",type:"Drain",parameters:[]}]},
+  ]};
   await page.route("**/*",route=>{
     const req=route.request(),url=new URL(req.url()),path=url.pathname;
     if(url.origin!=="http://127.0.0.1") return route.abort();
@@ -40,6 +47,12 @@ try {
       '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><link rel="stylesheet" href="/fixture.css"><div id="root"></div><script type="module" src="/fixture.js"></script></html>'});
     const file=outputFiles.find(f=>f.path.endsWith(path.slice(1)));
     if(file) return route.fulfill({contentType:path.endsWith(".js")?"application/javascript":"text/css",body:file.text});
+    if(path==="/api/v1/plant-projects")return route.fulfill({json:{projects:[project,{...project,id:"bad",name:"未解析",status:"failed"}]}});
+    if(path==="/api/v1/plant-projects/sample"&&url.searchParams.get("version")==="2"){
+      detailReads++;
+      if(detailStatus===0)return route.abort("internetdisconnected");
+      return detailStatus===200?route.fulfill({json:{project}}):route.fulfill({status:detailStatus,json:{error:"request_failed"}});
+    }
     if(path.startsWith("/api/v1/behavior-trees")) {
       if(!online) return route.fulfill({status:404,json:{error:"route_not_found"}});
       if(req.method()==="GET")return route.fulfill({json:{trees:saved?[saved]:[]}});
@@ -55,6 +68,19 @@ try {
   let online=false,saved=null,conflict=false;
   const $=s=>page.locator(s),click=s=>$(s).first().click();
   const textBtn=name=>page.getByRole("button",{name,exact:true}).first();
+  async function configureLine(){
+    const modal=page.locator("dialog.bt-bind");
+    const enter=modal.getByRole("button",{name:"进入编辑器"});
+    assert.equal(await enter.isDisabled(),true);
+    await modal.getByRole("combobox",{name:"产线项目"}).click();
+    assert.equal(await modal.getByRole("option",{name:/未解析/}).count(),0);
+    await modal.getByRole("option",{name:/包装测试线/}).click();
+    await modal.getByRole("combobox",{name:"执行框架"}).click();
+    assert.equal(await enter.isDisabled(),true);
+    await modal.getByRole("option",{name:/主线/}).click();
+    await enter.click();
+    await page.locator(".bt-current-line").filter({hasText:/包装测试线 · V2.*主线/}).waitFor();
+  }
   const status=s=>$(".bt-signal").getByText(s,{exact:true}).waitFor({state:"visible"});
   const ready=async()=>{await $(".bt-node").first().waitFor();await page.waitForTimeout(130);};
   page.on("dialog",d=>d.accept());
@@ -106,6 +132,8 @@ try {
   await click(".bt-save");await page.getByText("已保存",{exact:true}).waitFor();
   assert.equal(saved.revision,2);
   await textBtn("树库").click();await textBtn("新建").click();
+  await configureLine();
+  await textBtn("解除节点绑定").click();
   await ready();
   assert.equal(await $(".bt-node").count(),1);
   const box=await $(".bt-graph").boundingBox();
@@ -126,10 +154,45 @@ try {
   online=false;
   await page.goto("http://127.0.0.1/#/behavior");
   const link=name=>page.getByRole("link",{name,exact:true});
-  await link("新建行为树").waitFor();
+  await textBtn("新建行为树").waitFor();
   assert.equal(await $(".bt-graph").count(),0);
-  await link("新建行为树").click();await ready();
+  await textBtn("新建行为树").click();
+  await textBtn("取消").click();
+  assert.equal(await $(".bt-graph").count(),0);
+  await textBtn("新建行为树").click();await configureLine();await ready();
+  // The new editor already has the authorized manifest. Opening a picker and
+  // resolving labels must still work if the service becomes unavailable.
+  const readsWhileCreating=detailReads;
+  detailStatus=503;
   await page.getByLabel("行为树名称").fill("上料测试");
+  await click('[data-kind="feedOne"]');
+  await textBtn("选择供料源").click();
+  const dialog=page.locator("dialog.bt-bind");
+  await dialog.getByRole("radio",{name:/Feed/}).check();
+  await textBtn("确认绑定").click();
+  await page.getByRole("button",{name:/^变量 0/}).click();
+  await page.getByPlaceholder("变量名称").fill("节拍");
+  await page.getByTitle("新增变量").click();
+  await textBtn("绑定数据").click();
+  await dialog.getByText("共 137 项").waitFor();
+  assert.equal(await dialog.getByRole("combobox",{name:"产线项目"}).count(),0);
+  assert.equal(await dialog.getByText("独立区域").count(),0);
+  await dialog.getByRole("button",{name:"折叠 包装区"}).click();
+  await dialog.getByRole("button",{name:"展开 包装区"}).click();
+  await textBtn("下一页").click();
+  await dialog.getByText("2 / 4").waitFor();
+  await dialog.getByRole("combobox",{name:"设备类型"}).click();
+  await dialog.getByRole("option",{name:"工位",exact:true}).click();
+  await dialog.getByRole("combobox",{name:"参数类型"}).click();
+  await dialog.getByRole("option",{name:"加工时间",exact:true}).click();
+  await dialog.getByRole("searchbox").fill("包装区 Station134");
+  await dialog.getByText("共 1 项").waitFor();
+  await dialog.getByRole("navigation").getByText("Station134",{exact:true}).click();
+  await dialog.getByRole("radio",{name:/Station134/}).check();
+  await textBtn("确认绑定").click();
+  await page.getByText(/Station134.*加工时间/).first().waitFor();
+  assert.equal(detailReads,readsWhileCreating);
+  detailStatus=200;
   await click(".bt-save");await page.getByText("本机草稿",{exact:true}).waitFor();
   await link("返回行为树管理").click();
   await link("上料测试").waitFor();
@@ -141,14 +204,38 @@ try {
   if(process.env.BEHAVIOR_LIBRARY_SHOT)await page.screenshot({path:process.env.BEHAVIOR_LIBRARY_SHOT});
   await page.getByLabel("搜索行为树").fill("副本");
   assert.equal(await $(".tl-list tbody tr").count(),1);
-  await link("编辑").click();await ready();await page.reload();await ready();
+  await link("编辑").click();await ready();
+  detailStatus=503;
+  await page.reload();await ready();
   assert.equal(await page.getByLabel("行为树名称").inputValue(),"上料逻辑 副本");
+  await $(".bt-current-line").filter({hasText:/包装测试线 · V2.*主线/}).waitFor();
+  await $(".bt-node").filter({hasText:"Feed"}).first().waitFor();
+  await page.getByRole("button",{name:/^变量 1/}).click();
+  await textBtn("更换绑定").click();
+  await dialog.getByRole("alert").filter({hasText:/服务.*异常/}).waitFor();
+  const retry=dialog.getByRole("button",{name:"重试",exact:true});
+  detailStatus=0;
+  await retry.click();
+  await dialog.getByRole("alert").filter({hasText:/网络/}).waitFor();
+  detailStatus=403;
+  await retry.click();
+  await dialog.getByRole("alert").filter({hasText:/无权|没有权限/}).waitFor();
+  detailStatus=404;
+  await retry.click();
+  await dialog.getByRole("alert").filter({hasText:/未找到所选产线版本/}).waitFor();
+  assert.equal(await dialog.getByRole("table").count(),0);
+  detailStatus=200;
+  await retry.click();
+  await dialog.getByText("共 137 项").waitFor();
+  await textBtn("取消").click();
+  await page.getByText(/Station134.*加工时间/).first().waitFor();
   await link("返回行为树管理").click();
   await $(".tl-list tr").filter({hasText:"副本"}).getByText("删除").click();
   await textBtn("确认删除").click();
   await link("上料逻辑 副本").waitFor({state:"detached"});
   await link("上料逻辑").waitFor();
-  await click('.tl-templates a[href$="preset=flex"]');await ready();
+  assert.equal(await $('.tl-templates a[href$="preset=flex"]').count(),0);
+  await click('.tl-templates a[href$="preset=quality"]');await ready();
   assert.deepEqual(issues,[]);
   console.log("PASS behavior library CRUD, search, reload, template navigation and editor regression");
 } finally {await browser.close();}

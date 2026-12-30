@@ -106,7 +106,7 @@ function displayText(scene: T.Scene, height: number, native: boolean) {
 }
 
 export function addDynamicGraphics(scene: T.Scene, camera: T.Camera, frame: Frame,
-  nodes: Map<string, T.Object3D[]>, boxes: Map<string, T.Box3>, span: number) {
+  nodes: Map<string, T.Object3D[]>, boxes: Map<string, T.Box3>, span: number, hasPanel = (_id: string) => false) {
   const byId = new Map(frame.objects.map(obj => [obj.id, obj]));
   const displays = new Map<string, ReturnType<typeof displayText>>();
   const assemblies = new Map<string, ReturnType<typeof captureAssembly>>();
@@ -146,7 +146,7 @@ export function addDynamicGraphics(scene: T.Scene, camera: T.Camera, frame: Fram
         if (!location && !box) continue;
         if (location) at.set(...toWorld(location));
         else box!.getCenter(at);
-        if (value.display !== undefined) {
+        if (value.display !== undefined && !hasPanel(id)) {
           const native = obj.type === "Display";
           if (!native) {
             if (box) { box.getCenter(at); at.y = box.max.y; }

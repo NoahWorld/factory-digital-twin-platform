@@ -17,6 +17,7 @@
 .tl-list :is(th,td):last-child {text-align:right;width:1%}
 .tl-list td:first-child a {display:inline-flex;align-items:center;gap:10px;white-space:normal;color:var(--ui-text-strong);font-weight:600;max-width:36vw}
 .tl-list svg,.tl-templates svg {color:var(--ui-accent);flex:none}
+.tl-line:not(:empty) {display:block;color:var(--ui-text-muted);font-size:12px;margin:4px 0 0 28px;max-width:34vw;white-space:normal}
 .tl-actions {display:flex;gap:16px;justify-content:flex-end}
 .tl-actions a,.tl-list button {color:var(--ui-accent);font:inherit;background:none;border:0;cursor:pointer;padding:2px 0}
 .tl-list :is(button,a):hover {text-decoration:underline}
@@ -28,7 +29,7 @@
 .tl-templates a {padding:20px;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:6px 12px}
 .tl-templates a:hover {border-color:var(--ui-accent)}
 .tl-templates svg {grid-row:span 2;width:40px;height:40px;padding:10px;border-radius:10px;background:var(--ui-accent-soft)}
-.tree-library dialog {width:min(420px,90vw);padding:24px}
+.tree-library dialog:not(.bt-bind) {width:min(420px,90vw);padding:24px}
 .tree-library dialog::backdrop {background:var(--ui-backdrop)}
 .tree-library dialog label {display:grid;gap:8px;margin-top:20px}
 .tree-library footer {justify-content:flex-end;margin:24px 0 0}

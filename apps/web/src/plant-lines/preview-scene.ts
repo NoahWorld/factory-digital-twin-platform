@@ -14,6 +14,8 @@ import { addWorkpieces } from "./replay-mesh";
 import type { ReplayPose } from "./replay-scene";
 import type { SceneReadings } from "./dynamic-scene";
 import { addDynamicGraphics } from "./dynamic-mesh";
+import { createPlantPanels } from "./plant-panels";
+import type { PlantCoverage } from "./coverage";
 
 export type PreviewTheme = {
   surfaceColor: string;
@@ -172,7 +174,8 @@ function sameView(a?: PlantModelView, b?: PlantModelView) {
 }
 
 export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
-  { projectId, path, frame, onSelect, panelCamera, onViewChange }: PreviewProps, ready: (ground: ReturnType<typeof groundLayout>) => void,
+  { projectId, path, frame, onSelect, panelCamera, onViewChange }: PreviewProps,
+  ready: (ground: ReturnType<typeof groundLayout>, coverage?: PlantCoverage) => void,
   fail: (error: unknown) => void, note: (text: string) => void): PreviewControls {
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
   const canvas = renderer.domElement;
@@ -184,6 +187,7 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
   renderer.toneMappingExposure = .91;
   host.append(canvas);
   const scene = new T.Scene();
+  const panels = createPlantPanels();
   const camera = new T.PerspectiveCamera(30, 1);
   const orbit = new OrbitControls(camera, canvas);
   // Dashboard panning should track the pointer and stop when it stops.
@@ -439,8 +443,10 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
       if (!(node instanceof T.Mesh)) return;
       if (node.geometry.boundsTree && !(node instanceof T.SkinnedMesh) && !(node instanceof T.InstancedMesh)) node.raycast = acceleratedRaycast;
       const materials = Array.isArray(node.material) ? node.material : [node.material];
-      node.castShadow = materials.some(m => !m.transparent);
-      node.receiveShadow = true;
+      if (!panels.bind(node)) {
+        node.castShadow = materials.some(m => !m.transparent);
+        node.receiveShadow = true;
+      }
       for (const m of materials) {
         if (finished.has(m)) continue;
         finished.add(m);
@@ -462,7 +468,8 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
     lighting = studio(scene, renderer, bounds, span, layout);
     framing = bounds;
     resize();
-    ready(layout);
+    const report = model.userData.plantCoverage;
+    ready(layout, report && { ...report, omittedLabels: panels.skipped });
   }).catch(reason => { if (!controller.signal.aborted) fail(reason); });
 
   function locate() {
@@ -499,7 +506,8 @@ export function mountPreview(host: HTMLDivElement, pin: HTMLDivElement,
       if (!model || (!pose && !carriers && !next && !graphics)) return;
       if (readings !== next) {
         readings = next;
-        graphics ??= addDynamicGraphics(scene, camera, frame, nodes, boxes, span);
+        panels.update(readings);
+        graphics ??= addDynamicGraphics(scene, camera, frame, nodes, boxes, span, panels.has);
         if (graphics.update(readings)) {
           batches?.sync();
           renderer.shadowMap.needsUpdate = true;

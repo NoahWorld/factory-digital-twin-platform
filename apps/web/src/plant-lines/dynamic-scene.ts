@@ -25,8 +25,9 @@ export const stateLight = (state: string) => lights.get(state) ?? "#88a4bf";
 // Read the last known sample independently on every seek. Values for objects
 // outside the active Plant frame never participate even if their IDs match.
 export function sceneReadings(frame: Frame, scopes: Dynamics[]) {
-  const entries = indexChannels([frame], scopes).filter(({ channel: { kind } }) =>
-    kind !== "chart" && kind !== "variable");
+  const variables = new Set(frame.objects.filter(o => o.type === "Variable").map(o => o.id));
+  const entries = indexChannels([frame], scopes).filter(({ channel: { kind, objectId } }) =>
+    kind !== "chart" && (kind !== "variable" || variables.has(objectId)));
   if (!entries.length) return;
   let previous: SceneReadings | undefined;
   let last: unknown[] = [];
@@ -51,6 +52,7 @@ export function sceneReadings(frame: Frame, scopes: Dynamics[]) {
           break;
         }
         case "visible": if (typeof v === "boolean") record.visible = v; break;
+        case "variable":
         case "display":
           record.display = channel.binding ? formatBinding(channel.binding, v) : dynamicText("display", v);
           break;

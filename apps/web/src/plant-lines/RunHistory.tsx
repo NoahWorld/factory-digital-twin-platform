@@ -109,7 +109,10 @@ export function RunHistory({ project, editable, onRemoved, resultActions, stopRu
             const name = planName(r, frames);
             const location = frameLabel(frames, r.frameId);
             return <button key={r.id} aria-pressed={id === r.id} onClick={() => selectRun(r.id)}>
-              <span className="ph-line"><strong title={name}>{name}</strong>{r.status!=="ready" && <Status job={r} run />}</span>
+              <span className="ph-line"><strong title={name}>{name}</strong>
+                {r.status!=="ready" ? <Status job={r} run /> : r.saved===false && <span className="ph-draft"
+                  title={r.draftUntil ? "临时结果有效至 " + new Date(r.draftUntil).toLocaleString() : undefined}>未保存</span>}
+              </span>
               <small className="ph-line" title={location+" · "+r.id}><time>{dateLabel(r)}</time><span>{durationClock(r.seconds)}</span></small>
             </button>;
           })}
@@ -122,7 +125,7 @@ export function RunHistory({ project, editable, onRemoved, resultActions, stopRu
             <RecordTitle run={run} title={planName(run,frames)} path={path} editable={editable && !error && !current.error}
               renamed={() => { search(""); selectRun(run.id); current.reload(); reload(); }}
               removed={() => onRemoved(run.id, list.find(item=>item.id!==run.id)?.id)}>
-              {run.status !== "ready" && <Status job={run} run />}{resultActions(run)}
+              {run.status !== "ready" && <Status job={run} run />}
             </RecordTitle>
             <div className="ph-meta">
               <span>{frameLabel(frames, run.frameId)}</span>
@@ -130,6 +133,7 @@ export function RunHistory({ project, editable, onRemoved, resultActions, stopRu
               <time>{dateLabel(run)}</time>
               <details><summary>编号 {run.id.slice(-6)}</summary><span>任务编号 {run.id}</span></details>
             </div>
+            {resultActions(run)}
           </div>
           {run.live && pending(run) && stopRun && <button className="secondary-button" disabled={!!stopping}
             onClick={async () => { await stopRun(run); current.reload(); }}>

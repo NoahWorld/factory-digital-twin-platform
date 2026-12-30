@@ -3,14 +3,17 @@ import { createUuid } from "../uuid";
 import { ApiRequestError } from "../api";
 import { Select } from "../components/Select";
 import { childLimit, nodeLabels, validateTree, type NodeKind, type TreeDoc, type TreeNode } from "./runtime";
-import { connect, groups, newNode, template } from "./editor";
+import { connect, fetchPlantVersion, groups, newNode, template } from "./editor";
+import { LineDialog } from "./LineDialog";
+import { boundLine, lineTarget, type Target } from "./equipment";
+import { BindingVersion, projectError, useProjectVersion } from "./binding-version";
+import type { PlantProject } from "../plant-lines/model";
 import { Graph, Icon, tone } from "./Graph";
 import { Inspector } from "./Inspector";
 import { statuses, useDebug } from "./useDebug";
 import { listTrees, removeTree, storeTree, type Library, type StoredTree } from "./storage";
 import { BatchPicker, BatchStatus } from "./BatchPicker";
 import { loadBatch, parseBatchLink } from "./batch-source";
-import { flexTemplate } from "./flex";
 import { bottlingTemplate } from "./bottling";
 import { compileProgram, usesPlantRuntime, startHref } from "./live-start";
 import "./behavior.css";
@@ -47,10 +50,13 @@ export default function BehaviorPage({userId,back,canSave,canDelete,allowLocal,b
   const [loadError,setLoadError]=useState("");
   const [reload,setReload]=useState(0);
   const [doc,setDoc]=useState<TreeDoc>(()=>template());
+  const binding=boundLine(doc);
+  const version=useProjectVersion(binding?.projectId,binding?.version);
   const [initial,setInitial]=useState(doc);
   const [past,setPast]=useState<TreeDoc[]>([]),[future,setFuture]=useState<TreeDoc[]>([]);
   const [selected,select]=useState(doc.nodes[2]?.id);
   const [open,setOpen]=useState(false);
+  const [creating,setCreating]=useState(false);
   const [pickingBatch,setPickingBatch]=useState(false);
   const [saving,setSaving]=useState(false);
   const [toast,notify]=useState("");
@@ -77,20 +83,24 @@ export default function BehaviorPage({userId,back,canSave,canDelete,allowLocal,b
     const query=new URLSearchParams(batchQuery);
     const treeId=query.get("tree"), preset=query.get("preset");
     const link=batchQuery && parseBatchLink(batchQuery);
-    if(batchQuery && !link && !(query.size===1 && (treeId || preset))) {
+    const line=preset==="empty"&&query.size===4&&query.get("project")&&query.get("version")&&query.get("frame");
+    if(batchQuery && !link && !line && !(query.size===1 && (treeId || preset))) {
       setLoadError("无效的行为树地址"); return;
     }
-    Promise.all([listTrees(key,controller.signal,allowLocal),link ? loadBatch(link,controller.signal) : undefined])
-      .then(([result,batch])=>{
+    Promise.all([listTrees(key,controller.signal,allowLocal),link ? loadBatch(link,controller.signal) : undefined,
+      line?fetchPlantVersion(query.get("project")!,query.get("version")!,controller.signal)
+        .catch(reason=>{throw Error(projectError(reason));}):undefined])
+      .then(([result,batch,project])=>{
         if(controller.signal.aborted)return;
         if(batch)load(batch);
         else if(treeId){
           const saved=result.items.find(item=>item.document.id===treeId);
           if(!saved)throw Error("行为树不存在或无权访问");
           load(saved.document);
-        }else if(preset==="flex")load(flexTemplate());
+        }else if(project&&line)startTree(lineTarget(project,line),project);
         else if(preset==="bottling")load(bottlingTemplate());
-        else if(preset==="empty"||preset==="quality"||preset==="feed")load(template(preset));
+        else if(preset==="empty"){load(template("empty"));setCreating(true);}
+        else if(preset==="quality"||preset==="feed")load(template(preset));
         else if(preset)throw Error("行为树模板不存在");
         else if(result.items[0])load(result.items[0].document);
         setLib(result);
@@ -115,9 +125,16 @@ export default function BehaviorPage({userId,back,canSave,canDelete,allowLocal,b
     return ()=>window.removeEventListener("beforeunload",warn);
   },[dirty]);
 
-  function load(d:TreeDoc) {
+  function load(d:TreeDoc,project?:PlantProject) {
+    version.remember(project);
     debug.reset();setDoc(d);setInitial(d);setPast([]);setFuture([]);select(d.nodes.find(n=>n.kind==="condition")?.id??d.nodes[0]?.id);
     setOpen(false);setFilter(false);
+  }
+  function startTree(target:Target,project:PlantProject){
+    const next=template("empty");
+    next.nodes[0].target=target;
+    load(next,project);
+    setCreating(false);
   }
   useEffect(()=>{
     if(stored && window.location.hash.startsWith("#/behavior?")){
@@ -207,7 +224,7 @@ export default function BehaviorPage({userId,back,canSave,canDelete,allowLocal,b
   }
   useEffect(()=>{
     function handle(e:KeyboardEvent) {
-      if(open)return;
+      if(open||creating||document.querySelector(".bt-bind[open]"))return;
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();void save();return;}
       if((e.target as Element)?.closest("input,textarea,button,[contenteditable]"))return;
       if(e.key==="Delete")remove();
@@ -248,7 +265,7 @@ export default function BehaviorPage({userId,back,canSave,canDelete,allowLocal,b
         <span className={"bt-signal "+(debug.paused?"paused":r?.status??"")}>{debug.status}</span>
         <small>{doc.nodes.length} 个节点</small>
         <button title={issues[0]} className={issues.length?"bt-warn":""} onClick={()=>notify(issues[0]??"结构检查通过")}>{issues.length?"检查连线与配置":"结构正常"}</button>
-        {flow?<small>产线仿真</small>:<><small>本地推演</small><output>{(r?.time??0).toFixed(2)} s</output></>}
+        {flow?<small className="bt-current-line">{doc.nodes.find(n=>n.kind==="root")?.target?.label??"产线仿真"}</small>:<><small>本地推演</small><output>{(r?.time??0).toFixed(2)} s</output></>}
       </div>
       <BatchStatus doc={doc} runtime={r}/>
       <Graph key={doc.id} doc={doc} library={library} selected={selected} select={select} update={update}
@@ -271,12 +288,18 @@ export default function BehaviorPage({userId,back,canSave,canDelete,allowLocal,b
         </div>}
       </section>}
     </div>
-    <Inspector {...{doc,node,library,select,update,edit,remove,notify}} runtime={r}/>
+    <BindingVersion.Provider value={version}>
+      <Inspector {...{doc,node,library,select,update,edit,remove,notify}} runtime={r}/>
+    </BindingVersion.Provider>
+    {creating&&<LineDialog close={()=>{
+      setCreating(false);
+      if(!open)window.location.hash=back;
+    }} accept={(target,project)=>{if(proceed())startTree(target,project);}}/>}
     {!open&&alert}
     <dialog className="bt-dialog" ref={drawer} onClose={()=>{setOpen(false);setPickingBatch(false);}}>
       <div className="bt-row"><b>行为树库</b><button title="关闭" onClick={()=>setOpen(false)}>×</button></div>
       <div className="bt-row">
-        <button className="bt-soft" onClick={()=>{if(proceed())load(template("empty"));}}><Icon name="add"/>新建</button>
+        <button className="bt-soft" disabled={!writable||saving} onClick={()=>setCreating(true)}><Icon name="add"/>新建</button>
         <button disabled={!writable||saving} onClick={()=>void save(true)}>另存副本</button>
         <button onClick={exportJSON}>导出 JSON</button>
         <label>导入 JSON<input hidden type="file" accept=".json" onChange={e=>{const f=e.target.files?.[0];if(f)void importJSON(f);e.target.value="";}}/></label>
@@ -285,7 +308,6 @@ export default function BehaviorPage({userId,back,canSave,canDelete,allowLocal,b
       <div className="bt-row">
         <button className="bt-soft" onClick={()=>{if(proceed())load(template());}}>自动上料与加工</button>
         <button className="bt-soft" onClick={()=>{if(proceed())load(template("quality"));}}>质检分流</button>
-        <button className="bt-soft" onClick={()=>{if(proceed())load(flexTemplate());}}>SMT Flex · 返修调度</button>
       </div>
       <div className="bt-batch-option">
         <div className="bt-row"><h3>水果灌装线 · 批次复核</h3>

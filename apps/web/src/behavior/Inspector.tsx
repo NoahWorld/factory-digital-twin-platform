@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { Select } from "../components/Select";
 import { request } from "../api";
 import { deviceLabel, projectPath, type PlantProject, type Run } from "../plant-lines/model";
 import { dynamicLabels } from "../plant-lines/dynamics";
 import { decodeRunPoint, encodeRunPoint, fetchRun, isRunPoint, numericSample, runChannels, runLabel, runSample, type RunPoint } from "./run-inputs";
-import { compares, fetchParameters, fetchPoints, isParameter, numberLabels, pointLabel, usesVariable, variableLabel } from "./editor";
+import { compares, fetchParameters, fetchPoints, isParameter, numberLabels, pointLabel, projectParameters, usesVariable, variableLabel } from "./editor";
+import { BindingVersion } from "./binding-version";
 import { Icon, tone } from "./Graph";
 import { usesPlantRuntime } from "./live-start";
+import { LineDialog } from "./LineDialog";
+import { DeviceDialog } from "./DeviceDialog";
+import { bindParameter, boundLine } from "./equipment";
 import { isOutputPoint, outputBinding, pauseKey } from "./output-count";
 import { childLimit, nodeLabels, operators, type Operator, type TreeDoc, type TreeNode, type TreeRuntime } from "./runtime";
 
@@ -87,8 +91,7 @@ function RunPicker({project,bind}:{project:PlantProject;bind:(b:InputBinding)=>v
   </>;
 }
 
-function BindingPicker({bind,source,writable}:{bind:(binding:InputBinding)=>void;source:Source;writable:boolean}) {
-  const equipment=source==="equipment";
+function BindingPicker({bind,source}:{bind:(binding:InputBinding)=>void;source:"monitor"|"run"}) {
   const [projects,setProjects]=useState<PlantProject[]>([]);
   const [project,setProject]=useState<PlantProject>();
   const [readings,setReadings]=useState<[string,string][]>([]);
@@ -107,16 +110,6 @@ function BindingPicker({bind,source,writable}:{bind:(binding:InputBinding)=>void
   useEffect(()=>{
     if(!project||source==="run")return;
     const ctrl=new AbortController();
-    if(equipment){
-      setStatus("读取设备参数…");
-      fetchParameters(project.id,String(project.version),ctrl.signal).then(({labels})=>{
-        if(ctrl.signal.aborted)return;
-        setReadings([...labels]);
-        setStatus(!labels.size?"没有数值参数或出货口":[...labels.keys()].some(isOutputPoint)?
-          writable?"当前变量用于写入，不能绑定只读计数。":"出口计数随实时计算更新，只能读取。其余参数取该版本的原值。":"采用该版本的原始参数");
-      }).catch(()=>{if(!ctrl.signal.aborted)setStatus("设备参数读取失败");});
-      return ()=>ctrl.abort();
-    }
     setStatus("读取监控测点…");
     fetchPoints(project.id,String(project.version),ctrl.signal).then(({points,at})=>{
       if(ctrl.signal.aborted)return;
@@ -124,7 +117,7 @@ function BindingPicker({bind,source,writable}:{bind:(binding:InputBinding)=>void
       setStatus(points.size?"采样于 "+new Date(at).toLocaleTimeString():"没有质量正常的数值测点");
     }).catch(()=>{if(!ctrl.signal.aborted)setStatus("暂时无法获取现场数值，请检查该项目的监控采集");});
     return ()=>ctrl.abort();
-  },[project,equipment,source,writable]);
+  },[project,source]);
   return <div className="bt-stack">
     <Select value={project?.id??""} onValueChange={v=>{setReadings([]);search("");setProject(projects.find(p=>p.id===v));}} aria-label="产线项目">
       <option value="" disabled>选择产线项目</option>
@@ -132,9 +125,9 @@ function BindingPicker({bind,source,writable}:{bind:(binding:InputBinding)=>void
     </Select>
     {project&&source==="run"&&<RunPicker key={project.id} project={project} bind={bind}/>}
     {project&&readings.length>12&&<input placeholder="搜索设备或参数" value={q} onChange={e=>search(e.target.value)}/>}
-    {project&&!!readings.length&&<Select value="" aria-label={equipment?"设备参数":"监控测点"} onValueChange={point=>bind({projectId:project.id,versionId:String(project.version),point})}>
-      <option value="" disabled>{equipment?"选择设备参数":"选择数值测点"}</option>
-      {matches.slice(0,100).map(([k,value])=><option key={k} value={k} disabled={writable&&isOutputPoint(k)}>{value}</option>)}
+    {project&&!!readings.length&&<Select value="" aria-label="监控测点" onValueChange={point=>bind({projectId:project.id,versionId:String(project.version),point})}>
+      <option value="" disabled>选择数值测点</option>
+      {matches.slice(0,100).map(([k,value])=><option key={k} value={k}>{value}</option>)}
     </Select>}
     {matches.length>100&&<small>显示前 100 项，共 {matches.length} 项，请用搜索缩小范围。</small>}
     {readings.length>0&&!matches.length&&<small>没有匹配项</small>}
@@ -142,50 +135,27 @@ function BindingPicker({bind,source,writable}:{bind:(binding:InputBinding)=>void
   </div>;
 }
 
-function FlowTarget({node,change}:{node:TreeNode;change:(n:Partial<TreeNode>)=>void}){
+function FlowTarget({doc,node,change}:{doc:TreeDoc;node:TreeNode;change:(n:Partial<TreeNode>)=>void}){
+  const [picking,pick]=useState(false);
   const target=node.target;
-  const [projects,setProjects]=useState<PlantProject[]>([]);
-  const [id,setId]=useState(target?.projectId??"");
-  const [project,setProject]=useState<PlantProject>();
-  const [error,setError]=useState("");
-  const root=node.kind==="root",feed=node.kind==="feedOne",label=root?"执行框架":feed?"供料源":"出货口";
-  useEffect(()=>{
-    const ac=new AbortController();
-    request<{projects:PlantProject[]}>(projectPath(),{signal:ac.signal}).then(data=>{
-      if(!ac.signal.aborted)setProjects(data.projects.filter(p=>p.status==="ready"));
-    }).catch(()=>{if(!ac.signal.aborted)setError("无法读取产线列表");});
-    return ()=>ac.abort();
-  },[]);
-  useEffect(()=>{
-    if(!id)return;
-    const ac=new AbortController();
-    setError("");setProject(undefined);
-    request<{project:PlantProject}>(projectPath(id),{signal:ac.signal}).then(data=>{
-      if(!ac.signal.aborted && data.project.id===id)setProject(data.project);
-    }).catch(()=>{if(!ac.signal.aborted)setError("无法读取设备列表");});
-    return ()=>ac.abort();
-  },[id]);
-  const options=root?project?.frames?.filter(f=>f.controller).map(f=>({projectId:project.id,version:project.version,frameId:f.id,objectId:'controller',frameName:f.name,label:f.name}))??[]:project?.frames?.flatMap(f=>f.objects.filter(o=>o.type===(feed?"Source":"Drain")).map(o=>({
-    projectId:project.id,version:project.version,frameId:f.id,objectId:o.id,label:deviceLabel(o),frameName:f.name
-  })))??[];
-  const selected=target && options.findIndex(o=>o.frameId===target.frameId && o.objectId===target.objectId &&
-    o.version===target.version && o.projectId===target.projectId);
+  const root=node.kind==="root",feed=node.kind==="feedOne",label=root?"产线":feed?"供料源":"出货口";
+  const line=boundLine(doc);
+  const close=()=>pick(false);
   return <>
-    <div>产线项目<Select aria-label="产线项目" value={id} onValueChange={v=>{setId(v);change({target:undefined});}}>
-      <option value="" disabled>选择项目</option>
-      {projects.map(p=><option key={p.id} value={p.id}>{p.name} · V{p.version}</option>)}
-    </Select></div>
-    {project&&<div>{label}<Select aria-label={label} value={selected==null||selected<0?"":String(selected)} onValueChange={v=>{
-      const {projectId,version,frameId,objectId,label}=options[Number(v)];
-      change({target:{projectId,version,frameId,objectId,label}});
-    }}>
-      <option value="" disabled>选择{label}</option>
-      {options.map((o,i)=><option key={i} value={String(i)}>{root?o.label:o.frameName+" / "+o.label}</option>)}
-    </Select></div>}
-    {error&&<small role="alert">{error}</small>}
-    {project && !options.length&&<small>此模型没有可用的{label}</small>}
-    {target&&<button className="bt-link" onClick={()=>{setId("");change({target:undefined});}}>解除节点绑定</button>}
-    <small>{root?"可直接选择产线和事件控制器所在框架。未选时从设备和子树绑定推断。":feed?"该供料源由行为树接管。每次执行放行一件，随后停止供料。":"有已跟踪物料时等待该件出货，否则等待出口的下一件物料。"}</small>
+    {target&&<div className="bt-bound-device"><small>{label}</small><strong>{target.label}</strong>
+      {!root&&<small>{target.frameId} / {target.objectId} · V{target.version}</small>}</div>}
+    <div className="bt-row">
+      <button className="bt-soft" onClick={()=>pick(true)}>{target?"更换":"选择"}{label}</button>
+      {target&&<button className="bt-link" onClick={()=>change({target:undefined})}>解除节点绑定</button>}
+    </div>
+    {picking&&(root?<LineDialog editing close={close} accept={next=>{
+      change({target:next});close();
+    }}/>:<DeviceDialog mode={feed?"feedOne":"waitExit"} title={"选择"+label} line={line} close={close}
+      accept={(project,{frame,device})=>{
+        change({target:{projectId:project.id,version:project.version,frameId:frame.id,objectId:device.id,label:deviceLabel(device)}});
+        close();
+      }}/>)}
+    <small>{root?"上料、出货和设备参数沿用所选产线及版本。":feed?"该供料源由行为树接管。每次执行放行一件，随后停止供料。":"有已跟踪物料时等待该件出货，否则等待出口的下一件物料。"}</small>
   </>;
 }
 
@@ -204,6 +174,8 @@ function Numeric({value,change,min,label}:{value?:number;change:(v:number)=>void
 // Resolve labels on the authorized project version. Only identifiers are persisted.
 function useSourceLabels(doc:TreeDoc) {
   const [labels,setLabels]=useState(new Map<string,string>());
+  const {id,version,project}=useContext(BindingVersion)??{};
+  const parameters=useMemo(()=>project&&projectParameters(project),[project]);
   useEffect(()=>{
     const controller=new AbortController();
     const versions=new Map<string,Promise<Awaited<ReturnType<typeof fetchParameters>>>>();
@@ -212,20 +184,29 @@ function useSourceLabels(doc:TreeDoc) {
       const p=decodeRunPoint(b.point);
       if(!p&&!isParameter(b.point)&&!isOutputPoint(b.point))continue;
       const ref=JSON.stringify([b.projectId,b.versionId]);
-      if(!versions.has(ref))versions.set(ref,fetchParameters(b.projectId,b.versionId,controller.signal));
+      if(!versions.has(ref)){
+        if(b.projectId===id&&b.versionId===String(version)){
+          if(!parameters)continue;
+          versions.set(ref,Promise.resolve(parameters));
+        }else versions.set(ref,fetchParameters(b.projectId,b.versionId,controller.signal));
+      }
       versions.get(ref)!.then(data=>{
         const name=p?"仿真 · "+runLabel(p,data.devices.get(JSON.stringify([p.frameId,p.objectId]))):data.labels.get(b.point);
         if(!controller.signal.aborted&&name)setLabels(previous=>new Map(previous).set(JSON.stringify(b),data.projectName+" · V"+b.versionId+" / "+name));
       }).catch(()=>{ /* Preserve the identifiers if the source is no longer available. */ });
     }
     return ()=>controller.abort();
-  },[doc.bindings]);
+  },[doc.bindings,id,version,parameters]);
   return (b:InputBinding)=>labels.get(JSON.stringify(b))??((isRunPoint(b.point)?"仿真":isOutputPoint(b.point)?"实时仿真":isParameter(b.point)?"设备参数":"现场")+" · V"+b.versionId+" / "+pointLabel(b.point));
 }
 function Variables({doc,edit,notify,runtime,source}:Props & {source:(b:InputBinding)=>string}) {
   const [name,setName]=useState("");
   const [picking,setPicking]=useState("");
   const [mode,setMode]=useState<Source>("equipment");
+  const line=boundLine(doc);
+  function openPicker(key:string,source:Source){
+    setPicking(key);setMode(source);
+  }
   function setBinding(key:string,source?:InputBinding) {
     const bindings={...doc.bindings};
     if(source)bindings[key]=source;else delete bindings[key];
@@ -240,21 +221,30 @@ function Variables({doc,edit,notify,runtime,source}:Props & {source:(b:InputBind
       return <section className="bt-var" key={key}>
         <div className="bt-row"><strong title={key}>{variableLabel(key)}</strong><output>{runtime?.variables[key]??"—"}</output></div>
         {binding?<small title={binding.projectId}>{source(binding)}</small>:control?<small>控制指令 · 赋值为 1 时请求暂停</small>:<Numeric label={key} value={value} change={v=>edit({...doc,variables:{...doc.variables,[key]:v}})}/>}
-        <div className="bt-row">{control&&!binding?<small>初值 {value}</small>:<button onClick={()=>binding?setBinding(key):setPicking(picking===key?"":key)}>{binding?"解除绑定":picking===key?"取消":"绑定数据"}</button>}
+        <div className="bt-row">{control&&!binding?<small>初值 {value}</small>:<>
+          {(!binding||isParameter(binding.point)||isOutputPoint(binding.point))&&
+            <button onClick={()=>openPicker(key,"equipment")}>{binding?"更换绑定":"绑定数据"}</button>}
+          {binding?<button onClick={()=>setBinding(key)}>解除绑定</button>:!line&&
+            <button onClick={()=>picking===key?setPicking(""):openPicker(key,"monitor")}>{picking===key?"取消":"其他来源"}</button>}
+        </>}
           <button title={"删除变量 "+key} onClick={()=>{
             if(doc.nodes.some(n=>n.key===key))return notify("该变量正被节点引用");
             const variables={...doc.variables},bindings={...doc.bindings};
             delete variables[key];delete bindings[key];edit({...doc,variables,bindings});
           }}><Icon name="remove"/></button>
         </div>
-        {picking===key&&<>
-          <div className="bt-row bt-source">
-            <button aria-pressed={mode==="equipment"} onClick={()=>setMode("equipment")}>设备参数</button>
-            <button aria-pressed={mode==="monitor"} onClick={()=>setMode("monitor")}>监控测点</button>
-            <button aria-pressed={mode==="run"} onClick={()=>setMode("run")}>仿真结果</button>
-          </div>
-          <BindingPicker key={mode} source={mode} writable={writable} bind={b=>setBinding(key,b)}/>
-        </>}
+        {picking===key&&(mode==="equipment"?
+          <DeviceDialog mode="equipment" title={"绑定设备参数 · "+key} line={line} writable={writable}
+            close={()=>setPicking("")} accept={(project,row)=>setBinding(key,{
+              projectId:project.id,versionId:String(project.version),point:row.id
+            })}/>:
+          <>
+            <div className="bt-row bt-source">
+              <button aria-pressed={mode==="monitor"} onClick={()=>setMode("monitor")}>监控测点</button>
+              <button aria-pressed={mode==="run"} onClick={()=>setMode("run")}>仿真结果</button>
+            </div>
+            <BindingPicker key={mode} source={mode} bind={b=>setBinding(key,b)}/>
+          </>)}
       </section>;
     })}
     <form className="bt-row" onSubmit={e=>{
@@ -275,7 +265,9 @@ export function Inspector(p:Props) {
   const outlet=outputBinding(doc);
   const pause=outlet&&n?.kind==="set"?pauseKey(outlet.projectId,outlet.versionId):undefined;
   const [variables,setVariables]=useState(false);
-  useEffect(()=>{setVariables(false);},[n?.id,doc.id]);
+  const [pickingDevice,pickDevice]=useState(false);
+  const line=boundLine(doc);
+  useEffect(()=>{setVariables(false);pickDevice(false);},[n?.id,doc.id]);
   function change(props:Partial<TreeNode>) {if(n)update({...n,...props});}
   const label=n&&numberLabels[n.kind];
   return <aside className="bt-inspector">
@@ -289,7 +281,7 @@ export function Inspector(p:Props) {
         {n.kind!=="root"&&<button title="删除节点" onClick={p.remove}><Icon name="remove"/></button>}
       </div>
       <label>节点名称<input value={n.name} onChange={e=>change({name:e.target.value})} maxLength={80}/></label>
-      {(n.kind==="root"||n.kind==="feedOne"||n.kind==="waitExit")&&<FlowTarget node={n} change={change}/>}
+      {(n.kind==="root"||n.kind==="feedOne"||n.kind==="waitExit")&&<FlowTarget doc={doc} node={n} change={change}/>}
       {usesVariable(n.kind)&&<div><div className="bt-row">{n.kind==="device"?"作业时长（秒）":"变量"}<button className="bt-link" onClick={()=>setVariables(true)}>管理变量</button></div>
         <Select value={n.key??""} aria-label="节点变量" onValueChange={key=>{
           if(key!==pause)return change({key});
@@ -300,12 +292,22 @@ export function Inspector(p:Props) {
           {pause&&!Object.hasOwn(doc.variables,pause)&&<option value={pause}>暂停实时计算</option>}
         </Select>
       </div>}
+      {line&&usesVariable(n.kind)&&<>
+        <button className="bt-soft" onClick={()=>pickDevice(true)}><Icon name="device"/>选择设备参数</button>
+        {pickingDevice&&<DeviceDialog title={"选择设备参数 · "+n.name} line={line} mode="equipment"
+          writable={n.kind==="set"||n.kind==="add"} duration={n.kind==="device"} close={()=>pickDevice(false)}
+          accept={(project,row)=>{
+            try{p.edit(bindParameter(doc,n,project,row));}
+            catch(e){p.notify(e instanceof Error?e.message:"无法绑定设备");}
+            pickDevice(false);
+          }}/>}
+      </>}
       {binding&&<small className="bt-origin" title={pointLabel(binding.point)}>{source(binding)}</small>}
       {(n.kind==="set"||n.kind==="add")&&<small>{binding && isParameter(binding.point)
         ? binding.point.includes('"Number"')?"投料数量设为 0 会停止新投料，已在制的工件继续加工。":"由 Plant 在执行本节点时写入设备参数。"
         : n.key?.startsWith("暂停实时计算@") ? "赋值为 1 时，本次实时计算暂停一次。"
         : n.key?.startsWith("停止实时计算@") ? "赋值为 1 时触发停止。"
-        : "当前只修改树内变量。要调整设备，请在「变量」中给同一变量绑定设备参数。"}</small>}
+        : line?"选择设备参数后会自动创建或复用对应变量。":"当前只修改树内变量。要调整设备，请在「变量」中给同一变量绑定设备参数。"}</small>}
       {compares(n.kind)&&binding&&isOutputPoint(binding.point)&&<div>判断时机
         <Select aria-label="判断时机" value={(n.until??(n.kind==="condition"))?"wait":"now"} onValueChange={v=>change({until:v==="wait"})}>
           <option value="now">立即判断</option><option value="wait">等待条件满足</option>

@@ -5,7 +5,7 @@ import { addMovers } from "./mover-mesh.ts";
 import type { SceneReadings } from "./dynamic-scene";
 import type { ReplayPose } from "./replay-scene";
 
-// A compact carrier symbol is visible through closed machine housings.
+// A compact carrier symbol follows the device footprint, even on a large campus.
 // Keep it outside the imported mesh tree, bounds, shadows and picking.
 export function addWorkpieces(scene: T.Scene, frame: Frame, boxes: Map<string, T.Box3>, span: number) {
   const belts = flexBelts(frame);
@@ -22,10 +22,10 @@ export function addWorkpieces(scene: T.Scene, frame: Frame, boxes: Map<string, T
     const box = boxes.get(id);
     if (box && !box.isEmpty()) {
       box.getSize(size);
-      const width = T.MathUtils.clamp(Math.min(size.x, size.z) * .4, span * .008, span * .03);
+      const width = T.MathUtils.clamp(Math.min(size.x, size.z) * .4, Math.min(.06, span * .008), Math.min(.45, span * .03));
       anchors.set(id, { center: box.getCenter(new T.Vector3()), width });
     } else if (position) {
-      anchors.set(id, { center: new T.Vector3(...toWorld(position)), width: span * .017 });
+      anchors.set(id, { center: new T.Vector3(...toWorld(position)), width: Math.min(.3, span * .017) });
     }
   }
 
@@ -35,7 +35,7 @@ export function addWorkpieces(scene: T.Scene, frame: Frame, boxes: Map<string, T
   const geometry = new T.BoxGeometry();
   const layers = [0x063349, 0x28efbf, 0xedfffd].map((color, layer) => {
     const material = new T.MeshBasicMaterial({ color, toneMapped: false, transparent: true,
-      depthTest: false, depthWrite: false });
+      depthTest: !belts.size, depthWrite: false });
     const mesh = new T.InstancedMesh(geometry, material, capacity);
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.frustumCulled = false;

@@ -109,12 +109,22 @@
 .spp-output strong { flex:none; white-space:nowrap; }
 .spp-speed { width:66px; }
 .spp-trial-note { margin:6px var(--pad) 0; text-align:center; font-size:13px; color:var(--ui-text); }
-.spp-draft-result, .spp-kept { display:inline-flex; align-items:center; gap:10px; margin-inline:8px; font-size:13px; vertical-align:middle; }
-.spp-kept { color:var(--ui-success); }
-.spp-draft-result strong { color:var(--ui-warning); font-weight:500; }
-.spp-draft-result strong::before { content:""; display:inline-block; width:6px; height:6px; margin:0 6px 2px 0; background:currentColor; border-radius:50%; }
-.spp-screen .spp-draft-result button { border:1px solid #43bce680; border-radius:6px; background:#11364c; color:var(--cyan); padding:4px 12px; font:inherit; font-weight:600; white-space:nowrap; }
-.spp-screen .spp-draft-result button:hover:enabled { background:#19506b; text-decoration:none; }
+.spp-draft-result, .spp-kept { display:inline-flex; align-items:center; gap:14px; font-size:14px; vertical-align:middle; }
+.spp-kept { color:var(--ui-success); font-weight:600; }
+.spp-trial-note :is(.spp-draft-result,.spp-kept) { margin-inline:8px; }
+.spp-draft-info { display:grid; justify-items:end; gap:2px; white-space:nowrap; line-height:1.35; }
+.spp-draft-info strong { color:var(--ui-warning); font-weight:600; }
+.spp-draft-info time { font-size:12px; font-variant-numeric:tabular-nums; color:var(--ui-text-muted); }
+.spp-draft-info strong::before, .ph-draft::before { content:""; display:inline-block; width:6px; height:6px; margin:0 6px 2px 0; background:currentColor; border-radius:50%; }
+.spp-screen .spp-draft-result button {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:40px; min-width:124px;
+  padding:8px 16px; border:1px solid #91e5ff; border-radius:8px;
+  background:#70d9ff; color:#062439; box-shadow:0 3px 12px #0bb9fa26;
+  font:inherit; font-size:15px; font-weight:700; white-space:nowrap; cursor:pointer;
+}
+.spp-screen .spp-draft-result button:hover:enabled { background:#9be7ff; text-decoration:none; }
+.spp-screen .spp-draft-result button:focus-visible { outline:2px solid white; outline-offset:3px; }
+.spp-screen .spp-draft-result button:disabled { opacity:.65; cursor:wait; }
 .spp-trial-note:empty { display:none; }
 .spp-trial-note button { border:0; background:transparent; color:var(--cyan); padding:2px 4px; cursor:pointer; font:inherit; }
 .spp-trial-note button:hover { text-decoration:underline; }
