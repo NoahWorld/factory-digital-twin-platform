@@ -30,6 +30,7 @@ import type { CoverProject } from "./covers/ProjectCoverQueue";
 import { BUSINESS_API_EXAMPLE_ID } from "./twin/business-api-example";
 import { populateBusinessApiExample, prepareBusinessApiExample } from "./twin/create-business-example";
 
+const BehaviorLibrary = lazy(() => import("./behavior/BehaviorLibrary"));
 const BehaviorPage = lazy(() => import("./behavior/BehaviorPage"));
 const PlantPanelPage = lazy(() => import("./plant-panels/PlantPanelPage"));
 const EquipmentLibraryPage = lazy(() => import("./equipment/EquipmentLibraryPage"));
@@ -754,7 +755,7 @@ function AccessDenied({ module }: { module: string }) {
 }
 
 type WorkspaceRoute =
-  | { kind: "behavior" }
+  | { kind: "behavior"; query?: string }
   | { kind: "products" | "panels" | "plant-panels" }
   | { kind: "projects"; projectType?: ProjectType }
   | { kind: "templates" }
@@ -768,7 +769,8 @@ type WorkspaceRoute =
   | { kind: "invalid"; message: string };
 
 const currentWorkspaceRoute = (): WorkspaceRoute => {
-  if (window.location.hash === "#/behavior") return { kind: "behavior" };
+  const behavior = window.location.hash.match(/^#\/behavior(?:\?([^#]+))?$/);
+  if (behavior) return { kind: "behavior", query: behavior[1] };
   if (window.location.hash === "#/products") return { kind: "products" };
   if (window.location.hash === "#/plant-panels") return { kind: "plant-panels" };
   if (window.location.hash === "#/panels") return { kind: "panels" };
@@ -1064,10 +1066,10 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
   const allowDeletion = useCanDelete();
   const isPlatformAdmin = user.roles.includes("platform_admin");
 
-  if (route.kind === "behavior") {
+  if (route.kind === "behavior" && route.query) {
     return user.modules.includes("3d") ? (
       <Suspense fallback={<main className="loading-shell">正在打开行为树…</main>}>
-        <BehaviorPage key={user.id} userId={user.id} back={projectListRoutePath(preferredProjectType)}
+        <BehaviorPage key={JSON.stringify([user.id,route.query])} batchQuery={route.query} userId={user.id} back="#/behavior"
           canSave={user.capabilities.canCreateProject} canDelete={allowDeletion}
           allowLocal={!user.roles.includes("workbench_editor") && !user.roles.includes("guest_editor")} />
       </Suspense>
@@ -1077,7 +1079,7 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
   if (route.kind === "plant-lines" && route.params.project && user.modules.includes("3d")) {
     return (
       <Suspense fallback={<main className="loading-shell">正在打开仿真项目…</main>}>
-        <PlantLinesPage route={route.params} isAdmin={isPlatformAdmin} canCreate={user.capabilities.canCreateProject} />
+        <PlantLinesPage treeUser={{id:user.id,allowLocal:!user.roles.includes("workbench_editor") && !user.roles.includes("guest_editor")}} route={route.params} isAdmin={isPlatformAdmin} canCreate={user.capabilities.canCreateProject} />
       </Suspense>
     );
   }
@@ -1105,7 +1107,7 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
               <a aria-current={route.kind === "products" ? "page" : undefined} href="#/products">产品管理</a>
               <a aria-current={route.kind === "panels" ? "page" : undefined} href="#/panels">面板库</a>
             </>}
-            {user.modules.includes("3d") && <a href="#/behavior">行为树</a>}
+            {user.modules.includes("3d") && <a aria-current={route.kind === "behavior" ? "page" : undefined} href="#/behavior">行为树</a>}
             {user.modules.includes("3d") ? <a aria-current={route.kind === "plant-lines" ? "page" : undefined} href="#/plant-lines">SMT 产线</a> : null}
             {user.modules.includes("3d") && <a aria-current={route.kind === "plant-panels" ? "page" : undefined} href="#/plant-panels">SMT 面板管理</a>}
             {user.modules.length > 0 ? <a aria-current={route.kind === "resources" && route.tool === "scene-foundation" ? "page" : undefined} className="scene-foundation-nav-link" href="#/resources?tool=scene-foundation"><span aria-hidden="true">✦</span>AI 场景底座</a> : null}
@@ -1134,6 +1136,13 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
 
       {route.kind === "users" ? (
         user.capabilities.canManageUsers ? <UsersPage currentUserId={user.id} /> : <AccessDenied module="用户管理" />
+      ) : route.kind === "behavior" ? (
+        user.modules.includes("3d") ? (
+          <Suspense fallback={<div className="workspace-content">正在读取行为树…</div>}>
+            <BehaviorLibrary key={user.id} userId={user.id} canSave={user.capabilities.canCreateProject} canDelete={allowDeletion}
+              allowLocal={!user.roles.includes("workbench_editor") && !user.roles.includes("guest_editor")} />
+          </Suspense>
+        ) : <AccessDenied module="行为树" />
       ) : route.kind === "plant-lines" ? (
         user.modules.includes("3d") ? (
           <Suspense fallback={<div className="workspace-content">正在打开仿真项目…</div>}>

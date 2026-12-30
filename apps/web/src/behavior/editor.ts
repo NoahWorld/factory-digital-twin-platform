@@ -1,12 +1,15 @@
 import { createUuid } from "../uuid";
+import { decodeRunPoint, fetchRun, isRunPoint, runChannels, runLabel, runSample } from "./run-inputs";
 import { request } from "../api";
-import { deviceLabel, parameterLabel, projectPath, type ProjectDetail } from "../plant-lines/model";
+import { deviceKey, deviceLabel, deviceTitle, parameterLabel, projectPath, type ProjectDetail } from "../plant-lines/model";
 import type { Point, Samples } from "../plant-lines/monitor";
 import { childLimit, nodeLabels, type NodeKind, type TreeDoc, type TreeNode } from "./runtime";
+import { isOutputPoint, outletCounters } from "./output-count";
 
 export const groups: { name: string; kinds: NodeKind[] }[] = [
   {name:"流程控制", kinds:["sequence","selector","parallel","race"]},
   {name:"判断与约束", kinds:["condition","guard","repeat","retry","invert","alwaysSuccess","timeout"]},
+  {name:"产线控制", kinds:["feedOne","waitExit","pause","stop"]},
   {name:"执行动作", kinds:["device","wait","set","add","log","subtree","success","failure"]},
 ];
 
@@ -17,7 +20,14 @@ export const numberLabels: Partial<Record<NodeKind,string>> = {
   condition:"比较值", guard:"比较值", set:"目标值", add:"增量",
 };
 
+export function variableLabel(key:string) {
+  if(/^暂停实时计算@[\w-]+@[1-9]\d*$/.test(key))return "暂停实时计算 · V"+key.split("@")[2];
+  return /^停止实时计算@[0-9a-f-]{36}$/i.test(key) ? "停止实时计算 · "+key.split("@")[1].slice(0,6) : key;
+}
+
 export function describe(n:TreeNode, docs:TreeDoc[]) {
+  if(n.kind==="feedOne"||n.kind==="waitExit")return n.target?.label??"请选择产线设备";
+  if(n.kind==="set" && n.key && variableLabel(n.key)!==n.key)return variableLabel(n.key).split(" · ")[0]+" = "+n.value;
   if (n.kind==="device") return n.key ? n.key+" · 秒" : "未选用时变量";
   if (compares(n.kind)) return (n.key || "未选变量")+" "+n.op+" "+n.value;
   if (usesVariable(n.kind)) return (n.key || "未选变量")+(n.kind==="set"?" = ":" += ")+n.value;
@@ -29,7 +39,8 @@ export function describe(n:TreeNode, docs:TreeDoc[]) {
 
 export function newNode(kind:NodeKind,x:number,y:number,doc:TreeDoc): TreeNode {
   return {id:createUuid(),kind,name:nodeLabels[kind],x,y,children:[],
-    ...(usesVariable(kind)?{key:Object.keys(doc.variables)[0]}:{}),
+    ...(usesVariable(kind)?{key:Object.keys(doc.variables).find(key=>
+      (kind!=="set"&&kind!=="add")||!isOutputPoint(doc.bindings?.[key]?.point??""))}:{}),
     ...(compares(kind)?{op:">=" as const}:{}),
     ...(numberLabels[kind]?{value:1}:{})};
 }
@@ -84,6 +95,7 @@ export async function fetchParameters(projectId:string,versionId:string,signal:A
   const {project}=await request<ProjectDetail>(projectPath(projectId)+"?"+new URLSearchParams({version:versionId}),{signal,cache:"no-store"});
   if(project.id!==projectId||String(project.version)!==versionId||project.status!=="ready")throw Error("设备所在项目版本不可用");
   const points=new Map<string,number>(),labels=new Map<string,string>();
+  for(const [key,counter] of outletCounters(project.frames??[]))labels.set(key,counter.label);
   for(const frame of project.frames??[])for(const device of frame.objects)for(const p of device.parameters){
     if(typeof p.value!=="string"||!p.value.trim()||!Number.isFinite(Number(p.value))||device.parameters.filter(other=>other.key===p.key).length!==1)continue;
     const key=prefix+JSON.stringify([frame.id,device.id,p.key]);
@@ -91,9 +103,17 @@ export async function fetchParameters(projectId:string,versionId:string,signal:A
     points.set(key,Number(p.value));
     labels.set(key,frame.name+" / "+deviceLabel(device)+" / "+parameterLabel(p.key)+" · "+p.value+" "+(p.unit??""));
   }
-  return {points,labels,projectName:project.name};
+  const devices=new Map<string,string>();
+  for(const frame of project.frames??[])for(const device of frame.objects)
+    devices.set(deviceKey(frame,device),frame.name+" / "+deviceTitle(device));
+  return {points,labels,devices,projectName:project.name};
 }
 export function pointLabel(key:string) {
+  if(isOutputPoint(key))return "累计出货 · 实时只读";
+  if(isRunPoint(key)){
+    const p=decodeRunPoint(key);
+    return p?runLabel(p):"仿真测点绑定无效";
+  }
   if(isParameter(key)) key=key.slice(prefix.length);
   try { return (JSON.parse(key) as string[]).join(" / "); } catch { return key; }
 }
@@ -115,6 +135,7 @@ export async function fetchPoints(projectId:string,versionId:string,signal:Abort
 export async function inputsFor(doc:TreeDoc,library:TreeDoc[],signal:AbortSignal) {
   const pending=[doc],seen=new Set<string>(),sources=new Map<string,string>();
   const snapshots=new Map<string,Awaited<ReturnType<typeof fetchPoints>>>();
+  const results=new Map<string,ReturnType<typeof runChannels>>();
   const parameters=new Map<string,Awaited<ReturnType<typeof fetchParameters>>>();
   const inputs:Record<string,number>=Object.create(null);
   while(pending.length) {
@@ -131,7 +152,19 @@ export async function inputsFor(doc:TreeDoc,library:TreeDoc[],signal:AbortSignal
       if(sources.has(name) && sources.get(name)!==key+b.point) throw Error("子树变量「"+name+"」绑定冲突");
       sources.set(name,key+b.point);
       let value:number|undefined;
-      if(isParameter(b.point)) {
+      if(isOutputPoint(b.point))throw Error("「"+name+"」需要当前仿真的出口计数，请在产线使用实时计算。");
+      if(isRunPoint(b.point)){
+        const p=decodeRunPoint(b.point);
+        if(!p)throw Error("变量「"+name+"」的仿真测点绑定无效");
+        const ref=JSON.stringify([b.projectId,b.versionId,p.runId]);
+        let indexed=results.get(ref);
+        if(!indexed){
+          indexed=runChannels(await fetchRun(b.projectId,b.versionId,p.runId,signal));
+          results.set(ref,indexed);
+        }
+        value=runSample(indexed,p);
+        if(value===undefined)throw Error("变量「"+name+"」在指定仿真时刻缺少唯一有效的数值");
+      } else if(isParameter(b.point)) {
         if(!parameters.has(key))parameters.set(key,await fetchParameters(b.projectId,b.versionId,signal));
         value=parameters.get(key)!.points.get(b.point);
       } else {

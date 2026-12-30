@@ -62,6 +62,8 @@ test("repeated Plant labels leave selection, drafts and simulation targets disti
 test("authenticated workspace routes round trip independent project, frame and exact version", () => {
   const route = { project: "厂区 甲", version: 2, frame: "f12" };
   assert.deepEqual(readPlantRoute(lineHref(route)), route);
+  assert.deepEqual(readPlantRoute(lineHref({...route,startTree:"rule-id"})),{...route,startTree:"rule-id"});
+  assert.equal(readPlantRoute("#/plant-lines?startTree=rule-id"),null);
   assert.equal(readPlantRoute("#/plant-demo"), null);
   assert.equal(readPlantRoute("#/plant-lines?line=missing_project"), null);
   assert.equal(readPlantRoute("#/plant-lines?project=bad%2Fid"), null);
@@ -173,8 +175,9 @@ test("parameter values obey the backend ranges", () => {
     for (const value of ["0", "1.25", "1000000"]) assert.equal(parameterError(name, value), "");
     for (const value of ["", " ", "-1", "NaN", "1e3", "1000001", "0x80"]) assert.ok(parameterError(name, value));
   }
+  assert.equal(parameterError("Number", "0"), "");
+  assert.ok(parameterError("Capacity", "0"));
   for (const name of ["Capacity", "Number"]) {
-    assert.ok(parameterError(name, "0"));
     assert.ok(parameterError(name, "0.5"));
     assert.equal(parameterError(name, "1"), "");
   }

@@ -9,7 +9,18 @@ const fixture=`
 import {createRoot} from "react-dom/client";
 import BehaviorPage from "./behavior/BehaviorPage";
 import "./styles.css";
-createRoot(document.getElementById("root")).render(<BehaviorPage userId="test" back="#/projects" canSave canDelete allowLocal={!location.search}/>);
+import "./theme/theme-palette.css";
+document.documentElement.dataset.uiTheme="light";
+import BehaviorLibrary from "./behavior/BehaviorLibrary";
+const root=createRoot(document.getElementById("root"));
+function route(){
+  const hash=location.hash;
+  const props={userId:"test",canSave:true,canDelete:true,allowLocal:!location.search};
+  root.render(hash==="#/behavior"?<main className="workspace-shell"><BehaviorLibrary {...props}/></main>:
+    <BehaviorPage key={hash} {...props} batchQuery={hash.split("?")[1]} back="#/behavior"/>);
+}
+window.addEventListener("hashchange",route);
+route();
 `;
 const {outputFiles}=await build({
   stdin:{contents:fixture,resolveDir:fileURLToPath(new URL("../src",import.meta.url)),loader:"tsx"},
@@ -49,15 +60,17 @@ try {
   page.on("dialog",d=>d.accept());
   await page.goto("http://127.0.0.1/");
   await ready();
-  assert.equal(await $(".bt-palette [data-kind]").count(),19);
+  assert.equal(await $(".bt-palette [data-kind]").count(),23);
   for(const [width,height] of [[1366,768],[1920,1080],[1440,900]]) {
-    await page.setViewportSize({width,height});await page.waitForTimeout(130);
-    assert.ok(await $(".bt-graph").evaluate(graph=>{
+    await page.setViewportSize({width,height});
+    await page.waitForFunction(()=>{
+      const graph=document.querySelector(".bt-graph");
+      if(!graph?.querySelector(".bt-node"))return false;
       const b=graph.getBoundingClientRect();
       return [...graph.querySelectorAll(".bt-node")].every(n=>{
         const box=n.getBoundingClientRect();return box.left>b.left&&box.right<b.right&&box.top>b.top&&box.bottom<b.bottom;
       });
-    }));
+    });
   }
   await click('[title="设置断点 库存充足"]');
   await click(".bt-run");
@@ -110,6 +123,32 @@ try {
   await textBtn("树库").click();await click('[title="删除行为树"]');
   await $(".bt-entry").waitFor({state:"detached"});
   assert.deepEqual(writes,["PUT","PUT","PUT","DELETE"]);
+  online=false;
+  await page.goto("http://127.0.0.1/#/behavior");
+  const link=name=>page.getByRole("link",{name,exact:true});
+  await link("新建行为树").waitFor();
+  assert.equal(await $(".bt-graph").count(),0);
+  await link("新建行为树").click();await ready();
+  await page.getByLabel("行为树名称").fill("上料测试");
+  await click(".bt-save");await page.getByText("本机草稿",{exact:true}).waitFor();
+  await link("返回行为树管理").click();
+  await link("上料测试").waitFor();
+  await textBtn("重命名").click();
+  await page.getByRole("dialog").getByLabel("行为树名称").fill("上料逻辑");
+  await textBtn("确认重命名").click();await link("上料逻辑").waitFor();
+  await textBtn("复制").click();await textBtn("确认复制").click();
+  await link("上料逻辑 副本").waitFor();
+  if(process.env.BEHAVIOR_LIBRARY_SHOT)await page.screenshot({path:process.env.BEHAVIOR_LIBRARY_SHOT});
+  await page.getByLabel("搜索行为树").fill("副本");
+  assert.equal(await $(".tl-list tbody tr").count(),1);
+  await link("编辑").click();await ready();await page.reload();await ready();
+  assert.equal(await page.getByLabel("行为树名称").inputValue(),"上料逻辑 副本");
+  await link("返回行为树管理").click();
+  await $(".tl-list tr").filter({hasText:"副本"}).getByText("删除").click();
+  await textBtn("确认删除").click();
+  await link("上料逻辑 副本").waitFor({state:"detached"});
+  await link("上料逻辑").waitFor();
+  await click('.tl-templates a[href$="preset=flex"]');await ready();
   assert.deepEqual(issues,[]);
-  console.log("PASS behavior editor: layout, pre-execution breakpoints, step, parameter changes, local/account storage, conflict, drag, wire, undo, delete");
+  console.log("PASS behavior library CRUD, search, reload, template navigation and editor regression");
 } finally {await browser.close();}

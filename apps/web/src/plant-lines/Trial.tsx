@@ -5,7 +5,7 @@ import { lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExt
 import { outletTotal, valueAt } from "./dynamics";
 import { request } from "../api";
 import { problem, useResource } from "./Jobs";
-import { deviceLabel, durationClock, pending, projectPath, runBody, runSummary, type Frame, type Output, type Run } from "./model";
+import { deviceLabel, durationClock, pending, programEnd, projectPath, runBody, runSummary, type Frame, type Output, type Run } from "./model";
 
 const ModelPreview = lazy(() => import("./ModelPreview").then(m => ({ default: m.ModelPreview })));
 
@@ -20,7 +20,7 @@ function checked(projectId: string, body: string, run: Run | null): Match {
 
 // Each response belongs to one exact configuration. Edits invalidate the
 // visible result immediately, even before the debounced lookup runs.
-export function useTrial(projectId: string, body: string | undefined) {
+export function useTrial(projectId: string, body: string | undefined, skipHistory = false) {
   const path = projectPath(projectId) + "/runs";
   // Keep only temporary references in this mounted project, never in browser storage.
   const drafts = useRef(new Map<string, string>());
@@ -51,6 +51,7 @@ export function useTrial(projectId: string, body: string | undefined) {
       });
       if (updated.id !== run.id || updated.clockRevision !== revision + 1) throw new Error(mismatch);
       setCommand(updated);
+      return updated;
     } catch {
       setCommand(undefined);
       notify.error("实时控制未确认，正在重新查询 Plant 状态。");
@@ -70,6 +71,7 @@ export function useTrial(projectId: string, body: string | undefined) {
   useEffect(() => {
     setMatch(undefined);
     if (!body) return;
+    if (skipHistory) { setMatch({body}); return; }
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
@@ -91,7 +93,7 @@ export function useTrial(projectId: string, body: string | undefined) {
       }
     }, 220);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [body, path, projectId, revision]);
+  }, [body, path, projectId, revision, skipHistory]);
 
   async function submit(live = false, speed = 1) {
     if (!body || !current || sending || error || (run && pending(run))) return;
@@ -161,13 +163,14 @@ export function Forecast({ trial, frames, modified, valid, runnable, player }: {
       return typeof count === "number" ? [{ ...output, count }] : second >= scope.seconds ? [output] : [];
     });
   }, [scope, second]);
-  const outputs = liveOutputs ?? summary?.outputs ?? [];
+  const end = programEnd(run);
+  const outputs = liveOutputs ?? end?.outputs ?? summary?.outputs ?? [];
   const state = !runnable ? "无法计算" : !valid ? "请检查配置" : error ? "查询失败" :
     sending ? "提交中…" : checking ? "查询中…" : busy ? (run?.status === "queued" ? "等待计算" : "计算中…") :
     run?.stage === "cancelled" ? "已停止" : run?.status === "failed" ? "计算失败" : summary ? (!summary.complete ? "未完整运行" : "无出口计数") :
     modified ? "已修改，待计算" : "待计算";
   return <div className="spp-forecast" aria-live="polite">
-    <small>{liveOutputs ? "实时出口计数" : outputs.length > 1 ? "全程出口计数" : "预计产出"}</small>
+    <small>{liveOutputs ? "实时出口计数" : end ? "停止时出口计数" : outputs.length > 1 ? "全程出口计数" : "预计产出"}</small>
     {outputs.length ? <OutletReading frames={frames} outputs={outputs} />
       : <span data-busy={checking || busy || sending}>{state}</span>}
   </div>;

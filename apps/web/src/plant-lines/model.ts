@@ -31,8 +31,11 @@ export type Job = {
 export type Version = Job & { version: number; fileName: string };
 export type PlantProject = Version & { acceptsOrders?: boolean; orderSourcesScanned?: boolean; orderSources?: import("./orders").OrderSource[]; acceptsTopology?: boolean; id: string; name: string; projectRole: string | null; frames?: Frame[] };
 export type ProjectDetail = { project: PlantProject; versions: Version[] };
-export type PlantRoute = { demo?: "u2"; project?: string; version?: number; frame?: string };
-export type Change = { frameId: string; objectId: string; key: string; value: number };
+export type PlantRoute = { demo?: "u2"; project?: string; version?: number; frame?: string; startTree?: string };
+export type FlowStep = {index:number;kind:string;value?:number;parent?:number;slot?:number;op?:string;until?:boolean;frameId?:string;objectId?:string;message?:string};
+export type PlantSlot = {index:number;kind:string;value:number;frameId?:string;objectId?:string};
+export type Change = { frameId: string; objectId: string; key: string; value: number;
+  treeId?:string; outletId?:string; steps?:FlowStep[]; slots?:PlantSlot[] };
 export type Output = { frameId: string; objectId: string; count: number };
 export type Mover = {
   kind: "worker" | "transporter";
@@ -82,6 +85,7 @@ export function lineHref(route: PlantRoute) {
   if (route.project) query.set("project", route.project);
   if (route.version) query.set("version", String(route.version));
   if (route.frame && route.frame !== "all") query.set("frame", route.frame);
+  if (route.project && route.startTree) query.set("startTree",route.startTree);
   return "#/plant-lines" + (query.size ? "?" + query : "");
 }
 
@@ -96,7 +100,9 @@ export function readPlantRoute(hash: string): PlantRoute | null {
   if ((version !== undefined && !(Number.isSafeInteger(version) && version > 0))
     || q.has("line") || (!project && (frame || version))
     || [project, frame].some(id => id && (id === "." || id === ".." || /[\\/\u0000-\u001f]/.test(id)))) return null;
-  return { project, version, frame };
+  const startTree=q.get("startTree");
+  if(q.has("startTree") && (!project || !startTree || !/^[a-zA-Z0-9_-]{1,80}$/.test(startTree)))return null;
+  return { project, version, frame, ...(startTree?{startTree}:{}) };
 }
 
 export function projectPath(id?: string) {
@@ -129,6 +135,8 @@ const parameterLabels = new Map([
 ]);
 
 export function parameterLabel(key: string) {
+  if(key==="BehaviorProgram")return "Plant 行为树";
+  if(key==="BehaviorFlow")return "行为树 · 供料控制";
   return parameterLabels.get(key) ?? key;
 }
 
@@ -165,7 +173,8 @@ export function parameterError(key: string, value: string) {
   if (key === "Number" && value.trim() === "-1") return "";
   const n = Number(value);
   if (!/^\d+(?:\.\d+)?$/.test(value.trim()) || !Number.isFinite(n) || n > 1_000_000) return "请输入 0 至 1,000,000 的数值";
-  if (["Capacity", "Number"].includes(key) && (n <= 0 || !Number.isInteger(n))) return "请输入正整数";
+  if (key === "Number" && !Number.isInteger(n)) return "请输入非负整数，或用 -1 表示不限";
+  if (key === "Capacity" && (n <= 0 || !Number.isInteger(n))) return "请输入正整数";
   if (["Length", "Speed"].includes(key) && n <= 0) return "必须大于 0";
   return "";
 }
@@ -233,7 +242,15 @@ export function collectChanges(drafts: Draft[], frames: Frame[]) {
 
 // The order in which fields were edited does not change the simulation.
 export function runBody({ version, frameId, seconds, changes }: Pick<Run, "version" | "frameId" | "seconds" | "changes">) {
-  const ordered = changes.map(({ frameId, objectId, key, value }) => ({ frameId, objectId, key, value }));
+  const ordered = changes.map(({ frameId, objectId, key, value,treeId,outletId,steps,slots }) => ({
+    frameId, objectId, key, value, ...(key==="BehaviorProgram"?{
+      treeId,slots:slots?.map(({index,kind,value,frameId,objectId})=>({index,kind,value,frameId,objectId})),
+      steps:steps?.map(({index,parent,kind,slot,value,op,until,frameId,objectId,message})=>
+        ({index,parent,kind,slot,value,op,until,frameId,objectId,message}))
+    }:key==="BehaviorFlow"?{
+      treeId,outletId,steps:steps?.map(({index,kind,value})=>({index,kind,value}))
+    }:{})
+  }));
   ordered.sort((a, b) => {
     const left = JSON.stringify([a.frameId, a.objectId, a.key]);
     const right = JSON.stringify([b.frameId, b.objectId, b.key]);
@@ -253,6 +270,12 @@ export function runSummary(run?: Run) {
     complete, outputs: complete ? scopes.flatMap(s => s.outputs) : [],
     replay: complete ? replay : [], dynamics: complete ? dynamics : [],
   };
+}
+
+// Keep actual counts from an intentional stop separate from a full forecast.
+export function programEnd(run?:Run) {
+  if (run?.status!=="ready" || !run.result || !run.changes.some(c=>c.key==="BehaviorProgram")) return;
+  return run.result.scopes.find(scope=>scope.seconds<run.seconds);
 }
 
 export function comparable(a: Run, b: Run) {

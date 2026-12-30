@@ -4,6 +4,7 @@ export const nodeLabels = {
   condition: "条件判断", guard: "守卫", repeat: "循环", retry: "重试", invert: "取反",
   alwaysSuccess: "强制成功", timeout: "超时", wait: "等待", device: "设备作业", set: "赋值", add: "累加",
   log: "输出日志", subtree: "引用子树", success: "成功", failure: "失败",
+  feedOne: "单件上料", waitExit: "等待出货", pause:"暂停仿真",stop:"结束仿真",
 } as const;
 export type NodeKind = keyof typeof nodeLabels;
 export const nodeKinds: readonly NodeKind[] = Object.keys(nodeLabels) as NodeKind[];
@@ -11,7 +12,8 @@ export const operators = ["==", "!=", ">", ">=", "<", "<="] as const;
 export type Operator = typeof operators[number];
 export type TreeNode = {
   id: string; kind: NodeKind; name: string; x: number; y: number; children: string[];
-  breakpoint?: boolean; key?: string; value?: number; op?: Operator; treeId?: string; message?: string;
+  breakpoint?: boolean; key?: string; value?: number; op?: Operator; treeId?: string; message?: string; until?:boolean;
+  target?: {projectId:string;version:number;frameId:string;objectId:string;label:string};
 };
 export type TreeDoc = {
   id: string; name: string; nodes: TreeNode[]; variables: Record<string, number>;
@@ -61,6 +63,14 @@ function checkNode(n: TreeNode, doc: TreeDoc) {
   requireValid(n && identifier(n.id) && nodeKinds.includes(n.kind), "节点编号或类型无效");
   requireValid(typeof n.name === "string" && n.name.trim() && n.name.length <= 256, "请填写节点名称");
   const label = "「" + n.name + "」";
+  if(n.kind==="feedOne"||n.kind==="waitExit"||n.target!==undefined){
+    const t=n.target;
+    requireValid((n.kind==="root"||n.kind==="feedOne"||n.kind==="waitExit") &&
+      t && identifier(t.projectId) && Number.isSafeInteger(t.version) && t.version>0 &&
+      identifier(t.frameId) && identifier(t.objectId) && identifier(t.label),label+"请选择产线设备");
+  }
+  requireValid(n.until===undefined || (typeof n.until==="boolean" && (n.kind==="guard"||n.kind==="condition")),
+    label+"判断时机无效");
   requireValid(Number.isFinite(n.x) && Number.isFinite(n.y), label + "坐标无效");
   requireValid(n.breakpoint === undefined || typeof n.breakpoint === "boolean", label + "断点配置无效");
   requireValid(Array.isArray(n.children) && n.children.length <= maxNodes && n.children.every(identifier),
@@ -70,6 +80,8 @@ function checkNode(n: TreeNode, doc: TreeDoc) {
   requireValid(!limit || n.children.length, label + "缺少下级节点");
   if (["condition", "guard", "add", "set", "device"].includes(n.kind)) {
     requireValid(identifier(n.key) && Object.hasOwn(doc.variables, n.key), label + "请选择已声明的变量");
+    if(n.kind==="set"||n.kind==="add")
+      requireValid(!doc.bindings?.[n.key]?.point?.startsWith("output:"),label+"不能写入只读出口计数");
     if (n.kind !== "device") requireValid(Number.isFinite(n.value), label + "请填写有效数值");
     if (n.kind === "guard" || n.kind === "condition") {
       requireValid(n.op && operators.includes(n.op), label + "比较方式无效");
@@ -191,6 +203,7 @@ function compare(left: number, op: Operator, right: number) {
 
 export class TreeRuntime {
   readonly variables: Record<string, number>;
+  readonly written = new Set<string>();
   readonly states: Record<string, RuntimeStatus> = Object.create(null);
   readonly logs: RuntimeLog[] = [];
   status: RuntimeStatus = "running";
@@ -311,6 +324,7 @@ export class TreeRuntime {
     const n = owner.node;
     owner.started = true;
     switch (n.kind) {
+      case "feedOne": case "waitExit": case "pause": case "stop": throw Error("此节点需要 Plant 事件，请保存后选择「去产线试算」。");
       case "success": return this.finish(owner, true);
       case "failure": return this.finish(owner, false);
       case "log": return this.finish(owner, true, n.message || n.name);
@@ -327,6 +341,7 @@ export class TreeRuntime {
         const result = n.kind === "set" ? n.value! : this.variables[n.key!] + n.value!;
         requireValid(Number.isFinite(result), "计算结果溢出");
         this.variables[n.key!] = result;
+        this.written.add(n.key!);
         return this.finish(owner, true, n.key + " = " + result);
       }
       case "condition":

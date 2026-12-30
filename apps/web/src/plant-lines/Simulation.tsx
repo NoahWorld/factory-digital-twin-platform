@@ -9,14 +9,17 @@ import { Icon } from "../plant/LineIcon";
 import { Select } from "../components/Select";
 import { Forecast, OutletReading, PlaybackPreview, ReplayTrack, usePlayer, useTrial } from "./Trial";
 import { canChange, collectChanges, controllerFor, deviceKey, deviceLabel, deviceTitle, displayFrame, durationClock, glbPath, lineHref, parameterError, parameterKey,
-  parameterLabel, pending, projectPath, restorePlan, runSummary, runBody, scopeFrames, stripParameter,
+  parameterLabel, pending, programEnd, projectPath, restorePlan, runSummary, runBody, scopeFrames, stripParameter,
   type Device, type Draft, type Frame, type Parameter, type PlantProject, type PlantRoute, type Run } from "./model";
 import { useResource } from "./Jobs";
 import { RunHistory } from "./RunHistory";
+import { FlexPlan } from "./FlexPlan";
+import { BatchReview } from "./BatchReview";
 import { indexChannels } from "./dynamics";
 import { BindingPanel, useBindings } from "./BindingPanel";
 import { bindScene } from "./bindings";
 import { useLive } from "./useLive";
+import { useLiveStart } from "./LiveStart";
 import { AlertDetail, DeviceReadings, LineMeters, Telemetry, Workload, type AlertSelection } from "./Telemetry";
 
 const durationPresets = [
@@ -27,12 +30,13 @@ const maxDuration = 86_400;
 const pollRuns = (data: { runs: Run[] }) => data.runs.some(pending);
 export type Screen = "twin" | "compare" | "orders" | "monitor";
 type Props = {
+  treeUser?: {id:string; allowLocal:boolean};
   project: PlantProject; route: PlantRoute; editable: boolean; screen: Screen;
   setScreen: (screen: Screen) => void; retrying: boolean; scanOrders?: () => void; reparse?: () => void;
 };
 type Node = { frame: Frame; device: Device };
 
-export function Simulation({ project, route, editable, screen, setScreen, retrying, reparse, scanOrders }: Props) {
+export function Simulation({ treeUser, project, route, editable, screen, setScreen, retrying, reparse, scanOrders }: Props) {
   const [left, setLeft] = useState(true);
   const [right, setRight] = useState(true);
   const [telemetry, showTelemetry] = useState<false | "data" | "bindings">(false);
@@ -44,7 +48,7 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
   const [viewId, setView] = useState<string>();
   const [removed, setRemoved] = useState<Set<string>>(() => new Set());
   const [runId, selectRun] = useState<string>();
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [manual, setDrafts] = useState<Record<string, Draft>>({});
   const [stripKeys, setStripKeys] = useState<Record<string, string>>({});
   const [seconds, setSeconds] = useState("3600");
   const [selectedClip, pin] = useState<Clip>();
@@ -76,24 +80,30 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
   const templates = frames.filter(f => !linked.includes(f));
   const active = useMemo(() => external ? frames : frameId === "all" && linked.length ? linked : scopeFrames(frames, frameId), [frames, frameId, linked, external]);
   const runnable = frameId === "all" ? !!linked.length : !!controller;
-  const { changes, items, errors, valid } = collectChanges(Object.values(drafts), active);
+  const startup = useLiveStart(editable ? treeUser : undefined,project.id,project.version,active,manual,route);
+  const drafts = manual;
+  const { changes, items, errors, valid:validInputs } = collectChanges(Object.values(drafts), active);
+  const canClear = items.some(d=>manual[parameterKey(d.frame,d.device,d.parameter)]);
   const hidden = Object.keys(drafts).length - changes.length;
+  if(startup.plan?.flow)changes.push(startup.plan.flow);
+  const valid=validInputs && changes.length<=500;
   const duration = /^\d+$/.test(seconds) ? Number(seconds) : 0;
   const validDuration = duration >= 1 && duration <= maxDuration;
   const clock = durationClock(duration);
   const progress = validDuration ? (duration - 1) / (maxDuration - 1) : 0;
-  const body = valid && validDuration && runnable
+  const body = valid && validDuration && runnable && !startup.error
     ? runBody({ version: project.version, frameId, seconds: duration, changes }) : undefined;
   const initialBody = useRef(body);
   const trial = useTrial(project.id, external || clip ? undefined : body);
   const { sending, run } = trial;
   const summary = useMemo(() => clip ? runSummary(clip.run) : trial.summary, [clip,trial.summary]);
-  const ready = !reviewing && editable && runnable && !sending && !retrying;
-  const canSubmit = ready && !!body && !trial.checking && !trial.busy && !trial.error;
+  const ready = !reviewing && editable && runnable && !sending && !retrying && !startup.preparing && !(startup.plan && trial.busy);
+  const canSubmit = ready && !!body && !trial.checking && !trial.busy && !trial.error && !startup.loading;
   const live = useLive(run);
   const player = usePlayer(trial, history, editable, live.latest, clip ?
     { key: "run-" + clip.run.id, start: clip.start, end: clip.end, autoPlay: true } : monitor.segment);
   const { playing, scope } = player;
+  const programOutputs=run?.status==="ready"?run.result?.scopes.flatMap(s=>s.outputs):live.latest?.runId===run?.id?live.latest?.scope.outputs:undefined;
   const [saving, setSaving] = useState<string>();
   const [saved, setSaved] = useState<Set<string>>(() => new Set());
   async function saveResult(target: Run) {
@@ -161,7 +171,7 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
     });
   }
   function clearScope() {
-    const next = { ...drafts };
+    const next = { ...manual };
     for (const d of items) delete next[parameterKey(d.frame,d.device,d.parameter)];
     setDrafts(next);
   }
@@ -172,6 +182,7 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
     try {
       const final = await trial.cancel(target);
       if (final.status === "ready") notify.success("计算已完成，可手动保存结果。");
+      return final;
     } catch {
       notify.error("未能确认停止，请在仿真结果中核对任务状态并重试。");
       if (target.id === run?.id) trial.retry();
@@ -182,7 +193,7 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
   }
   async function submit(realtime = false) {
     if (!canSubmit) return;
-    const created = await trial.submit(realtime, player.speed);
+    const created = await startup.submit(()=>trial.submit(realtime,player.speed));
     if (created) selectRun(created.id);
     runs.reload();
   }
@@ -270,7 +281,7 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
   const focused = alert && !playing && alert.cursor === player.cursor && alert.target === current?.device &&
     alert.root.frame === displayed ? alert : undefined;
   const selection = current && deviceKey(current.frame, current.device);
-  const scopes = <Select aria-label="仿真范围" value={frameId} disabled={sending || monitoring}
+  const scopes = <Select aria-label="仿真范围" value={frameId} disabled={sending || monitoring || startup.preparing || (!!startup.plan && trial.busy)}
     onValueChange={id => { window.location.hash = lineHref({ ...route, frame: id }); }}>
     <option value="all">全场景</option>
     {linked.length > 0 && <option disabled value="section-linked">产线 / 框架</option>}
@@ -280,7 +291,7 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
   </Select>;
 
   return <>
-    {orders && <OrderBoard project={project} current={body ? {version:project.version,frameId,seconds:duration,changes} : undefined}
+    {orders && <OrderBoard project={project} current={body && !startup.plan?.flow ? {version:project.version,frameId,seconds:duration,changes} : undefined}
       editable={editable && !retrying && !sending} runs={records ?? []} selectedId={orderId} choose={chooseOrder}
       refreshRuns={()=>{runs.reload();trial.retry();}} results={id=>{selectRun(id); runs.reload(); setScreen("compare");}}
       loadedOrder={loadedOrder} onOrderChange={(id,updated)=>setLoadedOrder(o=>o?.id===id ? updated : o)}
@@ -302,7 +313,7 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
           {scopes}
         </div>
         <Forecast trial={trial} player={player} frames={frames} modified={body !== initialBody.current}
-          valid={valid && validDuration} runnable={runnable} />
+          valid={valid && validDuration && !startup.error} runnable={runnable} />
         <Workload player={player} readings={readings} adjustable={editableNodes.length} locate={locateAlert} />
         <div className="spp-planned"><small>仿真时长</small><strong>{clock}</strong></div>
       </div>}
@@ -322,12 +333,12 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
       </div>}
     </div>
     {screen === "compare" ? <section className="spp-history" aria-label="方案对比">
-      <RunHistory editable={editable && !saving} onRemoved={(id,next) => {
+      <RunHistory project={project} editable={editable && !saving} onRemoved={(id,next) => {
         setRemoved(previous => new Set(previous).add(id));
         selectRun(next);
         trial.removed(id);
         runs.reload();
-      }} resultActions={resultActions} stopRun={editable ? stopRun : undefined} stopping={stopping} projectId={project.id} version={project.version}
+      }} resultActions={resultActions} stopRun={editable ? async target=>{await stopRun(target);} : undefined} stopping={stopping} projectId={project.id} version={project.version}
         play={next=>{ selectRun(next.run.id);pin(next);setScreen("twin"); }} frames={frames} runs={records} error={runs.error} reload={runs.reload}
         path={runsPath} selectedId={runId} selectRun={selectRun} configure={() => setScreen(previousScreen)} />
     </section> : null}
@@ -395,6 +406,7 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
           <div className="spp-fields">
             {telemetry==="bindings" && displayed ? <BindingPanel key={displayed.id} frame={displayed}
               readings={frameReadings} player={player} store={bindings} editable={editable} selected={current?.device} /> : <>
+              {!external && !history && <BatchReview project={project} run={clip?.run ?? run} player={player} />}
               {monitoring && !external && <LineMeters player={player} readings={readings} />}
               {focused && <AlertDetail alert={focused} readings={readings} locate={locateAlert} close={() => setAlert(undefined)} />}
               {current && <div className="pm-owner">
@@ -416,6 +428,16 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
             {!telemetry && (items.length > 0 || showChanges) && <button className="spp-text" onClick={() => setShowChanges(!showChanges)}>
               {showChanges?"设备参数":"修改 " + items.length + " 项"}</button>}</div>
           <div className="spp-fields" key={telemetry || (focused ? "alert" : "parameters")}>
+            {!history && !telemetry && !showChanges && editable && startup.panel(!ready || trial.busy,source=>{
+              change(source,source.parameter,"-1");
+              setSeconds("28800");
+            },programOutputs,run)}
+            {!history && !reviewing && !telemetry && !showChanges && editable && <FlexPlan
+              frames={active} drafts={drafts} ready={ready} treeUser={treeUser} apply={updates=>{
+                for(const item of updates) change(item,item.parameter,Number(item.text)===Number(item.parameter.value)?"":item.text);
+                setShowChanges(true);
+              }} />}
+            {!history && telemetry !== "bindings" && !showChanges && <BatchReview project={project} run={run} player={player} />}
             {telemetry === "bindings" && displayed ? <BindingPanel key={displayed.id} frame={displayed}
               readings={frameReadings} player={player} store={bindings} editable={editable} selected={current?.device} />
             : telemetry ? <Telemetry player={player} readings={frameReadings} seconds={duration} /> : <>
@@ -426,8 +448,8 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
               </button>
             </div>}
             {showChanges && <div className="spp-changes">
-              <div><b>本次修改 · {items.length}</b>{!!items.length &&
-                <button className="spp-text" disabled={sending} onClick={clearScope}>清空本次</button>}</div>
+              <div><b>本次修改 · {items.length}</b>{canClear &&
+                <button className="spp-text" disabled={!ready} onClick={clearScope}>清空手动修改</button>}</div>
               {!items.length && <p>使用原始参数</p>}
               {items.map((d,i) => <div key={parameterKey(d.frame,d.device,d.parameter)}>
                 <button title={d.frame.path} className="spp-change" onClick={() => {
@@ -439,7 +461,7 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
                   {errors[i] && <small className="spp-invalid">{errors[i]}</small>}
                 </button>
                 <button aria-label={"撤销 "+deviceTitle(d.device)+" "+parameterLabel(d.parameter.key)}
-                  className="spp-text" disabled={sending} onClick={() => change(d,d.parameter,"")}>撤销</button>
+                  className="spp-text" disabled={!ready} onClick={() => change(d,d.parameter,"")}>撤销</button>
               </div>)}
             </div>}
             {current && selection ? <Inspector key={selection} node={current} drafts={drafts} ready={ready} change={change}
@@ -467,7 +489,8 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
       {!history && !clip && !external && <div className="spp-trial-note" role="status">
         {run && resultActions(run)}
         {bindings.error && <><button onClick={() => { setRight(true); showTelemetry("bindings"); }}>检查数据绑定</button> · </>}
-        {trial.error ? <>{trial.error} <button onClick={trial.retry}>重新查询</button></> :
+        {startup.error ? startup.error : !trial.busy && startup.message && !run ? startup.message :
+          trial.error ? <>{trial.error} <button onClick={trial.retry}>重新查询</button></> :
           live.enabled ? <>{trial.controlling || (run?.clockApplied ?? -1) < (run?.clockRevision ?? 0)
             ? (run?.status === "queued" ? "等待节点启动" : "等待 Plant 确认控制指令…")
             : !playing ? "Plant 已暂停" : live.message} {scope && <>
@@ -475,6 +498,7 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
           </>} <button onClick={results}>仿真结果</button></> :
           trial.busy ? <>后台正在计算，请稍候。可在<button onClick={results}>仿真结果</button>中查看进度和结果。</> :
           run?.status === "failed" ? <>{run.message || "本次计算失败。"} <button onClick={results}>查看仿真结果</button></> :
+          programEnd(run) ? <>行为树已让 Plant 提前停止，显示停止时的出口计数。<button onClick={results}>查看仿真结果</button></> :
           summary && !summary.complete ? "仿真提前结束，未生成完整时长的预计产出。" :
           summary && !player.enabled ? <>该记录没有回放轨迹。{editable && "可重新计算以采集轨迹。"} <button onClick={results}>查看仿真结果</button></> :
           summary && !dynamics?.length ? <>该记录只有工件轨迹。{editable && <button disabled={!canSubmit} onClick={() => void submit()}>重新计算并采集运行数据</button>}</> :
@@ -501,7 +525,7 @@ export function Simulation({ project, route, editable, screen, setScreen, retryi
               title="按所选倍速运行 Plant，暂停和继续同时控制计算与动画">
               <Icon name="trend" size={16} />实时计算
             </button>}
-            {!monitoring && !!items.length && <button className="spp-undo" disabled={sending} onClick={clearScope} title="清空本次修改" aria-label="清空本次修改"><Icon name="reset" /></button>}
+            {!monitoring && canClear && <button className="spp-undo" disabled={!ready} onClick={clearScope} title="清空手动修改" aria-label="清空本次修改"><Icon name="reset" /></button>}
           </div>}
           <div className="spp-playback">
             <Select disabled={sending || (player.live && (!editable || trial.controlling))} title="实时计算时同步调节 Plant 和动画倍速，回放时调节动画倍速" className="spp-speed" compactOptions aria-label="回放倍速" value={player.speed}
@@ -567,7 +591,8 @@ function ObjectInfo({node:{frame,device}}: { node: Node }) {
   </details>;
 }
 
-function Inspector({ node, drafts, ready, change, preferred, showOnStrip, readings }: {
+function Inspector({ node, drafts, controlled, ready, change, preferred, showOnStrip, readings }: {
+  controlled?: Record<string,Draft>;
   readings: React.ReactNode;
   preferred?: string; showOnStrip?: (key: string) => void;
   node: Node; drafts: Record<string, Draft>; ready: boolean;
@@ -596,7 +621,8 @@ function Inspector({ node, drafts, ready, change, preferred, showOnStrip, readin
               <path d="M6 3h8l-1 6 3 3H4l3-3zM10 12v5" strokeLinejoin="round" strokeLinecap="round" fill={active === p ? "currentColor" : "none"} />
             </svg></button>}
         </div>
-        {ready && adjustable ? <>
+        {controlled?.[parameterKey(frame,device,p)] ? <p>{draft.text} {p.unit} <small>启动树控制 · 原值 {p.value}</small></p> :
+        ready && adjustable ? <>
           <label><input type="text" inputMode={p.key === "Number" ? "text" : "decimal"} maxLength={32}
             aria-label={parameterLabel(p.key)} value={draft?.text ?? ""} placeholder={p.value}
             aria-invalid={!!invalid} onChange={e => change(node,p,e.target.value)} />
@@ -605,10 +631,10 @@ function Inspector({ node, drafts, ready, change, preferred, showOnStrip, readin
           {(draft || p.key === "Number") && <div>
             <small className={invalid ? "spp-invalid" : ""}>{invalid ||
               (draft ? "原值 " + p.value + (p.unit ?? "") : "")}
-              {!invalid && p.key === "Number" && "  −1 表示不限"}</small>
+              {!invalid && p.key === "Number" && "  0 不投料，−1 不限"}</small>
             {draft && <button className="spp-text" onClick={() => change(node,p,"")} disabled={!ready}>还原</button>}
           </div>}
-        </> : <p>{p.value} {p.unit} <small>只读</small></p>}
+        </> : <p>{draft?.text ?? p.value} {p.unit} <small>只读</small></p>}
       </div>;
     })}
     {!device.parameters.length && <p>此对象没有可配置参数。</p>}

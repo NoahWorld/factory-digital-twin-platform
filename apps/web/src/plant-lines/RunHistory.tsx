@@ -5,12 +5,14 @@ import { filterRuns, isClipValid, type Clip } from "./monitor";
 import { useMemo, useState, type ReactNode } from "react";
 import { Icon } from "../plant/LineIcon";
 import { channelId, durationStates, dynamicText, outletTotal, stateSeconds, type StateSeconds } from "./dynamics";
+import { BatchReview } from "./BatchReview";
 import "./history.css";
 import { Select } from "../components/Select";
-import { scopeFrames, stripParameter, comparable, compareOutput, deviceLabel, deviceTitle, durationClock, parameterLabel, pending, runSummary, type Frame, type Result, type Run } from "./model";
+import { scopeFrames, stripParameter, comparable, compareOutput, deviceLabel, deviceTitle, durationClock, parameterLabel, pending, runSummary, type Frame, type PlantProject, type Result, type Run } from "./model";
 import { dateLabel, QueueHint, Status, useResource } from "./Jobs";
 
 type Props = {
+  project: PlantProject;
   editable: boolean;
   onRemoved: (id:string, next?:string) => void;
   resultActions: (run: Run) => ReactNode;
@@ -52,7 +54,7 @@ function objectLabel(frames: Frame[], frameId: string, id: string) {
   return device ? deviceTitle(device) : id;
 }
 
-export function RunHistory({ editable, onRemoved, resultActions, stopRun, stopping, runs, path, error, reload, selectedId, selectRun, frames, configure, projectId, version, play }: Props) {
+export function RunHistory({ project, editable, onRemoved, resultActions, stopRun, stopping, runs, path, error, reload, selectedId, selectRun, frames, configure, projectId, version, play }: Props) {
   const [filters, showFilters] = useState(false);
   const [query, search] = useState("");
   const [status, setStatus] = useState("");
@@ -136,6 +138,7 @@ export function RunHistory({ editable, onRemoved, resultActions, stopRun, stoppi
           {run.status === "queued" && <QueueHint job={run} />}
           {pending(run) && <div className="pl-track" aria-hidden="true"><span /></div>}
           {run.message && run.status !== "ready" && <p className={run.status === "failed" && run.stage !== "cancelled" ? "pl-error" : "pl-note"} role="status">{run.message}</p>}
+          {run.status === "ready" && run.result && <BatchReview project={project} run={run} />}
           {run.status === "ready" && (run.result ?
             <Comparison path={path} frames={frames} run={run} candidates={(runs ?? []).filter(r => comparable(run, r))} play={play} />
             : <p className="pl-warning">服务端未返回计算结果，请刷新记录。</p>)}
@@ -333,6 +336,14 @@ function Changes({ run, frames }: { run: Run; frames: Frame[] }) {
         <tbody>{run.changes.map((item, i) => {
           const frame = frames.find(f => f.id === item.frameId);
           const device = frame?.objects.find(o => o.id === item.objectId);
+          if(item.key==="BehaviorProgram")return <tr key={i}><th>Plant 行为树</th><td>{frame?.name}</td>
+            <td>{item.slots?.length} 个变量</td><td>{item.steps?.length} 个节点</td></tr>;
+          if(item.key==="BehaviorFlow"&&item.steps?.[0]?.kind==="waitCount")return <tr key={i}><th>{device?deviceTitle(device):item.objectId}</th>
+            <td>累计出货达标后停止投料</td><td>—</td>
+            <td>{objectLabel(frames,item.frameId,item.outletId!)} ≥ {item.value} 件</td></tr>;
+          if(item.key==="BehaviorFlow")return <tr key={i}><th>{device?deviceTitle(device):item.objectId}</th>
+            <td>单件上料 → 等待出货</td><td>—</td>
+            <td>{objectLabel(frames,item.frameId,item.outletId!)} · 最多 {item.value} 件</td></tr>;
           const parameter = device?.parameters.find(p => p.key === item.key);
           return <tr key={i}>
             <th>{device ? deviceTitle(device) : item.objectId}<small>{frame?.path ?? item.frameId}</small></th>

@@ -10,9 +10,16 @@ import { Simulation, type Screen } from "./Simulation";
 import "./plant-lines.css";
 import "./screen.css";
 
-type Props = { route: PlantRoute; isAdmin: boolean; canCreate: boolean };
-const bottling = { name: "水果灌装线", file: "Bottling-V2.spp", url: "/samples/Bottling-V2.spp" };
-type Action = { type: "create"; example?: boolean } | { type: "delete"; project: PlantProject };
+type Props = { treeUser?: {id:string; allowLocal:boolean}; route: PlantRoute; isAdmin: boolean; canCreate: boolean };
+const examples = [
+  {name:"水果灌装线",file:"Bottling-V2.spp",integrity:"sha256-giC9xGxk3wcUmWniUGTKP22ZmwiqHe2Iu5+pCojFWtU=",
+    route:"空瓶供料 → 冲洗 → 缓冲 → 灌装 → 旋盖 → 贴标 → 喷码 → 出货",
+    note:"默认投料 60 瓶，仿真 1 小时。项目使用独立副本，修改参数不会影响示例。"},
+  {name:"SMT Flex 返修复检线",file:"SMT-Flex.spp",integrity:"sha256-zqqUI4MAyUrOiXJo8avM1/6H9Rr7WZwt22dPuKNIFdA=",
+    route:"印刷 → SPI → 贴片 → 回流焊 → AOI ⇄ 返修 · 良品 / 待人工 / 报废",
+    note:"含 12 段原生传送带，默认投板 60 块，仿真 1 小时。可直接运行，也可用行为树调整返修缓存与节拍。"},
+];
+type Action = { type: "create"; example?: typeof examples[number] } | { type: "delete"; project: PlantProject };
 type Listing = { projects: PlantProject[] };
 
 // Published builds expose the simulator only at the explicitly configured origin.
@@ -37,7 +44,7 @@ function Projects({ isAdmin, canCreate }: Props) {
   const [action, setAction] = useState<Action>();
   const [query, setQuery] = useState("");
   const canDelete = useCanDelete();
-  const showExample = (bottling.name + " " + bottling.file).toLowerCase().includes(query.trim().toLowerCase());
+  const samples = examples.filter(e => (e.name + " " + e.file).toLowerCase().includes(query.trim().toLowerCase()));
   const visible = data?.projects.filter(p => (p.name + " " + p.fileName).toLowerCase().includes(query.trim().toLowerCase()));
   const queued = data?.projects.filter(item => item.status === "queued").at(-1);
   return <>
@@ -58,19 +65,19 @@ function Projects({ isAdmin, canCreate }: Props) {
         <svg viewBox="0 0 24 24" width="48" height="48" aria-hidden="true"><path d="M5 12h14M12 5v14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
         <strong>新增仿真项目</strong><small>{canCreate ? "上传 .spp 文件" : "请联系管理员开通创建权限"}</small>
       </button>
-      {showExample && <article className="pl-card">
+      {samples.map(example => <article key={example.file} className="pl-card">
         <div className="pl-entry">
           <div className="pl-actions"><span className="pl-file-icon">SPP</span><small>内置示例 · Plant 2606</small></div>
-          <h3>{bottling.name}</h3>
-          <small>空瓶供料 → 冲洗 → 缓冲 → 灌装 → 旋盖 → 贴标 → 喷码 → 出货</small>
+          <h3>{example.name}</h3>
+          <small>{example.route}</small>
         </div>
         <footer>
-          <a href={bottling.url} download={bottling.file}>下载 SPP</a>
+          <a href={"/samples/" + example.file} download={example.file}>下载 SPP</a>
           <div className="pl-spacer" />
           {canCreate && <button className="pl-link" disabled={!!error || !data}
-            onClick={() => setAction({ type: "create", example: true })}>使用示例 →</button>}
+            onClick={() => setAction({ type: "create", example })}>使用示例 →</button>}
         </footer>
-      </article>}
+      </article>)}
       {visible?.map(project => <article className="pl-card" key={project.id}>
         <a href={open(project)} className="pl-entry">
           <div className="pl-actions"><span className="pl-file-icon">SPP</span><small>V{project.version}</small>
@@ -90,7 +97,7 @@ function Projects({ isAdmin, canCreate }: Props) {
         </footer>
       </article>)}
       {!error && !data && <p role="status">正在读取仿真项目…</p>}
-      {visible?.length === 0 && !showExample && query && <p>未找到匹配的项目。</p>}
+      {visible?.length === 0 && !samples.length && query && <p>未找到匹配的项目。</p>}
     </div>
     {action && <ProjectDialog action={action} close={() => setAction(undefined)} done={saved => {
       setAction(undefined);
@@ -100,7 +107,7 @@ function Projects({ isAdmin, canCreate }: Props) {
   </>;
 }
 
-function Details({ id, isAdmin, route }: Props & { id: string }) {
+function Details({ id, isAdmin, route, treeUser }: Props & { id: string }) {
   const [screen, setScreen] = useState<Screen>("twin");
   const [full, setFull] = useState(false);
   const path = projectPath(id);
@@ -179,7 +186,7 @@ function Details({ id, isAdmin, route }: Props & { id: string }) {
         {editable ? <button className="primary-button" disabled={!!error || retrying} onClick={() => void retry()}>
           {retrying ? "正在提交…" : "重新识别设备"}</button> : <span>请联系项目负责人处理。</span>}
       </div>}
-    {project?.status === "ready" && <Simulation key={project.id + "-" + project.version} project={project} route={route} editable={!!editable && !error}
+    {project?.status === "ready" && <Simulation treeUser={treeUser} key={project.id + "-" + project.version} project={project} route={route} editable={!!editable && !error}
       screen={screen} setScreen={setScreen} retrying={retrying}
       scanOrders={project.acceptsOrders && project.orderSourcesScanned===false && project.version===latest?.version &&
         editable && !error ? () => void retry() : undefined}
@@ -195,7 +202,7 @@ function ProjectDialog({ action, close, done }: {
   const notify = useNotifications();
   const example = action.type === "create" && action.example;
   const [file, setFile] = useState<File>();
-  const [name, setName] = useState(action.type === "delete" ? action.project.name : example ? bottling.name : "");
+  const [name, setName] = useState(action.type === "delete" ? action.project.name : example ? example.name : "");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const removing = action.type === "delete";
@@ -222,11 +229,11 @@ function ProjectDialog({ action, close, done }: {
       } else {
         let source = file;
         if (example) {
-          const response = await fetch(bottling.url, {
-            integrity: "sha256-CG34AQSpevho2WzqK/YjkRYU+SVlBaa85k4dCoFq6WE=",
+          const response = await fetch("/samples/" + example.file, {
+            integrity: example.integrity,
           }).catch(() => null);
           if (!response?.ok) throw new Error("示例文件读取或校验失败，请刷新后重试。");
-          source = new File([await response.blob()], bottling.file);
+          source = new File([await response.blob()], example.file);
         }
         if (!source) throw new Error("请选择 SPP 文件。");
         const body = new FormData();
@@ -245,7 +252,7 @@ function ProjectDialog({ action, close, done }: {
       {removing && <p>{name}</p>}
       {removing ? <p className="pl-error">删除后将无法再查看项目的所有版本、源文件、三维模型和计算记录。确定继续吗？</p> :
         <>
-          {example ? <p>默认投料 60 瓶，仿真 1 小时。项目使用独立副本，修改参数不会影响示例。</p> : <label>Plant Simulation 工程
+          {example ? <p>{example.note}</p> : <label>Plant Simulation 工程
             <input type="file" accept=".spp" required disabled={sending} onChange={e => {
               const value = e.target.files?.[0];
               setFile(value);

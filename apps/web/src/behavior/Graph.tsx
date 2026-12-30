@@ -1,8 +1,12 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointer } from "react";
 import { childLimit, nodeLabels, type NodeKind, type TreeDoc, type TreeNode, type TreeRuntime } from "./runtime";
 import { describe } from "./editor";
+import { usesPlantRuntime } from "./live-start";
 
 const paths={
+  stop:"M5 5h14v14H5z",
+  feedOne:"M3 17h18v4H3zM8 3h8v7H8zM12 10v5m-3-3 3 3 3-3",
+  waitExit:"M13 4h7v16h-7M3 12h13m-4-4 4 4-4 4",
   root:"M7 4v16l13-8Z",sequence:"M3 8h17l-4-4M21 16H4l4 4",selector:"M3 12h5q4 0 4-4t4-4h5m-13 8q4 0 4 4t4 4h5M18 1l3 3-3 3m0 10 3 3-3 3",
   parallel:"M4 6h16l-4-4m-12 10h16l-4-4M4 18h16l-4-4",race:"M4 21V3l7 2 8-2v10l-8 2-7-2",
   condition:"M12 2 22 12 12 22 2 12ZM12 8v5m0 3v.1",guard:"M12 2 4 5v6q0 7 8 11 8-4 8-11V5ZM8 12l3 3 5-6",
@@ -41,6 +45,7 @@ type Props={
 };
 
 export function Graph(p:Props) {
+  const flow=usesPlantRuntime(p.doc,p.library);
   const host=useRef<HTMLDivElement>(null);
   const [view,setView]=useState<View>({x:0,y:0,zoom:1});
   const [drag,setDrag]=useState<Drag>();
@@ -134,8 +139,8 @@ export function Graph(p:Props) {
           {n.kind!=="root"&&<button className="bt-in" title={"接入 "+n.name} onPointerUp={()=>bind(n.id)} onClick={()=>bind(n.id)}/>}
           <i><Icon name={n.kind}/></i>
           <div><strong title={n.name}>{n.name||"未命名"}</strong><small>{describe(n,p.library)}</small></div>
-          <button className={"bt-break"+(n.breakpoint?" on":"")} aria-pressed={Boolean(n.breakpoint)}
-            title={(n.breakpoint?"取消断点 ":"设置断点 ")+n.name} onClick={()=>p.update({...n,breakpoint:!n.breakpoint})}/>
+          {!flow&&<button className={"bt-break"+(n.breakpoint?" on":"")} aria-pressed={Boolean(n.breakpoint)}
+            title={(n.breakpoint?"取消断点 ":"设置断点 ")+n.name} onClick={()=>p.update({...n,breakpoint:!n.breakpoint})}/>}
           {!!childLimit(n.kind)&&<button className="bt-out" title={"从 "+n.name+" 连线"} onPointerDown={e=>{
             e.currentTarget.focus();if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
             setLink({id:n.id,...point(e.clientX,e.clientY)});
