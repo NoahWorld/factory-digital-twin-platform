@@ -3,7 +3,7 @@ import { Select } from "../components/Select";
 import { Icon } from "../plant/LineIcon";
 import { controllerFor, deviceTitle, durationClock, parameterLabel, scopeFrames, type Frame, type PlantProject, type Run } from "./model";
 import { dateLabel } from "./Jobs";
-import { findDevice, importedValues, sourceKinds, toDateInput, wholeNumber, type Plan, type Order, type OrderInput } from "./orders";
+import { isAllocation, findDevice, importedValues, sourceKinds, toDateInput, wholeNumber, type Plan, type Order, type OrderInput } from "./orders";
 
 export const frameName = (frames: Frame[], id: string) =>
   id === "all" ? "全场景" : frames.find(f => f.id === id)?.path ?? id;
@@ -11,6 +11,15 @@ export const runName = (r: Run) =>
   (r.name || (r.changes.length ? "修改 " + r.changes.length + " 项" : "基线方案")) + " · " + dateLabel(r) + " · " + r.id.slice(-6);
 
 export function PlanChanges({ plan, frames }: {plan: Plan; frames: Frame[]}) {
+  const rows=plan.changes.filter(isAllocation);
+  if (rows.length) return <>
+    <div className="ord-matrix"><table><thead><tr><th>产品</th><th>line1</th><th>line2</th></tr></thead>
+      <tbody>{[...new Set(rows.map(c=>c.key))].sort((a,b)=>Number(a.slice(4))-Number(b.slice(4))).map(key=>
+        <tr key={key}><th>{key.slice(3)}</th>{["line1","line2"].map(name=><td key={name}>
+          {rows.find(r=>r.key===key && frames.some(f=>f.id===r.frameId && f.name===name))?.value??0}</td>)}</tr>)}</tbody>
+    </table></div>
+    <PlanChanges frames={frames} plan={{...plan,changes:plan.changes.filter(c=>!isAllocation(c))}}/>
+  </>;
   if (!plan.changes.length) return <p className="ord-hint">沿用 SPP 原始设备参数</p>;
   return <details className="ord-diff"><summary>查看 {plan.changes.length} 项设备参数修改</summary>
     {plan.changes.map(c => {

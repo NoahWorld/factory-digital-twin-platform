@@ -3,8 +3,8 @@ import { request } from "../api";
 import { useNotifications } from "../components/NotificationProvider";
 import { MonitorBar, PlaybackDock, useMonitor, useSnapshot } from "./MonitorPanel";
 import type { Clip } from "./monitor";
-import { OrderBoard } from "./OrderBoard";
-import type { Order } from "./orders";
+import { OrderBoard, ProductionMode } from "./OrderBoard";
+import { type ProductionChoice, executionPlan, isAllocation, workshop, type Order } from "./orders";
 import { Icon } from "../plant/LineIcon";
 import { Select } from "../components/Select";
 import { Forecast, OutletReading, PlaybackPreview, ReplayTrack, usePlayer, useTrial } from "./Trial";
@@ -26,6 +26,7 @@ const durationPresets = [
   { seconds: 14400, label: "4 小时" }, { seconds: 28800, label: "8 小时" },
 ];
 const maxDuration = 86_400;
+const noOrderPolling=()=>false;
 const pollRuns = (data: { runs: Run[] }) => data.runs.some(pending);
 export type Screen = "twin" | "compare" | "orders" | "monitor";
 type Props = {
@@ -67,6 +68,7 @@ export function Simulation({ treeUser, project, route, editable, screen, setScre
   const history = screen === "compare" || orders;
   const notify = useNotifications();
   const [orderId, chooseOrder] = useState<string>();
+  const [targetMode,setTargetMode]=useState<ProductionChoice>(false);
   const [loadedOrder, setLoadedOrder] = useState<Order>();
   const runsPath = projectPath(project.id) + "/runs";
   const runs = useResource(runsPath + "?version=" + project.version + (orders ? "" : "&includeDrafts=true"), pollRuns);
@@ -83,14 +85,22 @@ export function Simulation({ treeUser, project, route, editable, screen, setScre
   const { changes, items, errors, valid:validInputs } = collectChanges(Object.values(drafts), active);
   const canClear = items.some(d=>manual[parameterKey(d.frame,d.device,d.parameter)]);
   const hidden = Object.keys(drafts).length - changes.length;
+  const factory=workshop(frames);
+  const available=useResource<{orders:Order[]}>(factory && project.acceptsOrders && editable && !history ?
+    projectPath(project.id)+"/orders?version="+project.version : undefined,noOrderPolling);
+  const choices=available.data?.orders.filter(o=>o.changes.some(isAllocation))??[];
+  const scheduled=loadedOrder?.changes.some(isAllocation) ? loadedOrder : undefined;
+  const incompatible=scheduled && (frameId!==scheduled.frameId || startup.plan?.flow || changes.some(c=>c.key==="Number"));
+  if (scheduled && !incompatible) changes.push(...scheduled.changes.filter(isAllocation));
   if(startup.plan?.flow)changes.push(startup.plan.flow);
-  const valid=validInputs && changes.length<=500;
   const duration = /^\d+$/.test(seconds) ? Number(seconds) : 0;
+  const execution=executionPlan({version:project.version,frameId,seconds:duration,changes},targetMode,factory);
+  const valid=!incompatible && validInputs && execution.changes.length<=500;
   const validDuration = duration >= 1 && duration <= maxDuration;
   const clock = durationClock(duration);
   const progress = validDuration ? (duration - 1) / (maxDuration - 1) : 0;
   const body = valid && validDuration && runnable && !startup.error
-    ? runBody({ version: project.version, frameId, seconds: duration, changes }) : undefined;
+    ? runBody(execution) : undefined;
   const initialBody = useRef(body);
   const trial = useTrial(project.id, external || clip ? undefined : body);
   const { sending, run } = trial;
@@ -170,7 +180,7 @@ export function Simulation({ treeUser, project, route, editable, screen, setScre
     setScreen("compare");
   };
   function configureOrder(order: Order) {
-    const next = restorePlan(frames, order);
+    const next = restorePlan(frames, {...order,changes:order.changes.filter(c=>!isAllocation(c))});
     if (!next || order.version !== project.version || order.projectId !== project.id) {
       notify.error("无法还原此方案，请核对订单和模型版本。");
       return;
@@ -229,7 +239,8 @@ export function Simulation({ treeUser, project, route, editable, screen, setScre
         .some(t => t.toLowerCase().includes(query)));
   }, [nodes, editableNodes, all, search]);
 
-  const initial = useMemo(() => displayFrame(active, target?.id), [active, target]);
+  const preferredFrame = target?.id ?? (frameId==="all" && factory?.root.hasModel ? factory.root.id : undefined);
+  const initial = useMemo(() => displayFrame(active, preferredFrame), [active, preferredFrame]);
   const frame = active.find(f => f.id === viewId) ?? initial;
   const selectedKey = chosen?.scope === frameId ? chosen.key : undefined;
   const selected = selectedKey ? nodes.find(n => deviceKey(n.frame, n.device) === selectedKey) : undefined;
@@ -311,7 +322,7 @@ export function Simulation({ treeUser, project, route, editable, screen, setScre
   </Select>;
 
   return <>
-    {orders && <OrderBoard project={project} current={body && !startup.plan?.flow ? {version:project.version,frameId,seconds:duration,changes} : undefined}
+    {orders && <OrderBoard targetMode={targetMode} setTargetMode={setTargetMode} project={project} current={body && !startup.plan?.flow ? {version:project.version,frameId,seconds:duration,changes} : undefined}
       editable={editable && !retrying && !sending} runs={records ?? []} selectedId={orderId} choose={chooseOrder}
       refreshRuns={()=>{runs.reload();trial.retry();}} results={id=>{selectRun(id); runs.reload(); setScreen("compare");}}
       loadedOrder={loadedOrder} onOrderChange={(id,updated)=>setLoadedOrder(o=>o?.id===id ? updated : o)}
@@ -459,7 +470,7 @@ export function Simulation({ treeUser, project, route, editable, screen, setScre
             {focused && <AlertDetail alert={focused} readings={readings} locate={locateAlert} close={() => setAlert(undefined)} />}
             {showChanges && loadedOrder && <div className="spp-changes">
               <button className="spp-text" onClick={()=>{ chooseOrder(loadedOrder.id); setScreen("orders"); }}>
-                {loadedOrder.number} · {body===runBody(loadedOrder) ? "查看订单" : "参数已调整，返回订单"}
+                {loadedOrder.number} · {body===runBody(executionPlan(loadedOrder,targetMode,factory)) ? "查看订单" : "参数已调整，返回订单"}
               </button>
             </div>}
             {showChanges && <div className="spp-changes">
@@ -526,6 +537,24 @@ export function Simulation({ treeUser, project, route, editable, screen, setScre
           <button onClick={()=>setScreen("twin")}>返回数字孪生</button>
         </div> : reviewing && !player.live ? <PlaybackDock monitor={monitor} player={player} readings={readings} snapshot={snapshot}
           clipEnd={external ? undefined : clip?.end ?? duration} runId={external ? undefined : clip?.run.id ?? run?.id} version={project.version}/> : <>
+        {!monitoring && factory && editable && <div className="smt-execution">
+          <span>执行订单</span>
+          <Select aria-label="执行订单" value={scheduled?.id??""} disabled={sending||trial.busy||startup.preparing}
+            onValueChange={id=>{
+              if(!id){setLoadedOrder(undefined);return;}
+              const order=choices.find(o=>o.id===id);
+              if(order)configureOrder(order);
+            }}>
+            <option value="">SPP 内置排产表</option>
+            {scheduled && !choices.some(o=>o.id===scheduled.id) && <option value={scheduled.id}>{scheduled.number} · 已载入</option>}
+            {choices.map(o=><option key={o.id} value={o.id}>{o.number} · {o.quantity} 件</option>)}
+          </Select>
+          {scheduled && factory.mode && <ProductionMode targetMode={targetMode} setTargetMode={setTargetMode}
+            disabled={sending||trial.busy||startup.preparing}/>}
+          <button disabled={sending||trial.busy} onClick={()=>setScreen("orders")}>管理排产</button>
+          {incompatible ? <span role="alert">请切回 SMT_Orders 主场景，关闭行为树并还原投料数量。</span> :
+            <span>{available.error?"订单列表加载失败，请进入订单管理重试。":scheduled && targetMode==="until"?"全部良品达标即停，仿真时长为上限。":scheduled && targetMode?"不良品按原线、原产品补料，至良品达标或时间结束。":"选单时一并载入保存的设备参数和时长。"}</span>}
+        </div>}
         {!monitoring && <StationStrip items={matches} selected={selection} pick={pick} runnable={runnable} stripKeys={stripKeys} drafts={drafts} />}
         <div className="spp-controls">
           {editable && <div className="spp-run-actions" role="group" aria-label="仿真计算">

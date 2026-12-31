@@ -56,8 +56,15 @@ export type DynamicChannel = {
   points: [seconds: number, value: DynamicValue][];
 };
 export type Dynamics = { step: number; channels: DynamicChannel[] };
+export type SmtLineReport = {
+  frameId: string;
+  products: { product:number; planned:number; fed:number; good:number; rejected:number;
+    printRejects:number; placementRejects:number }[];
+  stations: { objectId:string; working:number; waiting:number; blocking:number;
+    pausing:number; stopped:number; count:number }[];
+};
 export type Result = {
-  scopes: { frameId: string; seconds: number; outputs: Output[]; replay?: Replay; dynamics?: Dynamics }[];
+  scopes: { frameId: string; seconds: number; completedAt?: number; outputs: Output[]; smtLines?: SmtLineReport[]; replay?: Replay; dynamics?: Dynamics }[];
   warnings: string[];
 };
 export type Run = Job & {
@@ -263,7 +270,7 @@ export function runSummary(run?: Run) {
   if (run?.status !== "ready" || !run.result) return;
   const { scopes } = run.result;
   // An unfinished run is not a forecast for the requested interval.
-  const complete = scopes.length > 0 && scopes.every(scope => scope.seconds === run.seconds);
+  const complete = scopes.length > 0 && scopes.every(scope => scope.seconds === run.seconds || scope.completedAt===scope.seconds);
   const replay = scopes.flatMap(s => s.replay?.tracks.some(t => t.points.length) ? [s.replay] : []);
   const dynamics = scopes.flatMap(s => s.dynamics?.channels.length ? [s.dynamics] : []);
   return {
@@ -311,6 +318,11 @@ export function displayFrame(frames: Frame[], preferred?: string) {
     bestPlaced = placed;
   }
   return best;
+}
+
+export function completionClock(seconds:number) {
+  const ms=Math.round(seconds*1000);
+  return (ms<1000?"00:00:00":durationClock(Math.floor(ms/1000)))+"."+String(ms%1000).padStart(3,"0");
 }
 
 export function durationClock(value: number) {

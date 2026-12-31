@@ -8,7 +8,7 @@ export type Samples = { samples: Sample[]; truncated?: boolean };
 export type Clip = { run: Run; start: number; end: number };
 
 export function isClipValid(run: Run, start: number, end: number) {
-  return Number.isFinite(start) && start >= 0 && start < end && end <= run.seconds;
+  return Number.isFinite(start) && start >= 0 && start < end && end <= (run.result?.scopes[0]?.completedAt ? run.result.scopes[0].seconds : run.seconds);
 }
 
 export function filterRuns(runs: Run[], text: string, status: string, frame: string, from: string, to: string) {

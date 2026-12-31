@@ -1,3 +1,15 @@
+.ord-editor .smt-save { position:sticky; bottom:0; z-index:2; background:var(--ord-card); padding:12px 0; }
+.ord-matrix { max-height: 350px; overflow:auto; border:1px solid var(--edge); border-radius:8px; }
+.ord-matrix table { width:100%; text-align:center; border-spacing:0; font-variant-numeric:tabular-nums; }
+.ord-matrix :is(th,td) { padding:6px 12px; border-bottom:1px solid var(--edge); }
+.ord-matrix thead th { position:sticky; top:0; background:var(--ui-surface-muted); z-index:1; padding:12px; }
+.ord-matrix tr:hover { background:var(--ui-hover); }
+.ord-page .ord-matrix input { text-align:right; min-width:70px; height:32px; }
+.smt-execution { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:6px 16px; }
+.smt-execution .ui-select-trigger { width:clamp(175px,20vw,300px); }
+.smt-execution button { color:var(--cyan); }
+.smt-execution [role=alert] { color:var(--ui-danger); }
+
 /* The order workspace inherits the simulation console palette and keyboard focus. */
 .ord-page {
   flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px;

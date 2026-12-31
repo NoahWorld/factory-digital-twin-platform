@@ -1,5 +1,30 @@
 import type { Frame, Run } from "./model";
 
+export const isAllocation = (c: Plan["changes"][number]) => /^SmtA([1-9]|1[0-9]|20)$/.test(c.key);
+
+export function workshop(frames: Frame[]) {
+  const root = frames.find(f=>f.path===".模型.SMT_Orders" && f.controller);
+  if (!root) return;
+  const lines = ["line1","line2"].flatMap(name=>{
+    const frame = frames.find(f=>f.parentId===root.id && f.name===name);
+    const drain = frame?.objects.find(o=>o.type==="Drain" && o.name==="下板机");
+    return frame && drain ? [{name,frameId:frame.id,objectId:drain.id}] : [];
+  });
+  const mode=root.objects.find(o=>o.name==="执行模式" && o.type==="DataTable");
+  if (lines.length===2) return {root,lines,mode:mode && {frameId:root.id,objectId:mode.id,key:"SmtTarget",value:1}};
+}
+
+export type ProductionChoice = false | true | "until";
+export function executionPlan(plan:Plan, target:ProductionChoice, factory:ReturnType<typeof workshop>): Plan {
+  return target && factory?.mode && plan.changes.some(isAllocation)
+    ? {...plan,changes:[...plan.changes,{...factory.mode,value:target==="until"?2:1}]} : plan;
+}
+
+export function orderOutlets(order:Order) {
+  const lines = new Map((order.changes??[]).filter(isAllocation).map(c=>[c.frameId,c]));
+  return lines.size ? [...lines.values()] : [order.outlet];
+}
+
 export type OrderSource = {
   kind: "schedule" | "dispatch" | "feed";
   path: string;
@@ -19,7 +44,7 @@ export type OrderInput = Plan & {
   dueAt?: string | null;
   note?: string | null;
 };
-type Latest = Pick<Run, "id" | "status" | "createdAt"> & { stage?: string; message?: string; count?: number | null };
+type Latest = Pick<Run, "id" | "status" | "createdAt"> & { targetMode?: boolean; untilComplete?: boolean; completedAt?:number; stage?: string; message?: string; count?: number | null };
 export type Order = OrderInput & {
   id: string; projectId: string; revision: number; createdAt: string; updatedAt: string; latest?: Latest | null;
 };
@@ -46,11 +71,15 @@ export function orderStatus(latest?: Latest | null, quantity = 1) {
 export function outputFor(order: Order, run?: Run) {
   if (!run || run.status !== "ready" || run.projectId !== order.projectId || run.version !== order.version ||
       run.frameId !== order.frameId || run.seconds !== order.seconds || !run.result?.scopes.length ||
-      !run.result.scopes.every(s => s.seconds === order.seconds)) return;
-  const matches = run.result.scopes.flatMap(s => s.outputs.filter(o =>
-    o.frameId === order.outlet.frameId && o.objectId === order.outlet.objectId));
-  if (matches.length === 1 && Number.isSafeInteger(matches[0].count) && matches[0].count >= 0)
-    return matches[0].count;
+      !run.result.scopes.every(s => s.seconds === order.seconds || s.completedAt===s.seconds)) return;
+  let total=0;
+  for (const outlet of orderOutlets(order)) {
+    const matches = run.result.scopes.flatMap(s => s.outputs.filter(o =>
+      o.frameId === outlet.frameId && o.objectId === outlet.objectId));
+    if (matches.length !== 1 || !Number.isSafeInteger(matches[0].count) || matches[0].count < 0) return;
+    total+=matches[0].count;
+  }
+  if (Number.isSafeInteger(total)) return total;
 }
 
 export function findDevice(frames: Frame[], key: Outlet) {

@@ -1,16 +1,27 @@
 import { useEffect, useState } from "react";
 import { request } from "../api";
+import { ApiRequestError, UserFacingError, reportError } from "../errors";
 import { useCanDelete } from "../auth/DeletionPermission";
 import { useNotifications } from "../components/NotificationProvider";
 import { Select } from "../components/Select";
 import { Icon } from "../plant/LineIcon";
 import { useResource } from "./Jobs";
-import { deviceTitle, durationClock, projectPath, runBody, type PlantProject, type Run } from "./model";
-import { findDevice, orderStatus, outputFor, type Order, type OrderInput, type Plan } from "./orders";
+import { completionClock, deviceTitle, durationClock, projectPath, runBody, type PlantProject, type Run } from "./model";
+import { ScheduleEditor } from "./ScheduleEditor";
+import { type ProductionChoice, executionPlan, isAllocation, orderOutlets, workshop, findDevice, orderStatus, outputFor, type Order, type OrderInput, type Plan } from "./orders";
 import { OrderEditor, frameName, PlanChanges, runName } from "./OrderEditor";
 import "./orders.css";
 
-type Props = {
+type ModeProps = { targetMode:ProductionChoice; setTargetMode:(value:ProductionChoice)=>void };
+export function ProductionMode({targetMode,setTargetMode,disabled}:ModeProps & {disabled:boolean}) {
+  return <Select aria-label="执行模式" disabled={disabled} value={targetMode==="until"?"until":targetMode?"target":"fixed"}
+    onValueChange={v=>setTargetMode(v==="until"?"until":v==="target")}>
+    <option value="fixed">按投料数量生产</option>
+    <option value="target">按订单目标生产</option>
+    <option value="until">按订单目标生产 · 完工即停</option>
+  </Select>;
+}
+type Props = ModeProps & {
   project: PlantProject; current?: Plan; editable: boolean; runs: Run[]; selectedId?: string;
   choose: (id?:string) => void; results: (id:string) => void; configure: (order:Order) => void;
   loadedOrder?: Order; onOrderChange: (id: string, order?: Order) => void;
@@ -77,6 +88,8 @@ export function OrderBoard(props:Props) {
   const matches = list.filter(o=>(o.number+" "+o.planName).toLowerCase().includes(search.trim().toLowerCase()));
   const selected = matches.find(o=>o.id===selectedId) ?? matches[0];
   const status = selected && orderStatus(selected.latest, selected.quantity);
+  const factory=workshop(project.frames??[]);
+  const scheduled=selected?.changes.some(isAllocation);
   const outlet = selected && findDevice(project.frames ?? [],selected.outlet);
   const target = action && action!=="new" ? action : undefined;
   const editing = action==="new" || target?.kind==="edit" || target?.kind==="update";
@@ -88,11 +101,16 @@ export function OrderBoard(props:Props) {
   useEffect(() => { if (data.data && !pending) refreshRuns(); }, [data.data, pending]); // Refresh history after the last queued run.
   if (!project.acceptsOrders) return <section className="ord-page"><p role="status">当前后端暂不支持订单。请更新后端后刷新项目。</p></section>;
 
-  async function perform(operation:()=>Promise<void>) {
+  async function perform(operation:()=>Promise<void>, savingSchedule=false) {
     if (!writable) return;
     setBusy(true);
     try { await operation(); setAction(undefined); }
-    catch (error) { notify.error(error); }
+    catch (error) {
+      if (savingSchedule && error instanceof ApiRequestError && error.code==="invalid_input") {
+        reportError(error);
+        notify.error(new UserFacingError("排产订单未保存。请确认 Java 后端已更新并重启，且当前版本包含两条产线的下板机。"));
+      } else notify.error(error);
+    }
     finally { setBusy(false); data.reload(); }
   }
   function save(input: OrderInput) {
@@ -104,7 +122,7 @@ export function OrderBoard(props:Props) {
       choose(order.id); setSearch("");
       if (prior) props.onOrderChange(prior.id,order);
       notify.success(prior ? "订单方案已更新。" : "订单已保存。");
-    });
+    },input.changes.some(isAllocation));
   }
   function remove(order:Order) {
     void perform(async()=>{
@@ -115,7 +133,7 @@ export function OrderBoard(props:Props) {
   }
   function simulate(order:Order) {
     void perform(async()=>{
-      const {run} = await request<{run:Run}>(projectPath(project.id)+"/runs",{method:"POST",body:runBody(order)});
+      const {run} = await request<{run:Run}>(projectPath(project.id)+"/runs",{method:"POST",body:runBody(executionPlan(order,props.targetMode,factory))});
       refreshRuns();
       results(run.id);
       notify.success("已提交计算，完成后请保存结果以更新订单评估。");
@@ -153,11 +171,14 @@ export function OrderBoard(props:Props) {
         </div>
       </aside>
       <section className="ord-panel" key={editing ? "editor" : selected?.id ?? "empty"}>
-        {editing && editable ? <OrderEditor project={project} current={current} runs={runs} busy={busy || !!data.error}
+        {editing && editable && factory && (!target || target.order.changes.some(isAllocation)) ?
+          <ScheduleEditor key={target?.order.id??"new"} project={project} factory={factory} current={current} busy={busy || !!data.error}
+            order={target?.order} useCurrent={target?.kind==="update"} cancel={()=>setAction(undefined)} save={save}/> :
+          editing && editable ? <OrderEditor project={project} current={current} runs={runs} busy={busy || !!data.error}
           order={target?.order} useCurrent={target?.kind==="update"} cancel={()=>setAction(undefined)} save={save}/> :
           !selected ? <div className="ord-empty">
             <Icon name="orders" size={44}/><h3>{search ? "没有匹配的订单" : "评估订单产能"}</h3>
-            <p>{search ? "试试其他编号或方案名称。" : "设定目标数量，选择设备方案和成品出口，查看 Plant 预计产出和缺口。"}</p>
+            <p>{search ? "试试其他编号或方案名称。" : factory?"按产品分配 line1 和 line2 的生产数量，保存后选择订单执行。":"设定目标数量，选择设备方案和成品出口，查看 Plant 预计产出和缺口。"}</p>
             {!search && project.orderSources?.some(s=>s.rows.length) && <p>已识别 SPP 计划数据，可在新建订单时选用。</p>}
             {editable && !search && <button className="ord-primary" disabled={!writable} onClick={()=>setAction("new")}>创建首个订单</button>}
           </div> :
@@ -181,18 +202,28 @@ export function OrderBoard(props:Props) {
               <div><dt>仿真时长</dt><dd>{durationClock(selected.seconds)}</dd></div>
               <div><dt>计划交付</dt><dd>{selected.dueAt ? date.format(new Date(selected.dueAt)) : "未设置"}</dd></div>
               <div><dt>仿真范围</dt><dd>{frameName(project.frames ?? [],selected.frameId)}</dd></div>
-              <div><dt>成品出口</dt><dd>{outlet ? deviceTitle(outlet) : selected.outlet.objectId} · {frameName(project.frames ?? [],selected.outlet.frameId)}</dd></div>
-              <div><dt>最新计算</dt><dd>{selected.latest ? date.format(new Date(selected.latest.createdAt)) : "暂无记录"}</dd></div>
+              <div><dt>成品出口</dt><dd>{scheduled ? orderOutlets(selected).map(o=>project.frames?.find(f=>f.id===o.frameId)?.name).join(" + ")+" 下板机" :
+                (outlet ? deviceTitle(outlet) : selected.outlet.objectId)+" · "+frameName(project.frames ?? [],selected.outlet.frameId)}</dd></div>
+              <div><dt>最新计算</dt><dd>{selected.latest ? date.format(new Date(selected.latest.createdAt)) : "暂无记录"}
+                {scheduled && selected.latest && (selected.latest.untilComplete?" · 完工即停":selected.latest.targetMode?" · 按订单目标生产":" · 按投料数量生产")}</dd></div>
             </dl>
+            {selected.latest?.completedAt!=null && <p className="ord-hint">
+              订单完工用时 {completionClock(selected.latest.completedAt)}　·　比设定时长提前 {completionClock(selected.seconds-selected.latest.completedAt)}
+            </p>}
             {selected.note && <p className="ord-hint">备注　{selected.note}</p>}
             <PlanChanges plan={selected} frames={project.frames ?? []}/>
             <Assessment key={selected.id+"-"+selected.revision} order={selected} project={project} runs={runs}/>
-            <p className="ord-hint">仅统计所选出口在仿真时长内的产出。目标达成率上限为 100%，实际交付还取决于开工时间和排班。</p>
+            <p className="ord-hint">{scheduled?"合计已排产线的下板机产量，每条线只计一次。":"仅统计所选出口在仿真时长内的产出。"}目标达成率上限为 100%，实际交付还取决于开工时间和排班。</p>
+            {scheduled && editable && factory?.mode && <div className="ord-row">
+              <span>执行模式</span>
+              <ProductionMode targetMode={props.targetMode} setTargetMode={props.setTargetMode} disabled={!writable||running(selected)}/>
+              <span className="ord-hint">{props.targetMode==="until"?`自动补料，全部产品的良品达标即结束，最长运行 ${durationClock(selected.seconds)}。`:props.targetMode?"不良品按原线、原产品补料，达标后记录完工时间，仿真运行至设定时长。":"只投计划数量，不良品不补料。"}</span>
+            </div>}
             <div className="ord-row ord-actions">
               {editable && <button disabled={!writable} onClick={()=>props.replaceDraft ? setAction({kind:"replace", order:selected}) : configure(selected)}>载入方案调参</button>}
               {selected.latest && <button disabled={busy} onClick={()=>results(selected.latest!.id)}>仿真结果<Icon name="right" size={15}/></button>}
               {editable && <button className="ord-primary" disabled={!writable || running(selected)} onClick={()=>simulate(selected)}>
-                <Icon name="play" size={14}/>{running(selected) ? "计算中…" : selected.latest ? "重新计算" : "提交仿真计算"}</button>}
+                <Icon name="play" size={14}/>{running(selected) ? "计算中…" : scheduled ? "执行订单" : selected.latest ? "重新计算" : "提交仿真计算"}</button>}
             </div>
             {confirmed?.kind==="replace" && <div className="ord-row ord-confirm" role="alert"><span>载入后会替换编辑器中未保存的参数及仿真时长。</span>
               <button onClick={()=>setAction(undefined)}>取消</button><button className="ord-primary" onClick={()=>configure(selected)}>确认载入</button></div>}

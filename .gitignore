@@ -28,6 +28,7 @@ deploy/server/.local/
 /test-results/
 *.spp
 !/apps/web/public/samples/SMT-Flex.spp
+!/apps/web/public/samples/SMT-Orders.spp
 *.spp.*
 **/plant-live/
 **/plant-runs/

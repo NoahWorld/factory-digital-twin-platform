@@ -187,14 +187,17 @@ export function OutletReading({frames,outputs}:{frames:Frame[];outputs:Output[]}
   };
   const outlet = outputs.length === 1 ? outputs[0] : outputs.find(o => outletId(o) === choice);
   if (!outputs.length) return null;
-  const label = outlet ? outletName(outlet) : "出口合计";
-  const value = (outlet?.count ?? outletTotal(outputs)).toLocaleString("zh-CN");
-  const note = outputs.length + " 个出口的计数之和，未按工件去重";
+  const good=outputs.filter(o=>frames.some(f=>f.id===o.frameId && /^\.模型\.SMT_Orders\.line[12]$/.test(f.path)
+    && f.objects.some(n=>n.id===o.objectId && n.name==="下板机")));
+  const separate=good.length>0 && good.length<outputs.length;
+  const label = outlet ? outletName(outlet) : separate ? "良品合计" : "出口合计";
+  const value = (outlet?.count ?? outletTotal(separate?good:outputs)).toLocaleString("zh-CN");
+  const note = separate ? "仅统计下板机，不含不良品出口" : outputs.length + " 个出口的计数之和，未按工件去重";
   return <div className="spp-output">
     <strong title={label + " · " + value + (!outlet ? " · " + note : "")}>{value}</strong>
     {outputs.length > 1 && <Select aria-label="产出统计出口" title={outlet ? label : note}
       value={outlet ? outletId(outlet) : ""} onValueChange={setChoice}>
-      <option value="">出口合计 ({outputs.length})</option>
+      <option value="">{separate?"良品合计":"出口合计 ("+outputs.length+")"}</option>
       {outputs.map(o => <option key={outletId(o)} value={outletId(o)}>{outletName(o)}</option>)}
     </Select>}
   </div>;
@@ -225,7 +228,7 @@ export function usePlayer(trial: Trial, hidden: boolean, editable: boolean, late
   const live = !!active;
   const id = segment?.key ?? active?.id ?? available;
   const start = segment?.start ?? 0;
-  const duration = segment?.end ?? trial.run?.seconds ?? 0;
+  const duration = segment?.end ?? (trial.run?.result?.scopes[0]?.completedAt ? trial.run.result.scopes[0].seconds : trial.run?.seconds) ?? 0;
   const autoPlay = segment ? !!segment.autoPlay : trial.autoPlay && !trial.run?.live;
   const cursor = useMemo(() => createCursor(start), [id, start, duration]);
   const stream = latest && JSON.stringify([latest.attempt, latest.scope.frameId]);

@@ -3,6 +3,16 @@ import { test } from "node:test";
 import { collectChanges, restorePlan, runBody } from "../src/plant-lines/model.ts";
 import { importedValues, orderStatus, outputFor, toDateInput, wholeNumber } from "../src/plant-lines/orders.ts";
 
+test("multi-product allocations count each line once and require every outlet",()=>{
+  const order={projectId:"p",version:1,frameId:"root",seconds:60,changes:["a","a","b"].map((frameId,i)=>
+    ({frameId,objectId:"d",key:"SmtA"+(i+1),value:1}))};
+  const outputs=[{frameId:"a",objectId:"d",count:2},{frameId:"b",objectId:"d",count:1}];
+  const run={...order,status:"ready",result:{scopes:[{seconds:60,outputs}]}};
+  assert.equal(outputFor(order,run),3);
+  outputs.pop();
+  assert.equal(outputFor(order,run),undefined);
+});
+
 test("pending, absent, failed and zero counts have distinct meanings", () => {
   assert.equal(orderStatus(null, 50).label, "待计算");
   for (const [status, label] of [["queued", "排队中"], ["processing", "计算中"], ["failed", "计算失败"]]) {

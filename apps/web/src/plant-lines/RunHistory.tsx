@@ -8,6 +8,8 @@ import { channelId, durationStates, dynamicText, outletTotal, stateSeconds, type
 import { BatchReview } from "./BatchReview";
 import "./history.css";
 import { Select } from "../components/Select";
+import { goodCount, SmtReport } from "./SmtReport";
+import { isAllocation } from "./orders";
 import { scopeFrames, stripParameter, comparable, compareOutput, deviceLabel, deviceTitle, durationClock, parameterLabel, pending, runSummary, type Frame, type PlantProject, type Result, type Run } from "./model";
 import { dateLabel, QueueHint, Status, useResource } from "./Jobs";
 
@@ -31,7 +33,11 @@ type Props = {
   configure: () => void;
 };
 const pollRun = ({ run }: { run: Run }) => pending(run);
-const label = (run: Run) => (run.name || (run.changes.length ? "修改 " + run.changes.length + " 项" : "基线")) +
+function scheduleName(run:Run) {
+  const cells=run.changes.filter(isAllocation);
+  if (cells.length) return (run.changes.some(c=>c.key==="SmtTarget"&&c.value===2)?"完工即停":run.changes.some(c=>c.key==="SmtTarget")?"按订单目标生产":"按投料数量生产")+" · "+cells.reduce((sum,c)=>sum+c.value,0)+" 件";
+}
+const label = (run: Run) => (run.name || scheduleName(run) || (run.changes.length ? "修改 " + run.changes.length + " 项" : "基线")) +
   " · " + dateLabel(run) + " · " + run.id.slice(-6);
 const frameLabel = (frames: Frame[], id: string) => id === "all" ? "全场景" : frames.find(f => f.id === id)?.path ?? id;
 function runDuration(seconds: number) {
@@ -41,6 +47,8 @@ function runDuration(seconds: number) {
 }
 function planName(run: Run, frames: Frame[]) {
   if (run.name) return run.name;
+  const schedule=scheduleName(run);
+  if(schedule) return schedule;
   if (!run.changes.length) return "基线方案";
   if (run.changes.length > 1) return "修改 " + run.changes.length + " 项参数";
   const change = run.changes[0];
@@ -215,18 +223,19 @@ function RecordTitle({run,title,path,editable,renamed,removed,children}: {
 function ClipPicker({run,play}: { run: Run; play: Props["play"] }) {
   const [range, setRange] = useState(false);
   const [start,setStart] = useState("0");
-  const [end,setEnd] = useState(String(run.seconds));
+  const limit=run.result?.scopes[0]?.completedAt ? run.result.scopes[0].seconds : run.seconds;
+  const [end,setEnd] = useState(String(limit));
   const summary = runSummary(run);
   if (!summary?.complete) return <p className="pl-warning">本次仿真提前结束，无法回放完整记录。</p>;
   if (!summary.replay.length && !summary.dynamics.length) return <p className="pl-note">该记录未采集轨迹或运行数据，仅可查阅结果。</p>;
   const valid = !!start && !!end && isClipValid(run,+start,+end);
   return <div className="pm-line pm-picker">
     <button type="button" className="ph-range" aria-expanded={range} onClick={()=>setRange(!range)}>
-      <Icon name="clock" size={14}/> {range || (+start===0 && +end===run.seconds) ? "回放区间" : start+"–"+end+" 秒"}
+      <Icon name="clock" size={14}/> {range || (+start===0 && +end===limit) ? "回放区间" : start+"–"+end+" 秒"}
     </button>
     {range && <>
-    <label>起始秒<input type="number" value={start} step="any" min="0" max={run.seconds} onChange={e=>setStart(e.target.value)} /></label>
-    <label>结束秒<input type="number" value={end} step="any" min="0" max={run.seconds} onChange={e=>setEnd(e.target.value)} /></label></>}
+    <label>起始秒<input type="number" value={start} step="any" min="0" max={limit} onChange={e=>setStart(e.target.value)} /></label>
+    <label>结束秒<input type="number" value={end} step="any" min="0" max={limit} onChange={e=>setEnd(e.target.value)} /></label></>}
     <button type="button" className="pm-main" title="回放时保留当前配置草稿" disabled={!valid} onClick={()=>play({run,start:+start,end:+end})}><Icon name="play" size={15}/>回放此记录</button>
     {!valid && <small role="alert">请在仿真时长内选择有效起止时间</small>}
   </div>;
@@ -239,18 +248,19 @@ function Score({ scope, base }: { scope: Scope; base?: Result }) {
   const other = base?.scopes.find(s => s.frameId === scope.frameId && s.seconds === scope.seconds);
   const match = base && other && other.outputs.length === scope.outputs.length &&
     scope.outputs.every(o => compareOutput(base, scope, o));
-  const current = outletTotal(scope.outputs);
-  const reference = match && other ? outletTotal(other.outputs) : undefined;
+  const current = scope.smtLines ? BigInt(goodCount(scope.smtLines)) : outletTotal(scope.outputs);
+  const reference = match && other && !!scope.smtLines===!!other.smtLines ?
+    (other.smtLines ? BigInt(goodCount(other.smtLines)) : outletTotal(other.outputs)) : undefined;
   const diff = reference === undefined ? undefined : current - reference;
   const percent = diff !== undefined && reference ? Number(diff) / Number(reference) : undefined;
   return <div className="ph-score">
     <div>
-      <small>{scope.outputs.length > 1 ? "出口合计" : "本次产出"}</small>
+      <small>{scope.smtLines ? "良品合计" : scope.outputs.length > 1 ? "出口合计" : "本次产出"}</small>
       <b>{current.toLocaleString("zh-CN")}</b>
-      {scope.outputs.length > 1 && <small>{scope.outputs.length} 处 · 未去重</small>}
+      {!scope.smtLines && scope.outputs.length > 1 && <small>{scope.outputs.length} 处 · 未去重</small>}
     </div>
     {base && <>
-      <div><small>{scope.outputs.length > 1 ? "对照合计" : "对照产出"}</small><b>{reference?.toLocaleString("zh-CN") ?? "—"}</b></div>
+      <div><small>{scope.smtLines ? "对照良品" : scope.outputs.length > 1 ? "对照合计" : "对照产出"}</small><b>{reference?.toLocaleString("zh-CN") ?? "—"}</b></div>
       <div>
         <small>{scope.outputs.length > 1 ? "合计变化" : "产出变化"}</small>
         <b className={diff && diff > 0 ? "ph-up" : diff && diff < 0 ? "ph-down" : undefined}>
@@ -266,14 +276,15 @@ function Score({ scope, base }: { scope: Scope; base?: Result }) {
 function Comparison({ run, candidates, path, frames, play }: {
   run: Run; candidates: Run[]; path: string; frames: Frame[]; play: Props["play"];
 }) {
-  const [tab, setTab] = useState("设备时长");
+  const report=run.result?.scopes.find(s=>s.smtLines?.length);
+  const [tab, setTab] = useState(report?"产能瓶颈分析":"设备时长");
   const [baseId, setBase] = useState(candidates.find(r => !r.changes.length)?.id ?? "");
   const record = useResource(baseId ? path + "/" + encodeURIComponent(baseId) : undefined, pollRun);
   const baseRun = record.data?.run;
   const base = baseRun && baseRun.id === baseId && comparable(run, baseRun) ? baseRun.result : undefined;
   if (!run.result) return null;
   const { scopes, warnings } = run.result;
-  const single = scopes.length === 1 && scopes[0].seconds === run.seconds && scopes[0].outputs.length > 0;
+  const single = scopes.length === 1 && (scopes[0].seconds === run.seconds || scopes[0].completedAt!=null) && scopes[0].outputs.length > 0;
   const notes = [...new Set([...warnings, ...(base?.warnings ?? [])])];
   return <>
     <div className="pl-compare">
@@ -288,9 +299,10 @@ function Comparison({ run, candidates, path, frames, play }: {
     {baseId && !record.error && !base && <p className="pl-note">{baseRun ? "对照记录缺少可比结果。" : "正在读取对照记录…"}</p>}
     {single && <Score scope={scopes[0]} base={base} />}
     <div className="ph-tabs" role="group" aria-label="结果视图">
-      {["设备时长","出口明细","参数变化","运行信息"].map(name=>
+      {[...(report?["产能瓶颈分析"]:[]),"设备时长","出口明细","参数变化","运行信息"].map(name=>
         <button type="button" key={name} aria-pressed={tab===name} onClick={()=>setTab(name)}>{name}</button>)}
     </div>
+    {tab==="产能瓶颈分析" && report?.smtLines && <SmtReport runId={run.id} completedAt={report.completedAt} limit={run.seconds} until={run.changes.some(c=>c.key==="SmtTarget"&&c.value===2)} target={run.changes.some(c=>c.key==="SmtTarget")} lines={report.smtLines} frames={frames} seconds={report.seconds}/>}
     {tab==="设备时长" && scopes.map(scope=><DeviceTimes key={scope.frameId} scope={scope}
       selected={run.frameId} frames={frames} multiple={scopes.length>1} base={base}
       reduced={notes.some(n=>n.includes("精简采样"))}/>)}
@@ -333,13 +345,17 @@ function Comparison({ run, candidates, path, frames, play }: {
 
 function Changes({ run, frames }: { run: Run; frames: Frame[] }) {
   return <section>
-    <strong>参数修改 · {run.changes.length}</strong>
+    <strong>{run.changes.some(isAllocation)?'排产与参数':'参数修改'} · {run.changes.length}</strong>
     {run.changes.length ? <div className="pl-table-wrap">
       <table>
         <thead><tr><th>设备</th><th>参数</th><th>原始值</th><th>仿真值</th></tr></thead>
         <tbody>{run.changes.map((item, i) => {
           const frame = frames.find(f => f.id === item.frameId);
           const device = frame?.objects.find(o => o.id === item.objectId);
+          if(item.key==="SmtTarget")return <tr key={i}><th>{frame?.name}</th><td>执行模式</td>
+            <td>按投料数量生产</td><td>{item.value===2?"按订单目标生产 · 完工即停":"按订单目标生产"}</td></tr>;
+          if(isAllocation(item))return <tr key={i}><th>{frame?.name}</th><td>{item.key.slice(3)} 排产</td>
+            <td>—</td><td>{item.value} 件</td></tr>;
           if(item.key==="BehaviorProgram")return <tr key={i}><th>Plant 行为树</th><td>{frame?.name}</td>
             <td>{item.slots?.length} 个变量</td><td>{item.steps?.length} 个节点</td></tr>;
           if(item.key==="BehaviorFlow"&&item.steps?.[0]?.kind==="waitCount")return <tr key={i}><th>{device?deviceTitle(device):item.objectId}</th>

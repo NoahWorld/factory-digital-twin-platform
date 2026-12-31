@@ -12,6 +12,9 @@ import "./screen.css";
 
 type Props = { treeUser?: {id:string; allowLocal:boolean}; route: PlantRoute; isAdmin: boolean; canCreate: boolean };
 const examples = [
+  {name:"SMT 双线订单工厂",file:"SMT-Orders.spp",integrity:"sha256-uN8IwudXHy4DM/dGr7LNshelMO3dFoFoRFiSRS1AUIM=",
+    route:"激光 → 印刷 → SPI → 贴片 → 人工检 → 十段回流焊 → AOI",
+    note:"SMT-001 共 36 件，含 A1、A2、A3。执行订单时可选固定投料或按良品目标自动补料，支持产能瓶颈分析与 CSV 导出。"},
   {name:"水果灌装线",file:"Bottling-V2.spp",integrity:"sha256-giC9xGxk3wcUmWniUGTKP22ZmwiqHe2Iu5+pCojFWtU=",
     route:"空瓶供料 → 冲洗 → 缓冲 → 灌装 → 旋盖 → 贴标 → 喷码 → 出货",
     note:"默认投料 60 瓶，仿真 1 小时。项目使用独立副本，修改参数不会影响示例。"},

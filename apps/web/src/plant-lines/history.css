@@ -149,6 +149,11 @@
 .ph-view .pl-compare .ph-range { border: 0; background: transparent; color: var(--muted); }
 .ph-view .pl-compare .pm-picker .pm-main { background: transparent; color: var(--cyan); border: 1px solid var(--ui-accent-border); }
 .ph-view .pl-compare .pm-picker .pm-main:hover:enabled { background: var(--ui-accent-soft); color: var(--cyan); }
+.smt-report { display:grid; gap:14px; grid-template-columns:minmax(0,1fr); }
+.smt-report meter { width:72px; vertical-align:middle; }
+.smt-report .pl-table-wrap td.smt-peak { color:var(--cyan); font-weight:700; background:var(--ui-hover); }
+.smt-report .pl-table-wrap { max-height:440px; overflow:auto; }
+.smt-report .pl-table-wrap th,.smt-report .pl-table-wrap td { white-space:nowrap; font-variant-numeric:tabular-nums; }
 .ph-tabs { display:flex; gap:clamp(14px,2vw,32px); border-bottom:1px solid var(--edge); overflow-x:auto; }
 .ph-tabs button, .ph-time-row, .ph-time-head button {
   font:inherit; font-variant-numeric:tabular-nums; color:inherit; background:transparent; border:0; padding:0;

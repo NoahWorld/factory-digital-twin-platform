@@ -94,6 +94,8 @@ const userMessages: Readonly<Record<string, string>> = {
   plant_active: "此项目尚有解析任务，请稍后再上传新版本。",
   plant_retry_invalid: "仅可重试最新失败版本或重新识别旧版设备信息。",
   plant_invalid_spp: "无法识别 SPP 工程，请检查文件并用 Plant Simulation 重新保存。",
+  plant_order_duplicate: "此版本已有相同订单编号，请更换编号。",
+  plant_order_conflict: "订单已被修改或删除，请刷新后重试。",
   plant_version_not_ready: "当前版本尚未完成解析，请稍后重试。",
   plant_file_size: "SPP 工程不能为空或超过 100 MiB。",
   engineering_unavailable: "工程转换服务尚未就绪，请联系管理员检查转换组件。",
