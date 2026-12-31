@@ -3,6 +3,7 @@ import { request } from "../api";
 import { useNotifications } from "../components/NotificationProvider";
 import { MonitorBar, PlaybackDock, useMonitor, useSnapshot } from "./MonitorPanel";
 import type { Clip } from "./monitor";
+import { Logistics } from "./Logistics";
 import { OrderBoard, ProductionMode } from "./OrderBoard";
 import { type ProductionChoice, executionPlan, isAllocation, workshop, type Order } from "./orders";
 import { Icon } from "../plant/LineIcon";
@@ -28,7 +29,7 @@ const durationPresets = [
 const maxDuration = 86_400;
 const noOrderPolling=()=>false;
 const pollRuns = (data: { runs: Run[] }) => data.runs.some(pending);
-export type Screen = "twin" | "compare" | "orders" | "monitor";
+export type Screen = "twin" | "compare" | "orders" | "monitor" | "logistics";
 type Props = {
   treeUser?: {id:string; allowLocal:boolean};
   project: PlantProject; route: PlantRoute; editable: boolean; screen: Screen;
@@ -65,7 +66,7 @@ export function Simulation({ treeUser, project, route, editable, screen, setScre
     if (reviewing) { setRight(true); showTelemetry(false); }
   }, [screen, reviewing, monitoring, external]);
   const orders = screen === "orders";
-  const history = screen === "compare" || orders;
+  const history = screen === "compare" || orders || screen==="logistics";
   const notify = useNotifications();
   const [orderId, chooseOrder] = useState<string>();
   const [targetMode,setTargetMode]=useState<ProductionChoice>(false);
@@ -322,6 +323,8 @@ export function Simulation({ treeUser, project, route, editable, screen, setScre
   </Select>;
 
   return <>
+    {screen==="logistics" && <Logistics project={project} orderId={orderId??loadedOrder?.id} choose={chooseOrder}
+      openOrders={()=>setScreen("orders")} />}
     {orders && <OrderBoard targetMode={targetMode} setTargetMode={setTargetMode} project={project} current={body && !startup.plan?.flow ? {version:project.version,frameId,seconds:duration,changes} : undefined}
       editable={editable && !retrying && !sending} runs={records ?? []} selectedId={orderId} choose={chooseOrder}
       refreshRuns={()=>{runs.reload();trial.retry();}} results={id=>{selectRun(id); runs.reload(); setScreen("compare");}}

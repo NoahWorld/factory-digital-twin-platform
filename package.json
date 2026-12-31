@@ -71,6 +71,7 @@
     "backend:smoke:twin-actions": "node scripts/backend-twin-actions-smoke.mjs",
     "dev:web:java": "VITE_DEV_API_TARGET=http://127.0.0.1:18080 pnpm --filter @factory-twin/web dev",
     "backend:backup": "node scripts/backend-backup.mjs",
+    "backend:backup:unseal": "node scripts/backend-unseal.mjs",
     "backend:backup:verify": "node scripts/backend-verify-backup.mjs",
     "backend:recover:wrangler:prepare": "node --no-warnings scripts/import-wrangler-local.mjs",
     "backend:recover:wrangler:apply": "node --no-warnings scripts/import-wrangler-local.mjs --apply",

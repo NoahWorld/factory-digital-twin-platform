@@ -88,7 +88,8 @@ export function useMonitor(project: PlantProject, enabled: boolean, editable: bo
           const next = response.samples.find(s=>s.source==="monitor");
           // Snapshots are immutable by version, source and timestamp. Reuse a
           // repeat response so 3D and telemetry needn't rebuild all channels.
-          setLatest(previous => previous?.at === next?.at ? previous : next);
+          setLatest(previous => previous?.at === next?.at && previous?.restricted===next?.restricted && previous?.encrypted===next?.encrypted ? previous : next);
+          if(next?.restricted)freeze(old=>old?.restricted?old:undefined);
           setStale(!!next && Date.now()-Date.parse(next.at)>10000);
           setFault("");
         }
@@ -154,6 +155,8 @@ export function MonitorBar({monitor,editable,version}:{monitor:Monitor;editable:
     <Select aria-label="监控数据源" className="pm-source" value={mode} onValueChange={value=>{edit(false);setMode(value as Mode);}}>
       <option value="monitor">现场监控</option><option value="demo">本地演示</option><option value="history">历史回放</option>
     </Select>
+    {(mode==="history"?timeline.frames[0]?.sample:monitor.current)?.restricted&&
+      <span className="pm-amber" title="敏感测点不参与动画或数值计算，监控导出也已脱敏">测点已脱敏</span>}
     {mode==="demo" && <>
       <span className="pm-amber pm-demo">模拟数据 · 非现场</span>
       {editable && <button className={write?"pm-record active":"pm-record"} disabled={!monitor.current?.points.length && !write}

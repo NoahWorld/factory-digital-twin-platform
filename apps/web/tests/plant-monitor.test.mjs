@@ -10,6 +10,37 @@ const owner = {frameId:"f", objectId:"a"};
 const frame = {id:"f",objects:[{id:"a"},{id:"b"}]};
 const sample = (at,points=[],source="monitor") => ({at:new Date(at).toISOString(),points,source});
 
+test("restricted frames omit masked values from animation and numeric export",()=>{
+  const data=sample(12,[{...owner,kind:"count",masked:true,value:"已脱敏"},{...owner,kind:"state",value:"working"}]);
+  const snapshot=snapshotData(data);
+  assert.deepEqual(snapshot[0].channels.map(c=>c.kind),["state"]);
+  const stats=monitorStats([data]);
+  assert.equal(stats[0].n,0);
+  assert.equal(stats[0].rejected,1);
+  assert.equal(stats[0].first,undefined);
+  assert.equal(stats[1].first,"working");
+});
+
+test("SMT history CSV keeps the operating state but leaves masked readings out of all value columns",()=>{
+  const at=Date.parse("2026-01-01T08:01:00+08:00");
+  const oven={frameId:"line",objectId:"oven"};
+  const points=[{...oven,kind:"state",value:"working"},
+    {...oven,kind:"count",value:1280},{...oven,kind:"variable",value:"218 °C"},
+    {...oven,kind:"display",value:"LOT-DEMO-26"}];
+  const render=(list)=>statsCsv(monitorStats([sample(at,list)]),"demo-twin",1,"history","monitor",at,at);
+  const full=render(points);
+  const restricted=render(points.map(p=>p.kind==="state"?p:{...p,masked:true,value:"已脱敏"}));
+  for(const value of ["1280","218 °C","LOT-DEMO-26"]){
+    assert.ok(full.includes(value));
+    assert.ok(!restricted.includes(value));
+  }
+  const [header,state,...masked]=restricted.split("\r\n");
+  assert.match(header,/首值.*末值.*最小值.*最大值/);
+  assert.match(state,/"working","working"/);
+  assert.equal(masked.length,3);
+  for(const row of masked)assert.match(row,/"0","1","0","","","",""$/);
+});
+
 test("simulation filters by local submission day, status, exact scope and task or changed parameter",()=>{
   const first={id:"run-d5",frameId:"all",seconds:3600,changes:[],createdAt:"2026-12-21T23:59:59.999",status:"ready"};
   const next={...first,id:"run-d6",frameId:"f",status:"failed",createdAt:"2026-12-22T00:00:00",changes:[{...owner,key:"ProcTime"}]};

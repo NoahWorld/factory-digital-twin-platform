@@ -6,7 +6,9 @@ import { canWriteProject, lineHref, needsLines, needsRecognition, pending, proje
   type PlantProject, type ProjectDetail, type PlantRoute } from "./model";
 import { dateLabel, problem, QueueHint, Status, useResource } from "./Jobs";
 import { Icon } from "../plant/LineIcon";
+import { workshop } from "./orders";
 import { Simulation, type Screen } from "./Simulation";
+import { TwinProtectionDialog } from "./TwinProtectionDialog";
 import "./plant-lines.css";
 import "./screen.css";
 
@@ -45,6 +47,7 @@ export default function PlantLinesPage(props: Props) {
 function Projects({ isAdmin, canCreate }: Props) {
   const { data, error, reload } = useResource(projectPath(), pollList);
   const [action, setAction] = useState<Action>();
+  const [protection, inspect] = useState<PlantProject>();
   const [query, setQuery] = useState("");
   const canDelete = useCanDelete();
   const samples = examples.filter(e => (e.name + " " + e.file).toLowerCase().includes(query.trim().toLowerCase()));
@@ -91,6 +94,8 @@ function Projects({ isAdmin, canCreate }: Props) {
         <footer>
           <time dateTime={project.createdAt} title={dateLabel(project)}>{dateLabel(project).split(" ")[0]}</time>
           <div className="pl-spacer" />
+          {project.status==="ready"&&<button className="pl-link" aria-haspopup="dialog"
+            onClick={()=>inspect(project)}>数据保护</button>}
           {canDelete && (isAdmin || project.projectRole === "owner") &&
             <button className="pl-remove" disabled={!!error} aria-label={"删除 " + project.name}
               title="删除项目" onClick={() => setAction({ type: "delete", project })}>
@@ -102,6 +107,7 @@ function Projects({ isAdmin, canCreate }: Props) {
       {!error && !data && <p role="status">正在读取仿真项目…</p>}
       {visible?.length === 0 && !samples.length && query && <p>未找到匹配的项目。</p>}
     </div>
+    {protection&&<TwinProtectionDialog project={protection} close={()=>inspect(undefined)}/>}
     {action && <ProjectDialog action={action} close={() => setAction(undefined)} done={saved => {
       setAction(undefined);
       if (saved) window.location.hash = open(saved);
@@ -142,7 +148,7 @@ function Details({ id, isAdmin, route, treeUser }: Props & { id: string }) {
       else await document.documentElement.requestFullscreen();
     } catch { notify.error("浏览器未允许全屏显示。"); }
   }
-  const tabs = { twin: "数字孪生", monitor: "运行监控", compare: "方案对比", orders: "订单管理" };
+  const tabs = { twin: "数字孪生", monitor: "运行监控", compare: "方案对比", orders: "订单管理", logistics:"物流管理" };
   return <main className="pl-shell spp-screen" aria-label="SMT 产线">
     <header className="spp-header">
       <a className="spp-brand" href="#/plant-lines" aria-label="返回仿真项目列表">
@@ -153,13 +159,13 @@ function Details({ id, isAdmin, route, treeUser }: Props & { id: string }) {
         <span>SMT 智能产线<small>KINGDOM &nbsp; 3D VISION</small></span>
       </a>
       <nav aria-label="仿真项目导航">
-        {(Object.keys(tabs) as Screen[]).map(tab => <button key={tab} aria-pressed={screen === tab}
+        {(Object.keys(tabs) as Screen[]).filter(tab=>tab!=="logistics" || workshop(project?.frames??[]) || project?.orderSources?.some(s=>s.kind==="dispatch")).map(tab => <button key={tab} aria-pressed={screen === tab}
           disabled={project?.status !== "ready"} onClick={() => setScreen(tab)}>
           <Icon name={tab === "monitor" ? "trend" : tab} size={19} />{tabs[tab]}
         </button>)}
       </nav>
       <div className="spp-actions">
-        <span className="spp-source" title={screen === "monitor" ? "数据源见监控栏" : "参数和仿真结果来自 Plant Simulation"}><i />{screen === "monitor" ? "运行监控" : "Plant 仿真"}</span>
+        {screen==="logistics" ? <span className="spp-source">只读预览</span> : <span className="spp-source" title={screen === "monitor" ? "数据源见监控栏" : "参数和仿真结果来自 Plant Simulation"}><i />{screen === "monitor" ? "运行监控" : "Plant 仿真"}</span>}
         <button onClick={reload} title="刷新项目" aria-label="刷新项目"><Icon name="reset" /></button>
         <a href="#/plant-lines" title="返回项目列表" aria-label="返回项目列表"><Icon name="home" /></a>
         <button onClick={() => void fullscreen()} title={full ? "退出全屏" : "全屏"} aria-label={full ? "退出全屏" : "全屏"}>

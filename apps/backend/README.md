@@ -171,9 +171,7 @@ pnpm backend:backup:verify deploy/local/.local/backups/实际目录
 
 2D/3D 声明式交互另有独立真 API 测试 `pnpm backend:smoke:twin-actions`，同样限定本机 18080，但不启动模拟源或占用 8790。它验证动作持久化、引用完整性、事务原子性和权限，默认清理自己的临时项目与账号；`--keep-fixture` 仅在成功后保留供浏览器验收，结束后执行 `pnpm backend:smoke:twin-actions --cleanup`。前置条件、临时记录与精确清理规则见 [联动交互验证](../../docs/linked-2d-3d-interactions.md#本地-java-api-冒烟测试)。
 
-备份脚本会短暂停止本项目 API/collector/worker/storage，保留 PostgreSQL 运行，取得一致的数据库 dump 和对象存储数据目录，再启动原先运行的服务。备份位于忽略目录，包含密钥和管理员信息，需存入受控且加密的异机存储。Valkey 为可重建缓存，不纳入备份；恢复后重新采集并向客户端发新快照。
-
-`backend:backup:verify` 校验 dump 哈希，在新建的临时数据库中执行完整 `pg_restore`，检查表与账号，再删除该临时库，不覆盖工作库。此检查不等于完整灾备演练：真实恢复还需在独立环境中用相同版本 SeaweedFS 恢复 `objects/` 数据卷、恢复配置、导入 PostgreSQL，再验证资源下载和项目引用。禁止对仍在提供写入的对象卷直接覆盖文件。
+备份前请将 TWIN_BACKUP_KEY_FILE 指向独立的 32 字节 Base64 备份密钥文件。备份脚本短暂停止本栈写入服务和对象存储，分别加密 PostgreSQL 转储与对象归档，再恢复原先运行的服务。配置和管理员凭据需独立保管。验证命令核验两份密文并在临时数据库执行恢复，完整灾备演练还需验证对象存储、项目引用和密钥可用性。详见[孪生数据保护](../../docs/孪生数据保护.md)。
 
 ## 当前边界和扩容路径
 

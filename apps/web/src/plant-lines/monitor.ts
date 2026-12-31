@@ -1,8 +1,8 @@
 import type { DynamicChannel, DynamicValue, Dynamics, Frame, Run } from "./model";
 
 export type Source = "monitor" | "demo";
-export type Point = Pick<DynamicChannel,"frameId"|"objectId"|"kind"> & { value: DynamicValue; quality?: "good" | "bad" | "uncertain" };
-export type Sample = { at: string; source: Source; points: Point[] };
+export type Point = Pick<DynamicChannel,"frameId"|"objectId"|"kind"> & { value: DynamicValue; masked?:boolean; quality?: "good" | "bad" | "uncertain" };
+export type Sample = { at: string; source: Source; encrypted?:boolean; restricted?:boolean; points: Point[] };
 export type Segment = { id: string; from: string; to: string; count: number; source: Source };
 export type Samples = { samples: Sample[]; truncated?: boolean };
 export type Clip = { run: Run; start: number; end: number };
@@ -43,7 +43,7 @@ export function frameAt(ticks: number[], seconds: number) {
 
 // A missing point in a full snapshot must not inherit an older value.
 export function snapshotData(sample?: Sample): Dynamics[] {
-  return sample ? [{ step: 1, channels: sample.points.filter(p=>p.quality === undefined || p.quality === "good").map(({value,...point}) => ({
+  return sample ? [{ step: 1, channels: sample.points.filter(p=>!p.masked && (p.quality === undefined || p.quality === "good")).map(({value,...point}) => ({
     ...point, points: [[0, value]],
     ...(point.kind === "rotation" ? { relativeRotation:true } : {}),
   })) }] : [];

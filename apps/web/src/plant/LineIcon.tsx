@@ -6,6 +6,7 @@ const shapes = {
   panelRight: "M3 4h18v16H3zM14 4v16",
   twin: "M12 2 2.8 7.2v9.6L12 22l9.2-5.2V7.2L12 2Zm0 10L3 7.3M12 12l9-4.7M12 12v10M7.6 4.6l9.2 5.1",
   sim: "M4 6h8m4 0h4M4 12h2m4 0h10M4 18h10m4 0h2M14 4v4M8 10v4M16 16v4",
+  logistics: "M2 5h13v12H8m-4 0H2V5m13 4h4l3 4v4h-2m-4 0h-1M5 9h6M6 15a2 2 0 1 0 0 4 2 2 0 1 0 0-4m12 0a2 2 0 1 0 0 4 2 2 0 1 0 0-4",
   orders: "M8 5H5v16h14V5h-3M9 3h6v4H9zM9 12h6m-6 4h6",
   compare: "M3 3v17h18M8 15V9m5 6V4m5 11V7",
   full: "M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6",

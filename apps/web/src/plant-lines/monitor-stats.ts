@@ -40,7 +40,7 @@ export function monitorStats(samples: Sample[]) {
   for (const sample of samples) for (const point of sample.points) {
     const key=channelId(point);
     const row=map.get(key) ?? {channel:point,n:0,rejected:0,changes:0};
-    if (point.quality && point.quality!=="good") row.rejected++;
+    if (point.masked || (point.quality && point.quality!=="good")) row.rejected++;
     else {
       row.n++;
       observation(row,point.value);
