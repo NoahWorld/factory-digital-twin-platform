@@ -1,3 +1,4 @@
+import { auditDownload } from "../auditDownload.ts";
 import { useEffect, useRef, useState } from "react";
 import { Select } from "../components/Select";
 import { mountStation, type SwitchRecord } from "./line-stage";
@@ -148,7 +149,7 @@ export default function RunStation({ isAdmin }: { isAdmin: boolean }) {
     const anchor = document.createElement("a");
     anchor.href = URL.createObjectURL(blob);
     anchor.download = "SMT-U2-" + Date.now() + ".json";
-    anchor.click();
+    auditDownload(anchor,"运行台","");
     setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
   }
 

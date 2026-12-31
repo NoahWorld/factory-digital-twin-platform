@@ -1,3 +1,4 @@
+import { auditDownload } from "../auditDownload.ts";
 import { useEffect, useRef, useState } from "react";
 import type { ShiftResult } from "./study";
 import { plantApi as endpoint, plantOrigin, rehearsal } from "./plantEndpoints";
@@ -101,7 +102,7 @@ function download(file:NonNullable<Ack["file"]>) {
   const link=document.createElement("a");
   link.href=url;
   link.download=file.name;
-  link.click();
+  auditDownload(link,"仿真回执","");
   setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
 

@@ -1,3 +1,4 @@
+import { auditDownload } from "../auditDownload.ts";
 import { count, evaluateTrial, increments, parameters, signed, standardFor, trial, type Origin, type ShiftResult, type Trial } from "./study.ts";
 
 const css=`
@@ -99,6 +100,6 @@ export function downloadReport(run:Trial,base:Trial|undefined,goal:number|undefi
   const link=document.createElement("a");
   link.href=url;
   link.download="SMT-验证报告-"+run.runId.replace(/[^A-Za-z0-9_-]/g,"-")+".html";
-  link.click();
+  auditDownload(link,"仿真报告",run.runId);
   window.setTimeout(()=>URL.revokeObjectURL(url),30000);
 }

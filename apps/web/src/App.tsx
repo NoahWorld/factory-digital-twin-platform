@@ -19,6 +19,7 @@ import { ResourcesPage } from "./pages/ResourcesPage";
 import { OfflineRunPage, PublicationRunPage } from "./publications";
 import { TemplatesPage } from "./pages/TemplatesPage";
 import { ProjectTransferDialog, type TransferTarget } from "./project-transfer/ProjectTransferDialog";
+import { AuditPage } from "./pages/AuditPage";
 import { UsersPage } from "./pages/UsersPage";
 import { PRODUCT_NAME } from "./product-config";
 import { readPlantRoute, type PlantRoute } from "./plant-lines/model";
@@ -762,6 +763,7 @@ type WorkspaceRoute =
   | { kind: "plant-lines"; params: PlantRoute }
   | { kind: "resources"; tool?: "scene-foundation" }
   | { kind: "publication-run"; projectId: string; versionId?: string }
+  | { kind: "audit" }
   | { kind: "users" }
   | { kind: "canvas"; projectId: string; mode: "edit" | "preview"; templateId?: CanvasTemplateId; initialAssetId?: string }
   | { kind: "standalone-scene"; projectId: string; mode: "edit" | "preview"; templateId?: SceneTemplateId }
@@ -801,6 +803,7 @@ const currentWorkspaceRoute = (): WorkspaceRoute => {
     return { kind: "publication-run", projectId: decodeURIComponent(publicationMatch[1]),
       versionId: publicationMatch[2] ? decodeURIComponent(publicationMatch[2]) : undefined };
   }
+  if (window.location.hash === "#/audit") return { kind: "audit" };
   if (window.location.hash === "#/users") {
     return { kind: "users" };
   }
@@ -1114,6 +1117,8 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
           </nav>
         </div>
         <div className="user-menu">
+          {user.capabilities.canManageUsers && <a aria-current={route.kind === "audit" ? "page" : undefined}
+            className="user-management-link" href="#/audit">操作审计</a>}
           {user.capabilities.canManageUsers ? (
             <a aria-current={route.kind === "users" ? "page" : undefined} className="user-management-link" href="#/users">
               <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none">
@@ -1134,7 +1139,9 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
         </div>
       </header>
 
-      {route.kind === "users" ? (
+      {route.kind === "audit" ? (
+        user.capabilities.canManageUsers ? <AuditPage key={user.id}/> : <AccessDenied module="操作审计"/>
+      ) : route.kind === "users" ? (
         user.capabilities.canManageUsers ? <UsersPage currentUserId={user.id} /> : <AccessDenied module="用户管理" />
       ) : route.kind === "behavior" ? (
         user.modules.includes("3d") ? (
@@ -1427,13 +1434,13 @@ function Workspace({ user, onLogout }: WorkspaceProps) {
       </section>
       )}
 
-      <footer className="workspace-footer">
+      {route.kind !== "audit" && <footer className="workspace-footer">
         <div className="workspace-footer-brand">
           <ProductLogo className="workspace-footer-logo" />
           <div><strong>{PRODUCT_NAME}</strong><span>数字孪生 · 交付工作台</span></div>
         </div>
         <span className="workspace-footer-caption">2D 看板<span aria-hidden="true"> / </span>3D 场景</span>
-      </footer>
+      </footer>}
 
       {transfer && route.kind === "projects" && <ProjectTransferDialog
         isAdmin={isPlatformAdmin} allowedModules={user.modules} canCreateProject={user.capabilities.canCreateProject}

@@ -1,3 +1,4 @@
+import { auditDownload } from "../auditDownload.ts";
 import { Icon } from "../plant/LineIcon";
 import { Select } from "../components/Select";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -25,12 +26,12 @@ function inputTime(iso: string) {
   const date = new Date(iso);
   return new Date(date.getTime() - date.getTimezoneOffset()*60000).toISOString().slice(0,-1);
 }
-function download(name: string, body: string, type: string) {
+function download(object: string, name: string, body: string, type: string) {
   const link = document.createElement("a");
   const url = URL.createObjectURL(new Blob([body],{type:type+";charset=utf-8"}));
   link.download=name;
   link.href=url;
-  link.click();
+  auditDownload(link,"监控记录",object);
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
@@ -169,7 +170,7 @@ export function MonitorBar({monitor,editable,version}:{monitor:Monitor;editable:
         <button aria-expanded={editing} className={filtered || editing ? "pm-active" : ""} onClick={()=>toggleRange(range)}>
           <Icon name="clock" size={16}/>{filtered?"已选区间":"时间区间"}</button>
         {!!timeline.frames.length && <button title="导出已载入 JSON" aria-label="导出已载入 JSON"
-          onClick={()=>download("monitor-v"+version+"-"+range.source+".json",
+          onClick={()=>download(monitor.projectId,"monitor-v"+version+"-"+range.source+".json",
             JSON.stringify({projectId:monitor.projectId,version,source:range.source,from:range.from,to:range.to,truncated:!!truncated,
               samples:timeline.frames.map(f=>f.sample)}),"application/json")}><Icon name="export" size={15}/>JSON</button>}
         {editing && <div className="pm-range" role="group" aria-label="回放时间区间">
@@ -211,11 +212,11 @@ export function PlaybackDock({player,monitor,snapshot,readings,clipEnd,runId,ver
     const rows = history ? monitorStats(frames.map(f=>f.sample)) : runStats(readings,player.start,duration);
     const data = statsCsv(rows,monitor.projectId,version,runId ?? monitor.range?.id ?? "",source,
       frames[0]?.sample.at ?? player.start,frames.at(-1)?.sample.at ?? duration,!!monitor.truncated);
-    download("statistics-v"+version+".csv",data,"text/csv");
+    download(runId ?? monitor.projectId,"statistics-v"+version+".csv",data,"text/csv");
   }
   function exportData() {
     const time = player.cursor.read();
-    download("readings-v"+version+".csv",csv([
+    download(runId ?? monitor.projectId,"readings-v"+version+".csv",csv([
       ["版本","来源","记录","时刻","框架","对象ID","设备","指标","读数"],
       ...readings.map(({frame,device,channel,step})=>{
         const value = valueAt(channel,time,step);

@@ -1,3 +1,4 @@
+import { auditDownload } from "../auditDownload.ts";
 import { apiUrl } from "../api";
 import { publicAssetUrl } from "../public-asset-url";
 import { publicationsPath } from "../publication-runtime";
@@ -124,5 +125,5 @@ export function downloadPackage(blob: Blob, title: string) {
   const url = URL.createObjectURL(blob);
   a.href = url;
   a.download = (title.replace(/[^\p{L}\p{N} ._-]/gu, "_").trim().slice(0, 72) || "工程") + ".dtwin";
-  try { a.click(); } finally { window.setTimeout(() => URL.revokeObjectURL(url), 60000); }
+  try { auditDownload(a,"离线包",""); } finally { window.setTimeout(() => URL.revokeObjectURL(url), 60000); }
 }

@@ -1,3 +1,4 @@
+import { auditDownload } from "../auditDownload.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { findBuiltinModel } from "../../../../shared/builtin-models";
 import { request, errorMessage, UserFacingError } from "../api";
@@ -101,7 +102,7 @@ export default function EquipmentLibraryPage({mode,projects,admin}:Props) {
     const file=new Blob([JSON.stringify({format:"dtwin-"+mode+"-1",data},null,2)],{type:"application/json"});
     const a=document.createElement("a");a.href=URL.createObjectURL(file);
     a.download=draft.name.replace(/[^\p{L}\d._-]/gu,"_")+"."+mode+".json";
-    a.click();window.setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    auditDownload(a,"设备库",draft.id);window.setTimeout(()=>URL.revokeObjectURL(a.href),1000);
   }
   async function upload(f:File){
     if(dirty || locked)return;

@@ -1,3 +1,4 @@
+import { auditDownload } from "../auditDownload.ts";
 import { useEffect, useRef, useState } from "react";
 import { createUuid } from "../uuid";
 import { ApiRequestError } from "../api";
@@ -207,7 +208,7 @@ export default function BehaviorPage({userId,back,canSave,canDelete,allowLocal,b
   }
   function exportJSON() {
     const url=URL.createObjectURL(new Blob([JSON.stringify(doc,null,2)],{type:"application/json"}));
-    const a=document.createElement("a");a.href=url;a.download=doc.name+".json";a.click();
+    const a=document.createElement("a");a.href=url;a.download=doc.name+".json";auditDownload(a,"行为树",doc.id);
     window.setTimeout(()=>URL.revokeObjectURL(url),5000);
   }
   async function importJSON(file:File) {
